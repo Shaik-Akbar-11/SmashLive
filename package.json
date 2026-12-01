@@ -15,6 +15,12 @@
     "frontend",
     "backend"
   ],
+  "overrides": {
+    "body-parser": "^1.20.9",
+    "proxy-addr": "^2.0.8",
+    "engine.io": "^6.6.13",
+    "cross-spawn": "^7.0.7"
+  },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
     "@radix-ui/react-accordion": "^1.2.0",
@@ -51,7 +57,7 @@
     "cmdk": "^1.0.0",
     "date-fns": "^3.6.0",
     "embla-carousel-react": "^8.3.0",
-    "framer-motion": "^11.5.4",
+    "framer-motion": "11.5.4",
     "input-otp": "^1.2.4",
     "lucide-react": "^0.441.0",
     "next-themes": "^0.3.0",

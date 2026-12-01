@@ -49,6 +49,24 @@ const Login = () => {
       }
 
       await AuthService.sendOtp(email.trim());
+
+      // Local dev bypass: skip the OTP screen and log in immediately.
+      // VITE_BYPASS_OTP is set in frontend/.env which is git-ignored.
+      if (import.meta.env.VITE_BYPASS_OTP === 'true') {
+        const bypassCode = '000000';
+        if (activeTab === 'register') {
+          const profile = await AuthService.registerAthlete({ ...regData, email: email.trim(), otp: bypassCode });
+          AuthService.setLocalSession(profile);
+          showSuccess('Welcome to SmashLive!');
+        } else {
+          const profile = await AuthService.loginWithOtp(email.trim(), bypassCode);
+          AuthService.setLocalSession(profile);
+          showSuccess(`Welcome back, ${profile.name}!`);
+        }
+        navigate('/dashboard', { replace: true });
+        return;
+      }
+
       setStep('otp');
       showSuccess('OTP sent to ' + email.trim().toLowerCase());
     } catch (err: any) {

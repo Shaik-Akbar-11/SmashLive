@@ -79,8 +79,19 @@ export const sendOtp = async (rawEmail: string): Promise<void> => {
 /**
  * Verify the OTP submitted by the user.
  * Throws with canonical messages on failure.
+ *
+ * Local-dev bypass: set BYPASS_OTP=true in backend/.env (never committed).
+ * This block is dead code in production because NODE_ENV is never 'development'
+ * on the server, so the production OTP flow is completely unchanged.
  */
 export const verifyOtp = async (rawEmail: string, otp: string): Promise<boolean> => {
+  if (
+    process.env.NODE_ENV === 'development' &&
+    process.env.BYPASS_OTP === 'true'
+  ) {
+    return true;
+  }
+
   const email = normalizeEmail(rawEmail);
 
   const record = await Otp.findOne({
