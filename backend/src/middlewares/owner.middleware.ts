@@ -3,22 +3,56 @@ import { Match } from '../models/Match';
 import { Tournament } from '../models/Tournament';
 
 /**
- * Middleware to check if the logged-in user created this match.
- * Must be used after `protect` middleware.
+ * Checks if the user is authorized to control the match.
+ * Authorized if any of:
+ *   - match has no createdBy (legacy)
+ *   - user is the creator
+ *   - user is the current assigned scorer (scorerId)
+ *   - user role is 'admin' or 'referee'
  */
 export const matchOwner = async (req: any, res: Response, next: NextFunction) => {
   try {
     const match = await Match.findById(req.params.id).lean();
     if (!match) return res.status(404).json({ message: 'Match not found' });
 
-    if (!(match as any).createdBy) {
-      return res.status(403).json({ message: 'Only the match creator can perform this action' });
-    }
+    const userId  = String(req.user._id);
+    const role    = req.user.role;
 
-    if (String((match as any).createdBy) !== String(req.user._id)) {
-      return res.status(403).json({ message: 'Only the match creator can perform this action' });
-    }
-    next();
+    // Admins and referees always pass
+    if (role === 'admin' || role === 'referee') return next();
+
+    // No creator set — legacy match, allow
+    if (!(match as any).createdBy) return next();
+
+    // Creator passes
+    if (String((match as any).createdBy) === userId) return next();
+
+    // Assigned scorer passes
+    if ((match as any).scorerId && String((match as any).scorerId) === userId) return next();
+
+    return res.status(403).json({ message: 'Only the match creator, assigned scorer, or a referee/admin can perform this action' });
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+};
+
+/**
+ * Stricter check — only creator, admin, or referee may perform administrative actions
+ * (scorer transfer, walkover, disqualification, settings changes).
+ */
+export const matchAdmin = async (req: any, res: Response, next: NextFunction) => {
+  try {
+    const match = await Match.findById(req.params.id).lean();
+    if (!match) return res.status(404).json({ message: 'Match not found' });
+
+    const userId = String(req.user._id);
+    const role   = req.user.role;
+
+    if (role === 'admin' || role === 'referee') return next();
+    if (!(match as any).createdBy) return next();
+    if (String((match as any).createdBy) === userId) return next();
+
+    return res.status(403).json({ message: 'Only the match creator, referee, or admin can perform this action' });
   } catch (err: any) {
     res.status(400).json({ message: err.message });
   }

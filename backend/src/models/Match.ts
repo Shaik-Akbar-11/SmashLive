@@ -7,8 +7,54 @@ const gameScoreSchema = new mongoose.Schema({
   winner: { type: Number, enum: [1, 2], default: null }, // 1=sideA, 2=sideB
 }, { _id: false });
 
+// Audit log entry — every match action is recorded here
+const auditEntrySchema = new mongoose.Schema({
+  actionType:    { type: String, required: true }, // 'score','undo','score_correction','penalty','warning','fault','scorer_change','break_start','break_end','court_change','ends_change','walkover','retirement','disqualification','abandon','end','pause','resume','settings_change','player_edit'
+  performedBy:   { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  performedByName: { type: String },
+  previousValue: { type: mongoose.Schema.Types.Mixed },
+  newValue:      { type: mongoose.Schema.Types.Mixed },
+  reason:        { type: String },
+  game:          { type: Number },
+  side:          { type: Number },
+  timestamp:     { type: Date, default: Date.now },
+}, { _id: true });
+
+// Penalty / fault record
+const penaltySchema = new mongoose.Schema({
+  type:          { type: String, enum: ['fault', 'warning', 'point_penalty', 'misconduct', 'disqualification'], required: true },
+  side:          { type: Number, enum: [1, 2], required: true },
+  player:        { type: String },            // player name or identifier
+  reason:        { type: String },
+  official:      { type: String },            // name of issuing official
+  officialId:    { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  pointAwarded:  { type: Boolean, default: false }, // true only when rule mandates a penalty point
+  game:          { type: Number },
+  timestamp:     { type: Date, default: Date.now },
+}, { _id: true });
+
+// Break / interval record
+const breakSchema = new mongoose.Schema({
+  type:      { type: String, enum: ['interval', 'game_break', 'injury', 'technical', 'timeout', 'other'], required: true },
+  startedAt: { type: Date, default: Date.now },
+  endedAt:   { type: Date, default: null },
+  reason:    { type: String },
+  game:      { type: Number },
+  side:      { type: Number },     // which side requested (timeout / injury)
+  active:    { type: Boolean, default: true },
+}, { _id: true });
+
+// Scorer assignment history
+const scorerHistorySchema = new mongoose.Schema({
+  userId:         { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  userName:       { type: String },
+  assignedBy:     { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  assignedByName: { type: String },
+  assignedAt:     { type: Date, default: Date.now },
+}, { _id: true });
+
 const matchSchema = new mongoose.Schema({
-  matchId:    { type: String, index: false },  // no unique constraint - matchId is optional
+  matchId:    { type: String, index: false },
   name:       { type: String },
   match_type: { type: String, enum: ['singles', 'doubles', 'mixed'], default: 'singles' },
   category:   { type: String, enum: ['friendly', 'competitive'], default: 'friendly' },
@@ -35,17 +81,29 @@ const matchSchema = new mongoose.Schema({
 
   status: {
     type: String,
-    enum: ['scheduled', 'live', 'completed'],
+    enum: ['scheduled', 'live', 'paused', 'completed', 'abandoned', 'walkover', 'retired', 'disqualified'],
     default: 'scheduled',
     index: true,
   },
 
-  winner: { type: Number, enum: [1, 2], default: null }, // 1=sideA, 2=sideB
+  winner:        { type: Number, enum: [1, 2], default: null },
+  outcome:       { type: String, enum: ['normal', 'walkover', 'retirement', 'disqualification', 'abandoned', null], default: null },
 
   court:        { type: String },
   tournamentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tournament', index: true },
 
-  // Event log
+  // Active scorer — the user currently authorized to score this match
+  scorerId:     { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  scorerName:   { type: String, default: null },
+
+  // Ends (which physical side each team is on — relevant for deciding game)
+  endsFlipped:  { type: Boolean, default: false }, // true after change-of-ends in deciding game
+
+  // Active break (populated while a break is in progress)
+  activeBreak: { type: mongoose.Schema.Types.Mixed, default: null },
+
+  // ── Sub-document arrays ───────────────────────────────────────────────────
+  // Event log (kept for backward compat — scoring events continue here)
   events: [{
     type:      { type: String },
     side:      Number,
@@ -55,26 +113,35 @@ const matchSchema = new mongoose.Schema({
     timestamp: { type: Date, default: Date.now },
   }],
 
+  // Comprehensive audit trail
+  audit_log:    { type: [auditEntrySchema], default: [] },
+
+  // Penalties and faults
+  penalties:    { type: [penaltySchema], default: [] },
+
+  // Break history
+  breaks:       { type: [breakSchema], default: [] },
+
+  // Scorer assignment history
+  scorer_history: { type: [scorerHistorySchema], default: [] },
+
   last_update: { type: Date, default: Date.now },
 
-  // Creator — only this user can score/undo/end
+  // Creator — primary owner, can transfer scorer
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 
-  // Scheduled date/time (ISO string stored as Date)
   scheduledAt: { type: Date, default: null },
 
-  // Reminder flags — set to true once reminder sent, survives server restarts
   reminded30:  { type: Boolean, default: false },
   reminded5:   { type: Boolean, default: false },
   remindedNow: { type: Boolean, default: false },
 
-  // Toss
   toss: {
-    winner:   { type: String },        // 'sideA' | 'sideB'
-    result:   { type: String },        // 'heads' | 'tails'
-    call:     { type: String },        // 'heads' | 'tails' (what sideA called)
-    choice:   { type: String },        // 'serve' | 'receive' | 'side'
-    official: { type: String },        // match official name
+    winner:   { type: String },
+    result:   { type: String },
+    call:     { type: String },
+    choice:   { type: String },
+    official: { type: String },
     venue:    { type: String },
     city:     { type: String },
     court_type: { type: String },
@@ -82,8 +149,13 @@ const matchSchema = new mongoose.Schema({
     time:     { type: String },
   },
 
-  // Short game — conclude at 15 points instead of 21
-  short_game: { type: Boolean, default: false },
+  short_game:  { type: Boolean, default: false },
+
+  // Per-game target points (default 21, configurable)
+  game_points: { type: Number, default: 21 },
+
+  // Tournament / match reference label
+  round:       { type: String },
 }, { timestamps: true });
 
 export const Match = mongoose.model('Match', matchSchema);

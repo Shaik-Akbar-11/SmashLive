@@ -134,6 +134,48 @@ export const MatchAPI = {
   end: (id: string) =>
     request<any>(`/matches/${id}/end`, { method: 'POST' }),
 
+  abandon: (id: string) =>
+    request<any>(`/matches/${id}/abandon`, { method: 'POST' }),
+
+  correctScore: (id: string, scoreA: number, scoreB: number, reason: string) =>
+    request<any>(`/matches/${id}/correct-score`, { method: 'POST', body: JSON.stringify({ scoreA, scoreB, reason }) }),
+
+  addPenalty: (id: string, data: { type: string; side: 1 | 2; player?: string; reason?: string; official?: string; pointAwarded?: boolean }) =>
+    request<any>(`/matches/${id}/penalty`, { method: 'POST', body: JSON.stringify(data) }),
+
+  getPenalties: (id: string) =>
+    request<any[]>(`/matches/${id}/penalties`),
+
+  transferScorer: (id: string, newScorerId: string, newScorerName: string) =>
+    request<any>(`/matches/${id}/transfer-scorer`, { method: 'POST', body: JSON.stringify({ newScorerId, newScorerName }) }),
+
+  startBreak: (id: string, type: string, reason?: string, side?: number) =>
+    request<any>(`/matches/${id}/break/start`, { method: 'POST', body: JSON.stringify({ type, reason, side }) }),
+
+  endBreak: (id: string) =>
+    request<any>(`/matches/${id}/break/end`, { method: 'POST' }),
+
+  changeCourt: (id: string, court: string, reason?: string) =>
+    request<any>(`/matches/${id}/court`, { method: 'POST', body: JSON.stringify({ court, reason }) }),
+
+  changeEnds: (id: string, reason?: string) =>
+    request<any>(`/matches/${id}/change-ends`, { method: 'POST', body: JSON.stringify({ reason }) }),
+
+  walkover: (id: string, winningSide: 1 | 2, reason?: string) =>
+    request<any>(`/matches/${id}/walkover`, { method: 'POST', body: JSON.stringify({ winningSide, reason }) }),
+
+  retire: (id: string, retiringSide: 1 | 2, reason?: string) =>
+    request<any>(`/matches/${id}/retire`, { method: 'POST', body: JSON.stringify({ retiringSide, reason }) }),
+
+  disqualify: (id: string, disqualifiedSide: 1 | 2, reason?: string) =>
+    request<any>(`/matches/${id}/disqualify`, { method: 'POST', body: JSON.stringify({ disqualifiedSide, reason }) }),
+
+  updateSettings: (id: string, settings: { total_sets?: number; game_points?: number; court?: string; name?: string; round?: string }) =>
+    request<any>(`/matches/${id}/settings`, { method: 'PATCH', body: JSON.stringify(settings) }),
+
+  getAuditLog: (id: string) =>
+    request<any[]>(`/matches/${id}/audit`),
+
   delete: (id: string) =>
     request<any>(`/matches/${id}`, { method: 'DELETE' }),
 };

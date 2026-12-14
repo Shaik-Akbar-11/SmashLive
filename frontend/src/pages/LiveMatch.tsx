@@ -78,6 +78,10 @@ const LiveMatch = () => {
     setLiveMatches(prev => prev.filter(m => (m._id || m.id) !== String(match._id)));
   });
 
+  useSocketEvent('feed:match_abandoned', (match) => {
+    setLiveMatches(prev => prev.filter(m => (m._id || m.id) !== String(match._id)));
+  });
+
   const [starting, setStarting] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [now, setNow] = useState(new Date());

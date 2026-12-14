@@ -25,13 +25,25 @@ function extractPlayers(match: any): { sideA: string[]; sideB: string[] } {
 }
 
 /**
- * Called after a competitive match completes.
+ * Called after a match concludes.
  * Updates rankingPoints, wins, losses, streak for involved players.
+ * Walkovers and retirements count normally (winner gets points).
+ * Abandoned matches and disqualifications do not count.
  */
 export async function updateRankingsForMatch(matchId: string): Promise<void> {
   const match = await Match.findById(matchId).lean();
-  if (!match || match.status !== 'completed' || !match.winner) return;
-  // All matches now affect rankings (friendly + competitive)
+  if (!match) return;
+
+  const outcome = (match as any).outcome as string | null;
+
+  // Statuses that award no ranking points
+  const noRankingStatuses = ['abandoned'];
+  if (noRankingStatuses.includes(match.status as string)) return;
+
+  // Must have a winner and be in a concluded status
+  const concludedStatuses = ['completed', 'walkover', 'retired', 'disqualified'];
+  if (!concludedStatuses.includes(match.status as string)) return;
+  if (!match.winner) return;
 
   const { sideA, sideB } = extractPlayers(match);
   const winnerSide = match.winner === 1 ? sideA : sideB;
@@ -77,9 +89,9 @@ export async function recalculateAllRankings(): Promise<void> {
     matchesLost: 0, currentStreak: 0, lastMatchAt: undefined,
   });
 
-  // Process all completed competitive matches oldest-first
+  // Process all completed competitive matches oldest-first (excludes abandoned)
   const matches = await Match.find({
-    status: 'completed',
+    status: { $in: ['completed', 'walkover', 'retired', 'disqualified'] },
     winner: { $exists: true, $ne: null },
   }).sort({ updatedAt: 1 }).lean();
 
@@ -102,8 +114,11 @@ export async function getRankings(scope: 'world' | 'state', state?: string, dist
     .sort({ rankingPoints: -1, matchesWon: -1, matchesPlayed: -1 })
     .lean();
 
-  // Get all completed matches to compute real W/L for each user
-  const allCompleted = await Match.find({ status: 'completed' }).lean();
+  // Get all concluded matches with winners (excludes abandoned)
+  const allCompleted = await Match.find({
+    status: { $in: ['completed', 'walkover', 'retired', 'disqualified'] },
+    winner: { $exists: true, $ne: null },
+  }).lean();
 
   return users.map((u, i) => {
     const nameL   = (u.name || '').toLowerCase();

@@ -17,10 +17,12 @@ const MatchArchive = () => {
   const [query, setQuery]     = useState('');
 
   useEffect(() => {
-    MatchAPI.getAll('completed')
-      .then(data => setMatches(data))
-      .catch(() => setMatches([]))
-      .finally(() => setLoading(false));
+    Promise.all([
+      MatchAPI.getAll('completed').catch(() => []),
+      MatchAPI.getAll('abandoned').catch(() => []),
+    ]).then(([completed, abandoned]) => {
+      setMatches([...completed, ...abandoned]);
+    }).finally(() => setLoading(false));
   }, []);
 
   const getMatchup = (m: any): string => {
@@ -111,9 +113,16 @@ const MatchArchive = () => {
                       <span className="font-mono font-black text-sky-600 text-xl tracking-tighter">{getScore(m)}</span>
                     </TableCell>
                     <TableCell className="text-center">
-                      <Badge variant="outline" className="font-black text-[10px] border-slate-200 uppercase px-3 py-1">
-                        {m.match_type || 'singles'} · {m.category || 'friendly'}
-                      </Badge>
+                      <div className="flex flex-col items-center gap-1">
+                        <Badge variant="outline" className="font-black text-[10px] border-slate-200 uppercase px-3 py-1">
+                          {m.match_type || 'singles'} · {m.category || 'friendly'}
+                        </Badge>
+                        {m.status === 'abandoned' && (
+                          <Badge className="bg-orange-100 text-orange-600 border-none font-black text-[9px] uppercase px-2 py-0.5">
+                            Abandoned
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="text-right pr-12">
                       <Button

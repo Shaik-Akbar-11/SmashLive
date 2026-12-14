@@ -51,3 +51,20 @@ export function broadcastMatchComplete(io: Server, match: any) {
 export function broadcastMatchCreated(io: Server, match: any) {
   io.emit('feed:match_created', match);
 }
+
+/**
+ * Broadcast a match abandonment event globally.
+ */
+export function broadcastMatchAbandoned(io: Server, match: any) {
+  io.to(String(match._id)).emit('match:abandoned', match);
+  io.emit('feed:match_abandoned', match);
+}
+
+/**
+ * Broadcast a named match event to the match room and global feed.
+ * Used for penalties, scorer changes, breaks, court changes, etc.
+ */
+export function broadcastMatchEvent(io: Server, matchId: string, event: string, payload: any) {
+  io.to(matchId).emit(event, payload);
+  io.emit(`feed:${event.replace('match:', '')}`, payload);
+}

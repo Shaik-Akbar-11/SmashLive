@@ -1,14 +1,20 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Navbar from '@/components/layout/Navbar';
 import { Button } from '@/components/ui/button';
-import { Zap, Target, X, ChevronLeft, Loader2, AlertCircle, Trophy, Undo2, StopCircle } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import {
+  Zap, Target, X, ChevronLeft, Loader2, AlertCircle,
+  Trophy, StopCircle, Flag, Settings2, PauseCircle, PlayCircle,
+  Award, Heart,
+} from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { showSuccess, showError } from '@/utils/toast';
 import { MatchAPI } from '@/services/api';
+import { MatchControlPanel } from '@/components/scoring/MatchControlPanel';
 
-const API_URL   = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+const API_URL    = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 const SOCKET_URL = API_URL.replace('/api', '');
 
 // ── Local badminton scoring (offline fallback) ────────────────────────────────
@@ -22,10 +28,11 @@ function localScorePoint(match: any, side: 1 | 2) {
 
   score[side - 1]++;
 
-  const [a, b]   = score;
+  const gp     = match.game_points || (match.short_game ? 15 : 21);
+  const [a, b] = score;
   const gameOver =
-    (a >= 21 && a - b >= 2) ||
-    (b >= 21 && b - a >= 2) ||
+    (a >= gp && a - b >= 2) ||
+    (b >= gp && b - a >= 2) ||
     a === 30 || b === 30;
 
   let gameCompleted  = false;
@@ -52,10 +59,10 @@ function localScorePoint(match: any, side: 1 | 2) {
   return {
     ...match,
     current_score: gameCompleted && !matchCompleted ? [0, 0] : score,
-    sets_won:    setsWon,
-    game_scores: gameScores,
-    current_game: currentGame,
-    serving:     side,
+    sets_won:      setsWon,
+    game_scores:   gameScores,
+    current_game:  currentGame,
+    serving:       side,
     status,
     winner,
     gameCompleted,
@@ -67,21 +74,43 @@ function localScorePoint(match: any, side: 1 | 2) {
 const ScoringPage = () => {
   const { matchId } = useParams<{ matchId: string }>();
   const navigate    = useNavigate();
+
   const [matchData,     setMatchData]     = useState<any>(null);
   const [loading,       setLoading]       = useState(true);
   const [scoring,       setScoring]       = useState(false);
   const [activeOverlay, setActiveOverlay] = useState<1 | 2 | null>(null);
+  const [showControls,  setShowControls]  = useState(false);
   const socketRef = useRef<any>(null);
 
-  // Check if current user is the creator
+  // ── Identity ──────────────────────────────────────────────────────────────
   const myProfile = JSON.parse(localStorage.getItem('userProfile') || '{}');
-  const myId = myProfile?._id || myProfile?.id;
+  const myId      = myProfile?._id || myProfile?.id || '';
+  const myName    = myProfile?.name || '';
+  const myRole    = myProfile?.role || 'player';
+
   const isCreator = (match: any) => {
-    if (!match?.createdBy) return true; // legacy matches — allow
+    if (!match?.createdBy) return true;
     return String(match.createdBy) === String(myId) || String(match.createdBy?._id) === String(myId);
   };
 
-  // ── Load match ───────────────────────────────────────────────────────────
+  const isScorer = (match: any) => {
+    if (!match?.scorerId) return false;
+    return String(match.scorerId) === String(myId);
+  };
+
+  const isAdminRole = myRole === 'admin' || myRole === 'referee';
+
+  // canControl — may score/undo/break
+  const getCanControl = (match: any) =>
+    isCreator(match) || isScorer(match) || isAdminRole || isLocalMatch;
+
+  // isAdmin — may do administrative actions (end/abandon/walkover/etc.)
+  const getIsAdmin = (match: any) =>
+    isCreator(match) || isAdminRole;
+
+  // ── Load match ────────────────────────────────────────────────────────────
+  const isLocalMatch = matchId?.startsWith('local_') ?? false;
+
   useEffect(() => {
     if (!matchId) return;
 
@@ -104,37 +133,48 @@ const ScoringPage = () => {
     };
     load();
 
-    // Socket.IO — dynamic import so it doesn't break when backend is offline
     import('socket.io-client').then(({ io }) => {
       const socket = io(SOCKET_URL, { transports: ['websocket'] });
       socketRef.current = socket;
       socket.emit('match:join', matchId);
-      socket.on('match:state',     (d: any) => setMatchData(d));
-      socket.on('match:completed', (d: any) => setMatchData(d));
-      socket.on('score:update',    (d: any) => {
+
+      socket.on('match:state',          (d: any) => setMatchData(d));
+      socket.on('match:completed',      (d: any) => setMatchData(d));
+      socket.on('match:abandoned',      (d: any) => setMatchData(d));
+      socket.on('match:walkover',       (d: any) => setMatchData(d));
+      socket.on('match:retired',        (d: any) => setMatchData(d));
+      socket.on('match:disqualified',   (d: any) => setMatchData(d));
+      socket.on('match:paused',         (d: any) => setMatchData(d));
+      socket.on('match:resumed',        (d: any) => setMatchData(d));
+      socket.on('match:scorer_changed', (d: any) => setMatchData(d));
+      socket.on('match:court_changed',  (d: any) => setMatchData(d));
+      socket.on('match:ends_changed',   (d: any) => setMatchData(d));
+      socket.on('match:penalty',        (d: any) => d?.match && setMatchData(d.match));
+      socket.on('match:score_corrected',(d: any) => setMatchData(d));
+      socket.on('match:settings_changed',(d: any) => setMatchData(d));
+
+      socket.on('score:update', (d: any) => {
         setMatchData((prev: any) => {
           if (!prev) return d;
-          const update: any = {};
-          if (d.current_score !== undefined) update.current_score = d.current_score;
+          const u: any = {};
+          if (d.current_score !== undefined) u.current_score = d.current_score;
           if (d.sets_won !== undefined && Array.isArray(d.sets_won) &&
               d.sets_won.length >= 2 && d.sets_won[0] <= 5 && d.sets_won[1] <= 5) {
-            update.sets_won = d.sets_won;
+            u.sets_won = d.sets_won;
           }
-          if (d.current_game !== undefined) update.current_game = d.current_game;
-          if (d.game_scores !== undefined) update.game_scores = d.game_scores;
-          if (d.serving !== undefined) update.serving = d.serving;
-          if (d.status !== undefined) update.status = d.status;
-          if (d.winner !== undefined) update.winner = d.winner;
-          return { ...prev, ...update };
+          if (d.current_game !== undefined) u.current_game = d.current_game;
+          if (d.game_scores  !== undefined) u.game_scores  = d.game_scores;
+          if (d.serving      !== undefined) u.serving      = d.serving;
+          if (d.status       !== undefined) u.status       = d.status;
+          if (d.winner       !== undefined) u.winner       = d.winner;
+          return { ...prev, ...u };
         });
         if (d.matchCompleted)     showSuccess('Match Complete!');
         else if (d.gameCompleted) showSuccess('Game Complete!');
       });
-    }).catch(() => {
-      // No backend — offline mode only
-    });
+    }).catch(() => {});
+
     return () => {
-      // Use ref — safe even if socket promise hasn't resolved yet
       if (socketRef.current) {
         socketRef.current.emit('match:leave', matchId);
         socketRef.current.disconnect();
@@ -143,16 +183,18 @@ const ScoringPage = () => {
     };
   }, [matchId, navigate]);
 
-  // ── Handlers ─────────────────────────────────────────────────────────────
-  const isLocalMatch = matchId?.startsWith('local_');
+  // ── Scoring handlers ──────────────────────────────────────────────────────
 
   const handlePoint = async (side: 1 | 2, action: string) => {
     if (!matchId || scoring) return;
-    if (matchData?.status === 'completed') { showError('Match is already completed'); return; }
+    const st = matchData?.status;
+    if (st === 'completed' || st === 'abandoned' || st === 'walkover' || st === 'retired' || st === 'disqualified') {
+      showError('Match is already finished'); return;
+    }
+    if (st === 'paused') { showError('Match is paused — resume before scoring'); return; }
     setActiveOverlay(null);
     setScoring(true);
 
-    // Skip API for local matches — go straight to offline fallback
     if (!isLocalMatch) {
       try {
         const res = await MatchAPI.scorePoint(matchId, side, action);
@@ -162,22 +204,22 @@ const ScoringPage = () => {
         else if (res.gameCompleted) showSuccess('Game Complete!');
         setScoring(false);
         return;
-      } catch {
-        // Fall through to offline fallback
+      } catch (err: any) {
+        showError(err.message || 'Scoring failed');
       }
     }
 
     // Offline fallback
     try {
-      const scoreBeforePoint = [...(matchData.current_score || [0, 0])];
+      const before  = [...(matchData.current_score || [0, 0])];
       const updated = localScorePoint(matchData, side);
-      const pointScore: [number, number] = [
-        scoreBeforePoint[0] + (side === 1 ? 1 : 0),
-        scoreBeforePoint[1] + (side === 2 ? 1 : 0),
+      const pts: [number, number] = [
+        before[0] + (side === 1 ? 1 : 0),
+        before[1] + (side === 2 ? 1 : 0),
       ];
       updated.events = [
         ...(matchData.events || []),
-        { type: 'point', side, action, score: pointScore, game: matchData.current_game || 1, timestamp: Date.now() },
+        { type: 'point', side, action, score: pts, game: matchData.current_game || 1, timestamp: Date.now() },
       ];
       setMatchData(updated);
       localStorage.setItem(matchId, JSON.stringify(updated));
@@ -199,65 +241,50 @@ const ScoringPage = () => {
         showSuccess('Point undone');
         setScoring(false);
         return;
-      } catch {
-        // Fall through to local fallback
-      }
-    }
-
-    // Local fallback undo
-    try {
-      const events: any[] = matchData?.events || [];
-      const score    = [...(matchData?.current_score || [0, 0])] as [number, number];
-      const setsWon  = [...(matchData?.sets_won    || [0, 0])]   as [number, number];
-      const lastPoint = [...events].reverse().find((e: any) => e.type === 'point');
-
-      if (!lastPoint && score[0] === 0 && score[1] === 0) {
-        showError('No points to undo');
+      } catch (err: any) {
+        showError(err.message || 'Undo failed');
         setScoring(false);
         return;
       }
+    }
 
+    try {
+      const events     = matchData?.events || [];
+      const score      = [...(matchData?.current_score || [0, 0])] as [number, number];
+      const setsWon    = [...(matchData?.sets_won    || [0, 0])]   as [number, number];
+      const lastPoint  = [...events].reverse().find((e: any) => e.type === 'point');
+      if (!lastPoint && score[0] === 0 && score[1] === 0) {
+        showError('No points to undo'); setScoring(false); return;
+      }
       let updated: any;
-
       if (!lastPoint) {
-        // No event log — just decrement the serving side's score
         const s = matchData.serving as 1 | 2 || 1;
-        const newScore = [...score] as [number, number];
-        if (newScore[s - 1] > 0) newScore[s - 1]--;
-        updated = { ...matchData, current_score: newScore };
+        const ns = [...score] as [number, number];
+        if (ns[s - 1] > 0) ns[s - 1]--;
+        updated = { ...matchData, current_score: ns };
       } else {
-        // Remove last point event
-        const newEvents = [...events];
-        const idx = newEvents.map((e: any) => e.timestamp).lastIndexOf(lastPoint.timestamp);
-        if (idx !== -1) newEvents.splice(idx, 1);
-
-        const prev = [...newEvents].reverse().find((e: any) => e.type === 'point');
-        const gameScores = [...(matchData.game_scores || [])];
-        let currentGame  = matchData.current_game || 1;
-        let newSetsWon   = [...setsWon] as [number, number];
-
+        const ne  = [...events];
+        const idx = ne.map((e: any) => e.timestamp).lastIndexOf(lastPoint.timestamp);
+        if (idx !== -1) ne.splice(idx, 1);
+        const prev  = [...ne].reverse().find((e: any) => e.type === 'point');
+        const gs    = [...(matchData.game_scores || [])];
+        let cg      = matchData.current_game || 1;
+        let ns      = [...setsWon] as [number, number];
         if (prev && lastPoint.game > prev.game) {
-          gameScores.pop();
-          newSetsWon = [
-            gameScores.filter((g: any) => g.winner === 1).length,
-            gameScores.filter((g: any) => g.winner === 2).length,
-          ];
-          currentGame = prev.game;
+          gs.pop();
+          ns = [gs.filter((g: any) => g.winner === 1).length, gs.filter((g: any) => g.winner === 2).length];
+          cg = prev.game;
         }
-
         updated = {
-          ...matchData,
-          events:        newEvents,
+          ...matchData, events: ne,
           current_score: prev ? [...prev.score] : [0, 0],
-          sets_won:      prev ? newSetsWon : [0, 0],
-          game_scores:   prev ? gameScores : [],
-          current_game:  prev ? currentGame : 1,
+          sets_won:      prev ? ns : [0, 0],
+          game_scores:   prev ? gs : [],
+          current_game:  prev ? cg : 1,
           serving:       prev ? prev.side : 1,
-          status:        'live',
-          winner:        null,
+          status:        'live', winner: null,
         };
       }
-
       setMatchData(updated);
       localStorage.setItem(matchId, JSON.stringify(updated));
       showSuccess('Point undone');
@@ -289,18 +316,38 @@ const ScoringPage = () => {
         setMatchData(res);
         localStorage.setItem(matchId, JSON.stringify(res));
         showSuccess('Match ended!');
-        return; // stay on page — winner banner will show
+        return;
       } catch (err: any) {
         showError(err.message || 'Could not end match');
         return;
       }
     }
-    const setsWon = matchData?.sets_won || [0, 0];
-    const winner = setsWon[0] > setsWon[1] ? 1 : setsWon[1] > setsWon[0] ? 2 : null;
-    const updated = { ...matchData, status: 'completed', winner };
+    const sw = matchData?.sets_won || [0, 0];
+    const w  = sw[0] > sw[1] ? 1 : sw[1] > sw[0] ? 2 : null;
+    const updated = { ...matchData, status: 'completed', winner: w };
     setMatchData(updated);
     localStorage.setItem(matchId, JSON.stringify(updated));
     showSuccess('Match ended!');
+  };
+
+  const handleAbandon = async () => {
+    if (!matchId || !confirm('Abandon this match? No winner will be declared.')) return;
+    if (!isLocalMatch) {
+      try {
+        const res = await MatchAPI.abandon(matchId);
+        setMatchData(res);
+        localStorage.setItem(matchId, JSON.stringify(res));
+        showSuccess('Match abandoned');
+        return;
+      } catch (err: any) {
+        showError(err.message || 'Could not abandon match');
+        return;
+      }
+    }
+    const updated = { ...matchData, status: 'abandoned', winner: null };
+    setMatchData(updated);
+    localStorage.setItem(matchId, JSON.stringify(updated));
+    showSuccess('Match abandoned');
   };
 
   const getSideName = (side: 1 | 2): string => {
@@ -321,21 +368,55 @@ const ScoringPage = () => {
     </div>
   );
 
-  const score      = (matchData?.current_score as [number, number]) || [0, 0];
-  const rawSets    = matchData?.sets_won;
+  const score   = (matchData?.current_score as [number, number]) || [0, 0];
+  const rawSets = matchData?.sets_won;
   const setsWon: [number, number] = (
     Array.isArray(rawSets) && rawSets.length >= 2 &&
     Number.isInteger(rawSets[0]) && Number.isInteger(rawSets[1]) &&
     rawSets[0] >= 0 && rawSets[0] <= 5 && rawSets[1] >= 0 && rawSets[1] <= 5
   ) ? [rawSets[0], rawSets[1]] : [0, 0];
-  const serving    = (matchData?.serving as 1 | 2)                  || 1;
-  const isLive     = matchData?.status === 'live';
-  const isDone     = matchData?.status === 'completed';
+
+  const serving     = (matchData?.serving as 1 | 2) || 1;
+  const isLive      = matchData?.status === 'live';
+  const isPaused    = matchData?.status === 'paused';
+  const isDone      = ['completed', 'abandoned', 'walkover', 'retired', 'disqualified'].includes(matchData?.status);
+  const isAbandoned = matchData?.status === 'abandoned';
+  const isWalkover  = matchData?.status === 'walkover';
+  const isRetired   = matchData?.status === 'retired';
+  const isDQ        = matchData?.status === 'disqualified';
+  const isCompleted = matchData?.status === 'completed';
+
   const gameScores: any[] = matchData?.game_scores || [];
-  const canControl = isCreator(matchData) || isLocalMatch;
+
+  const canControl = getCanControl(matchData);
+  const isAdmin    = getIsAdmin(matchData);
+
+  const statusBadge = () => {
+    if (isCompleted) return <Badge className="bg-emerald-100 text-emerald-700 border-none text-[8px] font-black uppercase">Completed</Badge>;
+    if (isAbandoned) return <Badge className="bg-orange-100 text-orange-700 border-none text-[8px] font-black uppercase">Abandoned</Badge>;
+    if (isWalkover)  return <Badge className="bg-purple-100 text-purple-700 border-none text-[8px] font-black uppercase">Walkover</Badge>;
+    if (isRetired)   return <Badge className="bg-amber-100 text-amber-700 border-none text-[8px] font-black uppercase">Retired</Badge>;
+    if (isDQ)        return <Badge className="bg-red-100 text-red-700 border-none text-[8px] font-black uppercase">Disqualified</Badge>;
+    if (isPaused)    return <Badge className="bg-amber-100 text-amber-700 border-none text-[8px] font-black uppercase animate-pulse">Paused</Badge>;
+    if (isLive)      return <Badge className="bg-red-500 text-white border-none text-[8px] font-black uppercase animate-pulse">Live</Badge>;
+    return null;
+  };
+
+  const outcomeIcon = () => {
+    if (isCompleted) return <Trophy className="h-4 w-4 text-yellow-500" />;
+    if (isAbandoned) return <Flag className="h-4 w-4 text-orange-500" />;
+    if (isWalkover)  return <Award className="h-4 w-4 text-purple-500" />;
+    if (isRetired)   return <Heart className="h-4 w-4 text-amber-500" />;
+    if (isDQ)        return <Flag className="h-4 w-4 text-red-500" />;
+    if (isPaused)    return <PauseCircle className="h-4 w-4 text-amber-500 animate-pulse" />;
+    return <div className={cn('h-2 w-2 rounded-full', isLive ? 'bg-red-500 animate-pulse' : 'bg-slate-300')} />;
+  };
+
+  // suppress unused import warning
+  void Award; void Heart;
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 pb-24 flex flex-col">
+    <div className="min-h-screen w-full bg-slate-50 pb-28 flex flex-col">
       <Navbar />
       <main className="flex-1 p-4 space-y-5 max-w-lg mx-auto w-full">
 
@@ -346,17 +427,50 @@ const ScoringPage = () => {
             <ChevronLeft className="mr-1 h-3 w-3" /> Exit
           </Button>
           <div className="flex items-center gap-2">
-            {isDone
-              ? <Trophy className="h-4 w-4 text-yellow-500" />
-              : <div className={cn('h-2 w-2 rounded-full', isLive ? 'bg-red-500 animate-pulse' : 'bg-slate-300')} />
-            }
-            <span className="text-[9px] font-black uppercase text-slate-400 max-w-[160px] truncate">
-              {isDone ? 'Completed' : isLive ? 'Live' : 'Scheduled'}: {matchData?.name}
+            {outcomeIcon()}
+            <span className="text-[9px] font-black uppercase text-slate-400 max-w-[130px] truncate">
+              {matchData?.status?.toUpperCase()}: {matchData?.name}
             </span>
+            {statusBadge()}
           </div>
+          {/* Controls button — always visible for authorized users */}
+          {(canControl || isAdmin) && (
+            <Button onClick={() => setShowControls(true)} variant="outline"
+              className="h-10 px-3 rounded-xl border-slate-200 bg-white font-black text-[9px] uppercase gap-1.5">
+              <Settings2 className="h-3.5 w-3.5" /> Controls
+            </Button>
+          )}
         </div>
 
-        {/* Game history */}
+        {/* Paused banner */}
+        {isPaused && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <PauseCircle className="h-4 w-4 text-amber-500 animate-pulse" />
+              <div>
+                <p className="text-[9px] font-black text-amber-700 uppercase">Match Paused</p>
+                {matchData?.activeBreak?.type && (
+                  <p className="text-[8px] text-amber-500 uppercase">{matchData.activeBreak.type.replace('_', ' ')}</p>
+                )}
+              </div>
+            </div>
+            {isAdmin && (
+              <button
+                onClick={async () => {
+                  try {
+                    const res = await MatchAPI.endBreak(matchId!);
+                    setMatchData(res);
+                    showSuccess('Match resumed');
+                  } catch (err: any) { showError(err.message); }
+                }}
+                className="h-8 px-3 rounded-xl bg-amber-500 text-white text-[9px] font-black uppercase flex items-center gap-1.5">
+                <PlayCircle className="h-3.5 w-3.5" /> Resume
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Game history pills */}
         {gameScores.length > 0 && (
           <div className="flex gap-2 flex-wrap">
             {gameScores.map((g: any, i: number) => (
@@ -371,13 +485,14 @@ const ScoringPage = () => {
         <div className="flex flex-col gap-4">
           {([1, 2] as (1 | 2)[]).map(side => {
             const isServing = serving === side;
-            const isWinner  = isDone && matchData?.winner === side;
+            const isWinner  = (isCompleted || isWalkover || isRetired || isDQ) && matchData?.winner === side;
             return (
               <div key={side} className={cn(
                 'p-6 rounded-[2.5rem] border transition-all flex items-center justify-between shadow-xl relative overflow-hidden',
-                isWinner          ? 'bg-yellow-50 border-yellow-400 scale-[1.02]' :
-                isServing && isLive ? 'bg-white border-sky-500 scale-[1.02]' :
-                'bg-white/50 border-slate-100 opacity-70'
+                isWinner             ? 'bg-yellow-50 border-yellow-400 scale-[1.02]' :
+                isServing && isLive  ? 'bg-white border-sky-500 scale-[1.02]' :
+                isPaused             ? 'bg-white/80 border-amber-200 opacity-80' :
+                'bg-white/50 border-slate-100 opacity-70',
               )}>
                 {isWinner && <Trophy className="absolute right-4 top-4 h-12 w-12 text-yellow-400 opacity-10" />}
                 <div className="space-y-2 flex-1 mr-4">
@@ -385,9 +500,13 @@ const ScoringPage = () => {
                     side === 1 ? 'bg-sky-500' : 'bg-[#0B1F3A]')}>
                     {side === 1 ? 'A' : 'B'}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-[15px] font-black uppercase italic tracking-tighter leading-tight">{getSideName(side)}</h2>
                     {isServing && isLive && <span className="text-lg" title="Serving">🏸</span>}
+                    {/* Ends indicator */}
+                    {matchData?.endsFlipped && (
+                      <span className="text-[7px] font-black text-slate-300 uppercase">{side === 1 ? '← Right' : 'Left →'}</span>
+                    )}
                   </div>
                   <div className="flex gap-1.5">
                     {Array.from({ length: Math.ceil((matchData?.total_sets || 3) / 2) }).map((_, i) => (
@@ -406,17 +525,31 @@ const ScoringPage = () => {
           })}
         </div>
 
-        {/* Start button — only creator */}
-        {!isLive && !isDone && canControl && (
+        {/* Court / game info strip */}
+        <div className="flex gap-2 flex-wrap">
+          {matchData?.court && (
+            <div className="bg-white border border-slate-100 rounded-xl px-3 py-1.5 text-[9px] font-black text-slate-500 uppercase flex items-center gap-1">
+              🏟 Court {matchData.court}
+            </div>
+          )}
+          <div className="bg-white border border-slate-100 rounded-xl px-3 py-1.5 text-[9px] font-black text-slate-500 uppercase">
+            Game {matchData?.current_game || 1} of {matchData?.total_sets || 3}
+          </div>
+          {matchData?.round && (
+            <div className="bg-white border border-slate-100 rounded-xl px-3 py-1.5 text-[9px] font-black text-slate-500 uppercase">
+              {matchData.round}
+            </div>
+          )}
+        </div>
+
+        {/* Start button */}
+        {!isLive && !isPaused && !isDone && canControl && (
           <div className="space-y-3">
             {matchData?.scheduledAt && new Date(matchData.scheduledAt) > new Date() && (
               <div className="bg-sky-50 border border-sky-100 rounded-2xl p-4 text-center space-y-1">
                 <p className="text-[9px] font-black text-sky-600 uppercase tracking-widest">Scheduled For</p>
                 <p className="font-black text-[#0B1F3A] text-sm">
                   {new Date(matchData.scheduledAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
-                </p>
-                <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">
-                  Match not eligible to start yet
                 </p>
               </div>
             )}
@@ -428,14 +561,14 @@ const ScoringPage = () => {
           </div>
         )}
 
-        {/* View-only message for non-creators */}
+        {/* View-only for non-scorers */}
         {isLive && !canControl && (
           <div className="py-4 text-center bg-slate-50 border border-dashed border-slate-200 rounded-2xl">
-            <p className="text-[10px] font-black text-slate-400 uppercase italic">👁 Watching live — only the match creator can score</p>
+            <p className="text-[10px] font-black text-slate-400 uppercase italic">👁 Watching live — only the assigned scorer can score</p>
           </div>
         )}
 
-        {/* Scoring buttons — only creator */}
+        {/* Scoring buttons */}
         {isLive && canControl && (
           <div className="grid grid-cols-2 gap-4">
             {([1, 2] as (1 | 2)[]).map(side => (
@@ -460,7 +593,8 @@ const ScoringPage = () => {
                           { label: 'Error', icon: AlertCircle, red: true },
                         ].map(({ label, icon: Icon, red }) => (
                           <button key={label} onClick={() => handlePoint(side, label)}
-                            className={cn('rounded-2xl flex flex-col items-center justify-center gap-1', red ? 'bg-red-500/10' : 'bg-white/5')}>
+                            className={cn('rounded-2xl flex flex-col items-center justify-center gap-1',
+                              red ? 'bg-red-500/10' : 'bg-white/5')}>
                             <Icon className={cn('h-5 w-5', red ? 'text-red-500' : 'text-sky-400')} />
                             <span className="text-[7px] font-black text-white uppercase">{label}</span>
                           </button>
@@ -474,21 +608,40 @@ const ScoringPage = () => {
           </div>
         )}
 
-        {/* Winner banner */}
+        {/* Completed outcome banner */}
         {isDone && (
-          <div className="bg-yellow-50 border-2 border-yellow-300 rounded-3xl p-6 text-center space-y-3">
-            <div className="inline-flex items-center gap-2 bg-slate-700 text-white px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest mb-2">
-              ✓ Match Ended
+          <div className={cn('border-2 rounded-3xl p-6 text-center space-y-3',
+            isAbandoned ? 'bg-orange-50 border-orange-200' :
+            isWalkover  ? 'bg-purple-50 border-purple-200' :
+            isRetired   ? 'bg-amber-50 border-amber-200' :
+            isDQ        ? 'bg-red-50 border-red-200' :
+            'bg-yellow-50 border-yellow-300')}>
+            <div className={cn('inline-flex items-center gap-2 text-white px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest mb-2',
+              isAbandoned ? 'bg-orange-500' : isWalkover ? 'bg-purple-600' : isRetired ? 'bg-amber-500' : isDQ ? 'bg-red-600' : 'bg-slate-700')}>
+              {isAbandoned ? <><Flag className="h-3 w-3" /> Abandoned</> :
+               isWalkover  ? <>W/O Walkover</> :
+               isRetired   ? <>Retired</> :
+               isDQ        ? <>Disqualified</> :
+               <>✓ Match Ended</>}
             </div>
-            <Trophy className="h-10 w-10 text-yellow-500 mx-auto" />
-            <p className="font-black text-[#0B1F3A] text-lg uppercase italic">
-              {getSideName(matchData.winner as 1 | 2)} Wins!
-            </p>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-              {setsWon[0]}–{setsWon[1]} in games
-            </p>
-            <Button
-              onClick={() => navigate('/smashed')}
+
+            {!isAbandoned && matchData?.winner && (
+              <>
+                <Trophy className="h-10 w-10 text-yellow-500 mx-auto" />
+                <p className="font-black text-[#0B1F3A] text-lg uppercase italic">
+                  {getSideName(matchData.winner as 1 | 2)} Wins!
+                </p>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                  {setsWon[0]}–{setsWon[1]} in games
+                </p>
+              </>
+            )}
+
+            {isAbandoned && (
+              <p className="font-black text-orange-700 text-base uppercase italic">Match ended without a winner</p>
+            )}
+
+            <Button onClick={() => navigate('/smashed')}
               className="w-full h-11 rounded-2xl bg-[#0B1F3A] text-white font-black text-[10px] uppercase mt-2">
               View in Archive
             </Button>
@@ -496,25 +649,49 @@ const ScoringPage = () => {
         )}
 
         {/* Bottom controls */}
-        <div className="flex gap-4">
+        <div className="flex gap-3 flex-wrap">
           <Button onClick={() => navigate('/smashed')} variant="outline"
-            className="flex-1 h-14 rounded-2xl border-slate-200 font-black text-[10px] uppercase gap-2 bg-white">
+            className="flex-1 h-14 rounded-2xl border-slate-200 font-black text-[10px] uppercase gap-2 bg-white min-w-[80px]">
             <ChevronLeft className="h-4 w-4" /> Archive
           </Button>
+
           {isLive && canControl && (
             <Button onClick={handleUndo} disabled={scoring} variant="outline"
-              className="flex-1 h-14 rounded-2xl border-amber-100 text-amber-600 font-black text-[10px] uppercase gap-2 bg-white hover:bg-amber-50">
+              className="flex-1 h-14 rounded-2xl border-amber-100 text-amber-600 font-black text-[10px] uppercase gap-2 bg-white hover:bg-amber-50 min-w-[80px]">
               ↩ Undo
             </Button>
           )}
-          {!isDone && canControl && (
+
+          {(isLive || isPaused) && isAdmin && (
             <Button onClick={handleEnd} variant="outline"
-              className="flex-1 h-14 rounded-2xl border-red-100 text-red-500 font-black text-[10px] uppercase gap-2 bg-white hover:bg-red-50">
+              className="flex-1 h-14 rounded-2xl border-red-100 text-red-500 font-black text-[10px] uppercase gap-2 bg-white hover:bg-red-50 min-w-[80px]">
               <StopCircle className="h-4 w-4" /> End
+            </Button>
+          )}
+
+          {isLive && isAdmin && (
+            <Button onClick={handleAbandon} variant="outline"
+              className="flex-1 h-14 rounded-2xl border-orange-100 text-orange-500 font-black text-[10px] uppercase gap-2 bg-white hover:bg-orange-50 min-w-[80px]">
+              <Flag className="h-4 w-4" /> Abandon
             </Button>
           )}
         </div>
       </main>
+
+      {/* Match Control Panel */}
+      {showControls && matchData && (
+        <MatchControlPanel
+          matchData={matchData}
+          matchId={matchId!}
+          canControl={canControl}
+          isAdmin={isAdmin}
+          myId={myId}
+          myName={myName}
+          onClose={() => setShowControls(false)}
+          onMatchUpdate={(m) => { setMatchData(m); localStorage.setItem(matchId!, JSON.stringify(m)); }}
+          getSideName={getSideName}
+        />
+      )}
     </div>
   );
 };
