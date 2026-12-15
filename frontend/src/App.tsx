@@ -8,6 +8,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useNotifications } from "@/hooks/use-notifications";
 import { startKeepAlive } from "@/hooks/use-keep-alive";
 import { AuthService } from "@/services/auth.service";
+import { useTheme } from "@/hooks/use-theme";
 import Index from "./pages/Index";
 import LiveMatch from "./pages/LiveMatch";
 import Tournaments from "./pages/Tournaments";
@@ -44,6 +45,7 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
 const AppInner = () => {
   useNotifications();
+  useTheme(); // ensures theme is reactive within the app tree
   const location = useLocation();
 
   // Dynamic page title based on route
@@ -91,14 +93,30 @@ const AppInner = () => {
     localStorage.setItem('cache_matches_live', JSON.stringify(fresh));
   }, []);
 
-  // Validate session on app load — auto logout if account deleted from DB
+  // Validate session on app load.
+  // Only log out if the token is confirmed invalid by the server (profile fetch
+  // returns null despite a token existing). Network errors and timeouts are
+  // ignored — the user stays logged in and we try again next load.
   useEffect(() => {
     const validate = async () => {
       if (!AuthService.isLoggedIn()) return;
-      const profile = await AuthService.getProfile();
-      if (!profile) {
+      const token = AuthService.getToken();
+      if (!token) {
+        // No token at all — clear and redirect
         AuthService.logout();
-        window.location.href = '/login';
+        return;
+      }
+      try {
+        const profile = await AuthService.getProfile();
+        if (profile === null) {
+          // Server said the token is bad — log out cleanly
+          AuthService.logout();
+          window.location.href = '/login';
+        }
+        // profile returned successfully — session is valid, do nothing
+      } catch {
+        // Network error / timeout / backend down — keep the user logged in
+        // and use the cached profile from localStorage
       }
     };
     validate();

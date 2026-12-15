@@ -23,12 +23,18 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     });
     const data = await res.json();
     if (!res.ok) {
-      // If 401, clear stale session so user gets redirected to login
+      // Only clear the session when the server explicitly says the token is
+      // invalid/expired — never on network errors, timeouts, or 5xx.
       if (res.status === 401) {
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('isLoggedIn');
-        localStorage.removeItem('userProfile');
-        window.dispatchEvent(new Event('storage'));
+        // Verify this is actually an auth failure, not an unrelated error
+        const isAuthEndpoint = path.startsWith('/auth/');
+        if (!isAuthEndpoint) {
+          // Silently clear stale auth and let ProtectedRoute redirect
+          localStorage.removeItem('authToken');
+          localStorage.removeItem('isLoggedIn');
+          localStorage.removeItem('userProfile');
+          window.dispatchEvent(new Event('storage'));
+        }
       }
       throw new Error(data.message || `Request failed: ${path}`);
     }

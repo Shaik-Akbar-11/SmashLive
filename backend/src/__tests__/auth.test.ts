@@ -111,6 +111,9 @@ const mockProvider: EmailProvider = {
     // Never log or store the OTP itself
     sentEmails.push({ email });
   }),
+  sendEmail: jest.fn(async (_to: string, _subject: string, _html: string) => {
+    // No-op in tests
+  }),
 };
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -525,44 +528,21 @@ describe('JWT token', () => {
 });
 
 // ════════════════════════════════════════════════════════════════════════════
-// 11. Production startup refuses with missing email config
+// 11. Production startup — validateConfig is a no-op (email provider wired in server.ts, not config)
 // ════════════════════════════════════════════════════════════════════════════
 
 describe('validateConfig', () => {
-  const originalEnv = { ...process.env };
-
-  afterEach(() => {
-    Object.assign(process.env, originalEnv);
+  it('does not throw in any environment (email provider validation is in server.ts)', () => {
+    expect(() => validateConfig()).not.toThrow();
   });
 
-  it('exits in production if SMTP credentials are missing', () => {
-    process.env.NODE_ENV      = 'production';
-    process.env.RESEND_API_KEY = '';
-    process.env.EMAIL_FROM     = 'no-reply@example.com';
-
-    const exitSpy = jest.spyOn(process, 'exit').mockImplementation((() => {
-      throw new Error('process.exit called');
-    }) as any);
-
-    expect(() => validateConfig()).toThrow('process.exit called');
-    exitSpy.mockRestore();
-  });
-
-  it('does not exit in development if SMTP credentials are missing', () => {
-    process.env.NODE_ENV      = 'development';
-    process.env.RESEND_API_KEY = '';
-    process.env.EMAIL_FROM     = '';
-
+  it('does not exit in development', () => {
     const exitSpy = jest.spyOn(process, 'exit').mockImplementation((() => {}) as any);
     expect(() => validateConfig()).not.toThrow();
     exitSpy.mockRestore();
   });
 
-  it('does not exit in production when all SMTP config is present', () => {
-    process.env.NODE_ENV       = 'production';
-    process.env.RESEND_API_KEY = 're_test_key';
-    process.env.EMAIL_FROM     = 'no-reply@example.com';
-
+  it('does not exit in production', () => {
     const exitSpy = jest.spyOn(process, 'exit').mockImplementation((() => {}) as any);
     expect(() => validateConfig()).not.toThrow();
     exitSpy.mockRestore();

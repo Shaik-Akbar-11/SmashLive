@@ -2,17 +2,22 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from '@/components/layout/Navbar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Trophy, Calendar, Users, MapPin,
   ChevronLeft, Activity, Globe, Loader2,
   Copy, Check, Download, Lock, Shuffle, Star,
-  CheckCircle2, XCircle, Clock, RefreshCw
+  CheckCircle2, XCircle, Clock, RefreshCw,
+  Zap, User, Phone, ShieldCheck, X,
 } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { TournamentAPI, MatchAPI } from '@/services/api';
 import { showSuccess, showError } from '@/utils/toast';
 import { cn } from '@/lib/utils';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
+import { INDIAN_STATES, STATE_DISTRICTS } from '@/data/locations';
 
 // ── Status badge colours ───────────────────────────────────────────────────
 const STATUS_COLORS: Record<string, string> = {
@@ -159,6 +164,15 @@ const TournamentDetail = () => {
   const [scheduling, setScheduling]       = useState(false);
   const [copied,        setCopied]        = useState(false);
 
+  // ── Inline registration state ──────────────────────────────────────────
+  const [showRegPanel,  setShowRegPanel]  = useState(false);
+  const [regLoading,    setRegLoading]    = useState(false);
+  const [regSuccess,    setRegSuccess]    = useState(false);
+  const [guestForm,     setGuestForm]     = useState({
+    name: '', phone: '', gender: '', state: '', district: '',
+    partner_name: '', partner_phone: '',
+  });
+
   // Current logged-in user
   const currentUserId = (() => {
     try { return JSON.parse(localStorage.getItem('userProfile') || '{}')._id || ''; } catch { return ''; }
@@ -260,6 +274,65 @@ const TournamentDetail = () => {
       showSuccess('Bye given — opponent advances');
       load();
     } catch (e: any) { showError(e.message); }
+  };
+
+  // ── Auth helpers ───────────────────────────────────────────────────────
+  const savedProfile: any = JSON.parse(localStorage.getItem('userProfile') || 'null');
+  const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true' && !!savedProfile;
+  const isDoubles = tournament?.category === 'doubles';
+
+  // ── Direct registration (inline — same logic as RegisterParticipant) ───
+  const handleDirectRegister = async () => {
+    if (!tournament) return;
+    setRegLoading(true);
+    try {
+      if (isLoggedIn) {
+        await TournamentAPI.addParticipant(tournament.id, {
+          name:       savedProfile.name,
+          phone:      savedProfile.mobile,
+          gender:     savedProfile.gender,
+          state:      savedProfile.state,
+          district:   savedProfile.district,
+          smash_id:   savedProfile.smashId || savedProfile.smash_id,
+          user_id:    savedProfile._id,
+          ...(isDoubles && guestForm.partner_name && {
+            partner_name:  guestForm.partner_name,
+            partner_phone: guestForm.partner_phone,
+          }),
+        });
+      } else {
+        if (!guestForm.name || !guestForm.phone || !guestForm.gender || !guestForm.state || !guestForm.district) {
+          showError('Please complete all required fields.');
+          setRegLoading(false);
+          return;
+        }
+        if (isDoubles && !guestForm.partner_name) {
+          showError("Please enter your partner's name.");
+          setRegLoading(false);
+          return;
+        }
+        await TournamentAPI.addParticipant(tournament.id, {
+          name:       guestForm.name,
+          phone:      guestForm.phone,
+          gender:     guestForm.gender,
+          state:      guestForm.state,
+          district:   guestForm.district,
+          smash_id:   `GUEST_${Date.now().toString().slice(-5)}`,
+          ...(isDoubles && {
+            partner_name:  guestForm.partner_name,
+            partner_phone: guestForm.partner_phone,
+          }),
+        });
+      }
+      setRegSuccess(true);
+      showSuccess('Registration confirmed!');
+      // Refresh participants list
+      TournamentAPI.getParticipants(tournament.id).then(setParticipants).catch(() => {});
+    } catch (e: any) {
+      showError(e.message || 'Registration failed');
+    } finally {
+      setRegLoading(false);
+    }
   };
 
   // Find the current user's participant entry in this tournament
@@ -401,6 +474,26 @@ const TournamentDetail = () => {
               <Button onClick={handleGenerateDraw} className="h-11 rounded-xl bg-[#0B1F3A] text-white font-black text-[10px] uppercase gap-2 shadow-lg hover:bg-sky-500 transition">
                 <Shuffle className="h-4 w-4" /> Generate Draw
               </Button>
+            )}
+            {/* Primary Register Now CTA — visible to any non-creator when reg is open */}
+            {tournament.status === 'registration_open' && !isCreator && !deadlinePassed && (
+              myParticipant ? (
+                <div className={cn('h-11 px-5 rounded-xl font-black text-[10px] uppercase flex items-center gap-2',
+                  myParticipant.status === 'pending'   && 'bg-amber-100 text-amber-700',
+                  ['accepted','registered','confirmed'].includes(myParticipant.status) && 'bg-green-100 text-green-700',
+                  myParticipant.status === 'rejected'  && 'bg-red-100 text-red-500',
+                )}>
+                  <CheckCircle2 className="h-4 w-4" />
+                  {myParticipant.status === 'pending'   && 'Application Pending'}
+                  {['accepted','registered','confirmed'].includes(myParticipant.status) && 'Registered'}
+                  {myParticipant.status === 'rejected'  && 'Application Rejected'}
+                </div>
+              ) : (
+                <Button onClick={() => setShowRegPanel(true)}
+                  className="h-11 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-black text-[10px] uppercase gap-2 shadow-lg">
+                  <Zap className="h-4 w-4 fill-current" /> Register Now
+                </Button>
+              )
             )}
           </div>
         </div>
@@ -612,6 +705,193 @@ const TournamentDetail = () => {
           </div>
         </div>
       </main>
+
+      {/* ── Inline Registration Panel ─────────────────────────────────── */}
+      <AnimatePresence>
+        {showRegPanel && (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4">
+            <motion.div
+              initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 60, opacity: 0 }} transition={{ duration: 0.2 }}
+              className="bg-white w-full sm:max-w-md sm:rounded-[2.5rem] rounded-t-[2.5rem] shadow-2xl max-h-[90vh] overflow-y-auto"
+            >
+              {/* Modal header */}
+              <div className="flex items-center justify-between p-6 border-b border-slate-100">
+                <div>
+                  <p className="text-[9px] font-black text-sky-500 uppercase tracking-widest">Tournament Entry</p>
+                  <h3 className="font-black text-[#0B1F3A] uppercase italic text-lg leading-tight">{tournament.name}</h3>
+                </div>
+                <button onClick={() => { setShowRegPanel(false); setRegSuccess(false); }}
+                  className="h-9 w-9 rounded-2xl bg-slate-100 flex items-center justify-center hover:bg-slate-200 transition-colors">
+                  <X className="h-4 w-4 text-slate-500" />
+                </button>
+              </div>
+
+              <div className="p-6">
+                <AnimatePresence mode="wait">
+                  {/* Success state */}
+                  {regSuccess ? (
+                    <motion.div key="success" initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+                      className="text-center space-y-5 py-4">
+                      <div className="h-20 w-20 bg-green-100 rounded-full flex items-center justify-center mx-auto border-2 border-green-200">
+                        <Check className="h-10 w-10 text-green-500 stroke-[3px]" />
+                      </div>
+                      <div>
+                        <h4 className="text-xl font-black text-[#0B1F3A] uppercase italic">Entry Confirmed</h4>
+                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">You're on the roster</p>
+                      </div>
+                      <Button onClick={() => { setShowRegPanel(false); setRegSuccess(false); }}
+                        className="w-full h-12 bg-[#0B1F3A] text-white font-black rounded-xl uppercase tracking-widest text-[10px]">
+                        Done
+                      </Button>
+                    </motion.div>
+
+                  ) : isLoggedIn ? (
+                    /* ── Logged-in: one-tap confirm ── */
+                    <motion.div key="loggedin" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
+                      <div className="flex items-center gap-3 p-4 bg-sky-50 rounded-2xl border border-sky-100">
+                        <ShieldCheck className="h-5 w-5 text-sky-500 shrink-0" />
+                        <p className="text-[10px] font-black text-sky-700 uppercase tracking-widest">
+                          Registering with your SmashLive profile
+                        </p>
+                      </div>
+
+                      {/* Profile preview */}
+                      <div className="p-4 rounded-2xl bg-[#0B1F3A] flex items-center gap-4">
+                        <div className="h-12 w-12 rounded-full bg-sky-500/20 border border-sky-500/30 flex items-center justify-center text-sky-400 font-black text-lg uppercase shrink-0">
+                          {savedProfile?.name?.[0]}
+                        </div>
+                        <div>
+                          <p className="font-black text-white uppercase italic leading-tight">{savedProfile?.name}</p>
+                          <p className="text-[9px] font-black text-sky-400 uppercase tracking-widest">
+                            {savedProfile?.smashId || savedProfile?.smash_id || 'SmashLive Athlete'}
+                          </p>
+                          <p className="text-[9px] text-white/40 uppercase font-bold">
+                            {savedProfile?.state}{savedProfile?.district ? ` · ${savedProfile.district}` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Doubles partner */}
+                      {isDoubles && (
+                        <div className="space-y-3 p-4 bg-sky-50 rounded-2xl border border-sky-100">
+                          <Label className="text-[10px] font-black uppercase text-sky-600">Partner Name</Label>
+                          <div className="relative">
+                            <User className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
+                            <Input value={guestForm.partner_name}
+                              onChange={e => setGuestForm(f => ({ ...f, partner_name: e.target.value }))}
+                              className="h-12 rounded-xl bg-white border-sky-100 font-bold pl-12" placeholder="Partner full name" />
+                          </div>
+                          <div className="relative">
+                            <Phone className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
+                            <Input value={guestForm.partner_phone}
+                              onChange={e => setGuestForm(f => ({ ...f, partner_phone: e.target.value.replace(/\D/g, '') }))}
+                              className="h-12 rounded-xl bg-white border-sky-100 font-bold pl-12" placeholder="Partner mobile (optional)" maxLength={10} />
+                          </div>
+                        </div>
+                      )}
+
+                      <Button onClick={handleDirectRegister} disabled={regLoading}
+                        className="w-full h-14 bg-sky-500 hover:bg-sky-600 text-white font-black uppercase tracking-widest text-[11px] rounded-xl shadow-xl gap-3">
+                        {regLoading ? <Loader2 className="animate-spin h-5 w-5" /> : <><Zap className="h-5 w-5 fill-current" /> Confirm Entry</>}
+                      </Button>
+                    </motion.div>
+
+                  ) : (
+                    /* ── Guest: full form ── */
+                    <motion.div key="guest" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
+                      <div className="flex items-center gap-3 p-4 bg-amber-50 rounded-2xl border border-amber-100">
+                        <Zap className="h-5 w-5 text-amber-500 shrink-0" />
+                        <div>
+                          <p className="text-[10px] font-black text-amber-700 uppercase tracking-widest">No SmashLive account?</p>
+                          <button onClick={() => navigate('/login')}
+                            className="text-[9px] font-black text-sky-500 underline underline-offset-2">
+                            Sign in for instant entry →
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-4">
+                        <div className="space-y-1.5">
+                          <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Full Name</Label>
+                          <div className="relative">
+                            <User className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
+                            <Input value={guestForm.name} onChange={e => setGuestForm(f => ({ ...f, name: e.target.value }))}
+                              className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold pl-12" placeholder="Your full name" />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-1.5">
+                            <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Gender</Label>
+                            <Select onValueChange={v => setGuestForm(f => ({ ...f, gender: v }))}>
+                              <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold text-sm"><SelectValue placeholder="Select" /></SelectTrigger>
+                              <SelectContent className="rounded-xl">
+                                <SelectItem value="male">Male</SelectItem>
+                                <SelectItem value="female">Female</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Mobile</Label>
+                            <div className="relative">
+                              <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
+                              <Input value={guestForm.phone} onChange={e => setGuestForm(f => ({ ...f, phone: e.target.value.replace(/\D/g, '') }))}
+                                className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold pl-10" placeholder="10 digits" maxLength={10} />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-1.5">
+                            <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">State</Label>
+                            <Select value={guestForm.state} onValueChange={v => setGuestForm(f => ({ ...f, state: v, district: '' }))}>
+                              <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold text-sm"><SelectValue placeholder="State" /></SelectTrigger>
+                              <SelectContent className="rounded-xl max-h-60">
+                                {INDIAN_STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">District</Label>
+                            <Select value={guestForm.district} onValueChange={v => setGuestForm(f => ({ ...f, district: v }))} disabled={!guestForm.state}>
+                              <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold text-sm"><SelectValue placeholder="District" /></SelectTrigger>
+                              <SelectContent className="rounded-xl max-h-60">
+                                {guestForm.state && STATE_DISTRICTS[guestForm.state]?.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+
+                        {isDoubles && (
+                          <div className="space-y-3 p-4 bg-sky-50 rounded-2xl border border-sky-100">
+                            <Label className="text-[10px] font-black uppercase text-sky-600">Partner (Doubles)</Label>
+                            <div className="relative">
+                              <User className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
+                              <Input value={guestForm.partner_name} onChange={e => setGuestForm(f => ({ ...f, partner_name: e.target.value }))}
+                                className="h-12 rounded-xl bg-white border-sky-100 font-bold pl-12" placeholder="Partner full name" />
+                            </div>
+                            <div className="relative">
+                              <Phone className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
+                              <Input value={guestForm.partner_phone} onChange={e => setGuestForm(f => ({ ...f, partner_phone: e.target.value.replace(/\D/g, '') }))}
+                                className="h-12 rounded-xl bg-white border-sky-100 font-bold pl-12" placeholder="Partner mobile (optional)" maxLength={10} />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <Button onClick={handleDirectRegister} disabled={regLoading}
+                        className="w-full h-14 bg-sky-500 hover:bg-sky-600 text-white font-black uppercase tracking-widest text-[10px] rounded-xl shadow-xl">
+                        {regLoading ? <Loader2 className="animate-spin" /> : 'Submit Entry'}
+                      </Button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Schedule Match Modal */}
       {scheduleModal && (

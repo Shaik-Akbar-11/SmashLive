@@ -13,7 +13,7 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
 
-    --primary: 217 68% 14%; /* #0B1F3A */
+    --primary: 217 68% 14%;
     --primary-foreground: 210 40% 98%;
 
     --secondary: 210 40% 96.1%;
@@ -22,7 +22,7 @@
     --muted: 210 40% 96.1%;
     --muted-foreground: 215.4 16.3% 46.9%;
 
-    --accent: 199 89% 48%; /* Neon Blue Accent */
+    --accent: 199 89% 48%;
     --accent-foreground: 222.2 47.4% 11.2%;
 
     --destructive: 0 84.2% 60.2%;
@@ -33,18 +33,131 @@
     --ring: 222.2 84% 4.9%;
 
     --radius: 1rem;
+
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 222 47% 11%;
+    --sidebar-primary: 217 68% 14%;
+    --sidebar-primary-foreground: 210 40% 98%;
+    --sidebar-accent: 210 40% 96.1%;
+    --sidebar-accent-foreground: 222.2 47.4% 11.2%;
+    --sidebar-border: 214.3 31.8% 91.4%;
+    --sidebar-ring: 222.2 84% 4.9%;
+  }
+
+  .dark {
+    /* Page bg — deep navy, not pure black */
+    --background: 222 47% 8%;
+    --foreground: 215 28% 90%;
+
+    /* Cards sit one tone lighter than page */
+    --card: 222 40% 12%;
+    --card-foreground: 215 28% 90%;
+
+    --popover: 222 40% 11%;
+    --popover-foreground: 215 28% 90%;
+
+    /* Brand blue works in both modes */
+    --primary: 199 89% 52%;
+    --primary-foreground: 222 47% 8%;
+
+    --secondary: 222 28% 18%;
+    --secondary-foreground: 215 28% 85%;
+
+    --muted: 222 28% 15%;
+    --muted-foreground: 215 16% 55%;
+
+    --accent: 199 89% 52%;
+    --accent-foreground: 222 47% 8%;
+
+    --destructive: 0 68% 52%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 222 28% 20%;
+    --input: 222 28% 18%;
+    --ring: 199 89% 52%;
+
+    --sidebar-background: 222 47% 8%;
+    --sidebar-foreground: 215 28% 90%;
+    --sidebar-primary: 199 89% 52%;
+    --sidebar-primary-foreground: 222 47% 8%;
+    --sidebar-accent: 222 28% 15%;
+    --sidebar-accent-foreground: 215 28% 85%;
+    --sidebar-border: 222 28% 20%;
+    --sidebar-ring: 199 89% 52%;
   }
 }
 
 @layer base {
+  html { color-scheme: light; }
+  html.dark { color-scheme: dark; }
+
   body {
     @apply bg-background text-foreground antialiased selection:bg-accent/30;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 }
 
+/* =============================================================================
+   DARK MODE OVERRIDES
+   Pages use hardcoded Tailwind classes (bg-white, bg-slate-50, text-[#0B1F3A]
+   etc.). These rules flip them when .dark is active without touching every
+   individual file.
+   ============================================================================= */
+
+/* ── Page / section backgrounds ─────────────────────────────────────────── */
+.dark .bg-white           { background-color: hsl(222 40% 12%) !important; }
+.dark .bg-slate-50        { background-color: hsl(222 47% 9%) !important; }
+.dark .bg-slate-100       { background-color: hsl(222 35% 15%) !important; }
+.dark .bg-slate-200       { background-color: hsl(222 30% 18%) !important; }
+.dark .bg-slate-800       { background-color: hsl(222 35% 14%) !important; }
+.dark .bg-slate-900       { background-color: hsl(222 47% 7%) !important; }
+
+/* The landing/dashboard section bg */
+.dark [class~="bg-[#F8FAFC]"]    { background-color: hsl(222 47% 9%) !important; }
+
+/* ── Text colours ────────────────────────────────────────────────────────── */
+.dark [class~="text-[#0B1F3A]"]  { color: hsl(215 28% 88%) !important; }
+.dark .text-slate-900     { color: hsl(215 28% 90%) !important; }
+.dark .text-slate-800     { color: hsl(215 20% 82%) !important; }
+.dark .text-slate-700     { color: hsl(215 15% 76%) !important; }
+.dark .text-slate-600     { color: hsl(215 12% 65%) !important; }
+.dark .text-slate-500     { color: hsl(215 10% 56%) !important; }
+.dark .text-slate-400     { color: hsl(215 10% 48%) !important; }
+.dark .text-slate-300     { color: hsl(215 10% 38%) !important; }
+
+/* ── Borders ─────────────────────────────────────────────────────────────── */
+.dark .border-slate-50    { border-color: hsl(222 28% 16%) !important; }
+.dark .border-slate-100   { border-color: hsl(222 28% 20%) !important; }
+.dark .border-slate-200   { border-color: hsl(222 25% 24%) !important; }
+.dark .border-slate-300   { border-color: hsl(222 22% 28%) !important; }
+
+/* ── Semi-transparent whites (overlays, backdrops) ───────────────────────── */
+.dark .bg-white\/95       { background-color: hsl(222 40% 12% / 0.97) !important; }
+.dark .bg-white\/70       { background-color: hsl(222 40% 12% / 0.85) !important; }
+.dark .bg-white\/50       { background-color: hsl(222 40% 12% / 0.65) !important; }
+.dark .bg-white\/10       { background-color: hsl(215 28% 90% / 0.07) !important; }
+.dark .border-white       { border-color: hsl(222 28% 24%) !important; }
+.dark .border-white\/20   { border-color: hsl(222 28% 24% / 0.5) !important; }
+
+/* ── Input fields ────────────────────────────────────────────────────────── */
+.dark input,
+.dark textarea,
+.dark select {
+  background-color: hsl(222 35% 14%) !important;
+  border-color: hsl(222 28% 22%) !important;
+  color: hsl(215 28% 88%) !important;
+}
+.dark ::placeholder { color: hsl(215 10% 42%) !important; }
+
+/* ── Shared utility classes ──────────────────────────────────────────────── */
 .app-card {
-  @apply bg-white rounded-2xl border border-slate-100 shadow-sm;
+  @apply bg-card rounded-2xl border border-border shadow-sm;
+}
+
+/* In dark mode, hardcoded .app-card overrides from above need to be preserved */
+.dark .app-card {
+  background-color: hsl(222 40% 12%) !important;
+  border-color: hsl(222 28% 20%) !important;
 }
 
 .active-press {
@@ -52,19 +165,27 @@
 }
 
 .glass-panel {
-  @apply bg-white/70 backdrop-blur-xl border border-white/20 shadow-xl shadow-slate-900/5;
+  @apply bg-background/70 backdrop-blur-xl border border-border/40 shadow-xl shadow-slate-900/5;
 }
 
 .neon-glow {
   box-shadow: 0 0 20px rgba(14, 165, 233, 0.2);
 }
 
-.text-navy {
-  color: #0B1F3A;
-}
+.text-navy { color: #0B1F3A; }
+.dark .text-navy { color: hsl(215 28% 88%); }
 
-.bg-navy {
-  background-color: #0B1F3A;
+.bg-navy { background-color: #0B1F3A; }
+
+/* ── Scrollbar (dark) ────────────────────────────────────────────────────── */
+.dark *::-webkit-scrollbar-track { background: hsl(222 40% 10%); }
+.dark *::-webkit-scrollbar-thumb { background: hsl(222 28% 24%); border-radius: 4px; }
+
+/* ── Toast (Sonner) ──────────────────────────────────────────────────────── */
+.dark [data-sonner-toaster] [data-type] {
+  background: hsl(222 40% 14%) !important;
+  border-color: hsl(222 28% 22%) !important;
+  color: hsl(215 28% 88%) !important;
 }
 
 @keyframes marquee {
@@ -78,6 +199,7 @@
   will-change: transform;
 }
 
-.animate-marquee:hover {
-  animation-play-state: paused;
-}
+.animate-marquee:hover { animation-play-state: paused; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
