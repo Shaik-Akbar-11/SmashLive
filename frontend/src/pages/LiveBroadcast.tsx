@@ -4,7 +4,8 @@ import PremiumScoreboard from '@/components/broadcast/PremiumScoreboard';
 import CommentaryFeed from '@/components/broadcast/CommentaryFeed';
 import MatchStatGrid from '@/components/broadcast/MatchStatGrid';
 import { Button } from '@/components/ui/button';
-import { Trophy, Activity, Zap, Bell, Check, Loader2, ChevronLeft, MessageCircle, Share2 } from 'lucide-react';
+import { Trophy, Activity, Zap, Bell, Check, Loader2, ChevronLeft, MessageCircle, Sparkles } from 'lucide-react';
+import { MatchResultCardModal } from '@/components/share/MatchResultCardModal';
 import { cn } from '@/lib/utils';
 import { useParams, useNavigate } from 'react-router-dom';
 import { MatchAPI } from '@/services/api';
@@ -14,6 +15,8 @@ import { getSocket } from '@/hooks/use-socket';
 function buildCommentary(events: any[], p1Name: string, p2Name: string) {
   const smashPhrases   = ['Thunderous smash', 'Blistering attack', 'Powerful smash', 'Devastating drive'];
   const netPhrases     = ['Delicate net shot', 'Crafty net kill', 'Precise net drop', 'Clever net play'];
+  const defensePhrases = ['Brilliant defensive block', 'Incredible retrieval', 'Iron-wall defense', 'Counter-attack winner'];
+  const acePhrases     = ['Unreturnable service ace', 'Clean ace', 'Deceptive flick serve', 'Sharp serve winner'];
   const errorPhrases   = ['Unforced error', 'Net fault', 'Out of bounds', 'Loose shot'];
   const pointPhrases   = ['Rally won', 'Clean winner', 'Point secured', 'Well earned point'];
 
@@ -22,14 +25,16 @@ function buildCommentary(events: any[], p1Name: string, p2Name: string) {
     const action = (e.action || '').toLowerCase();
     let phrase = '';
 
-    if (action === 'smash')      phrase = smashPhrases[idx % smashPhrases.length];
-    else if (action === 'net')   phrase = netPhrases[idx % netPhrases.length];
-    else if (action === 'error') phrase = errorPhrases[idx % errorPhrases.length];
-    else                         phrase = pointPhrases[idx % pointPhrases.length];
+    if (action === 'smash')        phrase = smashPhrases[idx % smashPhrases.length];
+    else if (action === 'net')     phrase = netPhrases[idx % netPhrases.length];
+    else if (action === 'defense') phrase = defensePhrases[idx % defensePhrases.length];
+    else if (action === 'ace')     phrase = acePhrases[idx % acePhrases.length];
+    else if (action === 'error')   phrase = errorPhrases[idx % errorPhrases.length];
+    else                           phrase = pointPhrases[idx % pointPhrases.length];
 
     const score = e.score ? `${e.score[0]}–${e.score[1]}` : '';
     return {
-      id:   String(e.timestamp || idx),
+      id:   `${e.timestamp ?? 't'}-${idx}`,
       text: `${phrase} by ${side}. ${score ? `Score: ${score}` : ''}`,
       type: action === 'error' ? 'highlight' : 'score' as 'score' | 'highlight' | 'analysis',
       time: e.timestamp
@@ -41,11 +46,13 @@ function buildCommentary(events: any[], p1Name: string, p2Name: string) {
 
 // ── Match stats from events ────────────────────────────────────────────────
 function computeStats(events: any[], gameScores?: any[]) {
-  const points  = events.filter(e => e.type === 'point');
-  const smashes = points.filter(e => (e.action || '').toLowerCase() === 'smash').length;
-  const nets    = points.filter(e => (e.action || '').toLowerCase() === 'net').length;
-  const errors  = points.filter(e => (e.action || '').toLowerCase() === 'error').length;
-  const winners = smashes + nets;
+  const points   = events.filter(e => e.type === 'point');
+  const smashes  = points.filter(e => (e.action || '').toLowerCase() === 'smash').length;
+  const nets     = points.filter(e => (e.action || '').toLowerCase() === 'net').length;
+  const defenses = points.filter(e => (e.action || '').toLowerCase() === 'defense').length;
+  const aces     = points.filter(e => (e.action || '').toLowerCase() === 'ace').length;
+  const errors   = points.filter(e => (e.action || '').toLowerCase() === 'error').length;
+  const winners  = smashes + nets + defenses + aces;
   const total   = points.length;
   const accuracy = total > 0 ? `${Math.round(((total - errors) / total) * 100)}%` : '0%';
 
@@ -71,6 +78,7 @@ const LiveBroadcast = () => {
   const [matchData, setMatchData]       = useState<any>(null);
   const [loading, setLoading]           = useState(true);
   const [connected, setConnected]       = useState(false);
+  const [showCardModal, setShowCardModal] = useState(false);
   const socketRef = useRef<ReturnType<typeof getSocket> | null>(null);
 
   useEffect(() => {
@@ -86,24 +94,19 @@ const LiveBroadcast = () => {
     const socket = getSocket();
     socketRef.current = socket;
 
-    socket.emit('match:join', id);
-    setConnected(socket.connected);
-
-    socket.on('connect',    () => setConnected(true));
-    socket.on('disconnect', () => setConnected(false));
-
-    // Authoritative state on join / reconnect
-    socket.on('match:state', (data: any) => {
+    const handleConnect = () => {
+      setConnected(true);
+      socket.emit('match:join', id);
+    };
+    const handleDisconnect = () => setConnected(false);
+    const handleState = (data: any) => {
       setMatchData(data);
       setLoading(false);
-    });
-
-    // Every scored point, undo, start, end
-    socket.on('score:update', (payload: any) => {
+    };
+    const handleScoreUpdate = (payload: any) => {
       if ((payload.matchId || payload._id) !== id) return;
       setMatchData((prev: any) => {
         if (!prev) return payload;
-        // Only merge known safe score fields to avoid data corruption
         const update: any = {};
         if (payload.current_score !== undefined) update.current_score = payload.current_score;
         if (payload.sets_won !== undefined && Array.isArray(payload.sets_won) &&
@@ -117,19 +120,28 @@ const LiveBroadcast = () => {
         if (payload.winner !== undefined) update.winner = payload.winner;
         return { ...prev, ...update };
       });
-    });
+    };
+    const handleStarted = (data: any) => { if (String(data?._id) === id) setMatchData(data); };
+    const handleCompleted = (data: any) => { if (String(data?._id) === id) setMatchData(data); };
 
-    socket.on('match:started',   (data: any) => { if (String(data._id) === id) setMatchData(data); });
-    socket.on('match:completed', (data: any) => { if (String(data._id) === id) setMatchData(data); });
+    socket.emit('match:join', id);
+    setConnected(socket.connected);
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
+    socket.on('match:state', handleState);
+    socket.on('score:update', handleScoreUpdate);
+    socket.on('match:started', handleStarted);
+    socket.on('match:completed', handleCompleted);
 
     return () => {
       socket.emit('match:leave', id);
-      socket.off('match:state');
-      socket.off('score:update');
-      socket.off('match:started');
-      socket.off('match:completed');
-      socket.off('connect');
-      socket.off('disconnect');
+      socket.off('match:state', handleState);
+      socket.off('score:update', handleScoreUpdate);
+      socket.off('match:started', handleStarted);
+      socket.off('match:completed', handleCompleted);
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
     };
   }, [id]);
 
@@ -171,11 +183,12 @@ const LiveBroadcast = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-[#0B1F3A] pb-32">
+    <div className="min-h-screen bg-slate-50 text-[#0B1F3A] pb-32 md:pb-12">
       <Navbar />
 
       {/* Header */}
-      <div className="bg-white border-b border-slate-100 p-6 space-y-4">
+      <div className="bg-white border-b border-slate-100 py-5 px-4 sm:px-6 lg:px-8 xl:px-10">
+        <div className="w-full space-y-4">
         <div className="flex items-center justify-between">
           <Button onClick={() => navigate(-1)} variant="ghost" className="h-9 px-3 font-black text-[9px] uppercase tracking-widest border bg-white rounded-xl">
             <ChevronLeft className="mr-1 h-3 w-3" /> Back
@@ -202,11 +215,11 @@ const LiveBroadcast = () => {
           </div>
         </div>
 
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           {isCreator && !isDone && (
             <Button
               onClick={() => navigate(`/scoring/${id}`)}
-              className="flex-1 h-11 rounded-2xl bg-[#0B1F3A] text-white font-black text-[9px] uppercase tracking-widest gap-2 border-none hover:bg-sky-500 transition-all"
+              className="flex-1 min-w-[130px] h-11 rounded-2xl bg-[#0B1F3A] text-white font-black text-[10px] uppercase tracking-wider gap-2 border-none hover:bg-sky-500 transition-all"
             >
               <Zap className="h-4 w-4 fill-current" /> Score Match
             </Button>
@@ -215,12 +228,18 @@ const LiveBroadcast = () => {
             onClick={() => setIsFollowing(f => !f)}
             variant="outline"
             className={cn(
-              'flex-1 h-11 rounded-2xl text-[9px] font-black uppercase tracking-widest gap-2',
+              'flex-1 min-w-[110px] h-11 rounded-2xl text-[10px] font-black uppercase tracking-wider gap-2',
               isFollowing ? 'bg-sky-500 text-white border-none shadow-md' : 'border-slate-200'
             )}
           >
             {isFollowing ? <Check className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
             {isFollowing ? 'Following' : 'Notify'}
+          </Button>
+          <Button
+            onClick={() => setShowCardModal(true)}
+            className="flex-1 min-w-[130px] h-11 rounded-2xl bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 text-white font-black text-[10px] uppercase tracking-wider gap-2 border-none"
+          >
+            <Sparkles className="h-4 w-4" /> Result Card
           </Button>
           <Button
             onClick={() => {
@@ -229,22 +248,23 @@ const LiveBroadcast = () => {
               const sc = score || [0, 0];
               const url = `${window.location.origin}/broadcast/${id}`;
               const text = `🏸 LIVE: ${matchData?.name || 'SmashLive Match'}\n${p1} ${sc[0]}-${sc[1]} ${p2}\nWatch live: ${url}`;
-              window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+              window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
             }}
-            className="flex-1 h-11 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-black text-[9px] uppercase tracking-widest gap-2 border-none"
+            className="flex-1 min-w-[110px] h-11 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-black text-[10px] uppercase tracking-wider gap-2 border-none"
           >
             <MessageCircle className="h-4 w-4" /> Share
           </Button>
         </div>
+        </div>
       </div>
 
-      <main className="container px-4 py-6 space-y-8">
+      <main className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-8">
 
         {/* Scoreboard */}
         <section>
           <PremiumScoreboard
-            p1={{ name: p1Name, country: matchData?.players?.p1?.state || '', flag: '🏳️', sets: [Number(Array.isArray(setsWon) ? setsWon[0] : 0) || 0] }}
-            p2={{ name: p2Name, country: matchData?.players?.p2?.state || '', flag: '🏳️', sets: [Number(Array.isArray(setsWon) ? setsWon[1] : 0) || 0] }}
+            p1={{ name: p1Name, country: matchData?.players?.p1?.state || '', flag: '🏸', sets: [Number(Array.isArray(setsWon) ? setsWon[0] : 0) || 0] }}
+            p2={{ name: p2Name, country: matchData?.players?.p2?.state || '', flag: '🏸', sets: [Number(Array.isArray(setsWon) ? setsWon[1] : 0) || 0] }}
             currentScore={score}
             serving={serving}
           />
@@ -306,6 +326,13 @@ const LiveBroadcast = () => {
         </section>
 
       </main>
+
+      <MatchResultCardModal
+        open={showCardModal}
+        onClose={() => setShowCardModal(false)}
+        match={matchData}
+        shareUrl={`${window.location.origin}/broadcast/${id}`}
+      />
     </div>
   );
 };

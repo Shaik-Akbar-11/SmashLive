@@ -4,27 +4,31 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { MatchAPI } from '@/services/api';
 import {
   ChevronLeft, Trophy, Zap, Target, AlertCircle,
-  Share2, Loader2, Radio, MessageCircle
+  Share2, Loader2, Radio, MessageCircle, Sparkles, Shield, Rocket
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { showSuccess } from '@/utils/toast';
-import { shareScorecard, shareLiveMatch, copyToClipboard } from '@/utils/share';
+import { MatchResultCardModal } from '@/components/share/MatchResultCardModal';
 
 const actionIcon = (action: string) => {
   const a = (action || '').toLowerCase();
-  if (a === 'smash') return <Zap className="h-3.5 w-3.5 text-sky-500" />;
-  if (a === 'net')   return <Target className="h-3.5 w-3.5 text-emerald-500" />;
-  if (a === 'error') return <AlertCircle className="h-3.5 w-3.5 text-red-400" />;
+  if (a === 'smash')   return <Zap className="h-3.5 w-3.5 text-sky-500" />;
+  if (a === 'net')     return <Target className="h-3.5 w-3.5 text-emerald-500" />;
+  if (a === 'defense') return <Shield className="h-3.5 w-3.5 text-indigo-500" />;
+  if (a === 'ace')     return <Rocket className="h-3.5 w-3.5 text-amber-500" />;
+  if (a === 'error')   return <AlertCircle className="h-3.5 w-3.5 text-red-400" />;
   return <Zap className="h-3.5 w-3.5 text-slate-400" />;
 };
 
 const actionLabel = (action: string) => {
   const a = (action || '').toLowerCase();
-  if (a === 'smash') return 'Smash';
-  if (a === 'net')   return 'Net Kill';
-  if (a === 'error') return 'Error';
+  if (a === 'smash')   return 'Smash';
+  if (a === 'net')     return 'Net Kill';
+  if (a === 'defense') return 'Defense Win';
+  if (a === 'ace')     return 'Service Ace';
+  if (a === 'error')   return 'Error';
   return 'Point';
 };
 
@@ -34,6 +38,7 @@ const MatchScorecard = () => {
   const [match, setMatch]     = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [activeGame, setActiveGame] = useState(0);
+  const [showCardModal, setShowCardModal] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -82,7 +87,7 @@ const MatchScorecard = () => {
     const setsWon = match?.sets_won || [0, 0];
     const games = (match?.game_scores || []).map((g: any, i: number) => `Game ${i+1}: ${g.scoreA}-${g.scoreB}`).join(' | ');
     const text = `🏸 Match Result: ${match?.name || 'SmashLive Match'}\n${p1} ${setsWon[0]}-${setsWon[1]} ${p2}\n${games}\nFull scorecard: ${url}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
   const copyLink = async () => {
@@ -94,9 +99,9 @@ const MatchScorecard = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-32">
+    <div className="min-h-screen bg-slate-50 pb-32 md:pb-12">
       <Navbar />
-      <main className="max-w-lg mx-auto px-4 py-6 space-y-6">
+      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
 
         {/* Back + share */}
         <div className="flex items-center justify-between">
@@ -104,13 +109,17 @@ const MatchScorecard = () => {
             className="h-9 px-3 font-black text-[9px] uppercase tracking-widest border bg-white rounded-xl">
             <ChevronLeft className="mr-1 h-3 w-3" /> Back
           </Button>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setShowCardModal(true)}
+              className="h-9 px-3 font-black text-[10px] uppercase tracking-wider rounded-xl gap-1.5 bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 text-white border-none">
+              <Sparkles className="h-3.5 w-3.5" /> Result Card
+            </Button>
             <Button onClick={copyLink} variant="outline"
-              className="h-9 px-3 font-black text-[9px] uppercase tracking-widest rounded-xl gap-1.5 border-slate-200">
+              className="h-9 px-3 font-black text-[10px] uppercase tracking-wider rounded-xl gap-1.5 border-slate-200">
               <Share2 className="h-3.5 w-3.5" /> Copy
             </Button>
             <Button onClick={shareScorecard}
-              className="h-9 px-3 font-black text-[9px] uppercase tracking-widest rounded-xl gap-1.5 bg-green-500 hover:bg-green-600 text-white border-none">
+              className="h-9 px-3 font-black text-[10px] uppercase tracking-wider rounded-xl gap-1.5 bg-green-500 hover:bg-green-600 text-white border-none">
               <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
             </Button>
           </div>
@@ -270,6 +279,13 @@ const MatchScorecard = () => {
         )}
 
       </main>
+
+      <MatchResultCardModal
+        open={showCardModal}
+        onClose={() => setShowCardModal(false)}
+        match={match}
+        shareUrl={`${window.location.origin}/match/${id}`}
+      />
     </div>
   );
 };
