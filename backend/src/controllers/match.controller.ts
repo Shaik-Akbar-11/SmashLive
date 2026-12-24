@@ -9,6 +9,12 @@ import {
 } from '../sockets/match.socket';
 import { updateRankingsForMatch } from '../services/ranking.service';
 import { Tournament } from '../models/Tournament';
+import {
+  stripSensitiveDeep,
+  toMatchSummary,
+  toPublicMatchDetail,
+} from '../utils/publicDto';
+import { parsePagination } from '../utils/pagination';
 
 const PII_KEYS = new Set(['email', 'mobile', 'phone', 'partner_phone', 'tokenVersion', 'password']);
 
@@ -61,15 +67,17 @@ export const matchController = {
         createdBy: (req as any).user?._id || null,
       };
       const match = await MatchService.createMatch(matchData);
+      const safeDetail = toPublicMatchDetail(match);
+      const safeSummary = toMatchSummary(match);
       const io = (req as any).app.get('io');
       if (io) {
-        broadcastMatchCreated(io, match);
+        broadcastMatchCreated(io, safeSummary);
         if (match.status === 'live') {
-          io.to(String(match._id)).emit('match:started', match);
-          io.emit('feed:match_started', match);
+          io.to(String(match._id)).emit('match:started', safeDetail);
+          io.emit('feed:match_started', safeSummary);
         }
       }
-      res.status(201).json(match);
+      res.status(201).json(safeDetail);
     } catch (err: any) {
       res.status(400).json({ message: err.message });
     }
@@ -77,11 +85,14 @@ export const matchController = {
 
   async getAll(req: Request, res: Response) {
     try {
-      const status  = req.query.status as string | undefined;
-      const matches = await MatchService.getMatches(status);
-      res.json(matches);
+      const status = typeof req.query.status === 'string' && req.query.status.trim()
+        ? req.query.status.trim()
+        : undefined;
+      const pagination = parsePagination(req.query as Record<string, any>);
+      const result = await MatchService.getMatches(status, pagination);
+      res.json(result);
     } catch (err: any) {
-      res.status(400).json({ message: err.message });
+      res.status(err?.status || 400).json({ message: err.message });
     }
   },
 
@@ -98,12 +109,13 @@ export const matchController = {
     try {
       const { userId, userName } = caller(req);
       const match = await MatchService.startMatch(req.params.id, userId, userName);
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
       if (io) {
-        io.to(req.params.id).emit('match:started', match);
-        io.emit('feed:match_started', match);
+        io.to(req.params.id).emit('match:started', safeDetail);
+        io.emit('feed:match_started', toMatchSummary(match));
       }
-      res.json(match);
+      res.json(safeDetail);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -113,36 +125,49 @@ export const matchController = {
     try {
       const side   = Number(req.body.side) as 1 | 2;
       const action = req.body.action || 'point';
+      const idempotencyKey =
+        (typeof req.body.idempotencyKey === 'string' && req.body.idempotencyKey) ||
+        (typeof req.headers['idempotency-key'] === 'string' && req.headers['idempotency-key']) ||
+        undefined;
+      const expectedVersion =
+        typeof req.body.expectedVersion === 'number' && Number.isInteger(req.body.expectedVersion)
+          ? req.body.expectedVersion
+          : undefined;
       if (!side) return res.status(400).json({ message: 'side is required (1 or 2)' });
 
       const { userId, userName } = caller(req);
-      const { match, gameCompleted, matchCompleted } = await MatchService.scorePoint(
+      const { match, gameCompleted, matchCompleted, duplicate } = await MatchService.scorePoint(
         req.params.id, side, action, userId, userName,
+        { idempotencyKey, expectedVersion },
       );
 
-      if (matchCompleted) {
+      if (matchCompleted && !duplicate) {
         updateRankingsForMatch(String(match._id)).catch((e) => {
           console.error('[Rankings] Failed updating match rankings:', e?.message || e);
         });
       }
 
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
-      if (io) {
+      if (io && !duplicate) {
         const payload = {
-          matchId: String(match._id), name: match.name, players: match.players,
+          matchId: String(match._id), name: match.name, players: stripSensitiveDeep(match.players),
           match_type: match.match_type, current_score: match.current_score,
           sets_won: match.sets_won, current_game: match.current_game,
           game_scores: match.game_scores, serving: match.serving,
-          status: match.status, winner: match.winner, gameCompleted, matchCompleted,
+          status: match.status, winner: match.winner,
+          scoreVersion: (match as any).scoreVersion ?? 0,
+          gameCompleted, matchCompleted,
         };
         broadcastScoreUpdate(io, req.params.id, payload);
         if (matchCompleted) {
-          broadcastMatchComplete(io, match);
+          broadcastMatchComplete(io, toMatchSummary(match));
         }
       }
-      res.json({ match, gameCompleted, matchCompleted });
+      res.json({ match: safeDetail, gameCompleted, matchCompleted, duplicate: !!duplicate });
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const status = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(status).json({ message: err.message });
     }
   },
 
@@ -150,18 +175,20 @@ export const matchController = {
     try {
       const { userId, userName } = caller(req);
       const match = await MatchService.undoPoint(req.params.id, userId, userName);
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
       if (io) {
         broadcastScoreUpdate(io, req.params.id, {
-          matchId: String(match._id), name: match.name, players: match.players,
+          matchId: String(match._id), name: match.name, players: stripSensitiveDeep(match.players),
           match_type: match.match_type, current_score: match.current_score,
           sets_won: match.sets_won, current_game: match.current_game,
           game_scores: match.game_scores, serving: match.serving,
           status: match.status, winner: match.winner,
+          scoreVersion: (match as any).scoreVersion ?? 0,
           gameCompleted: false, matchCompleted: false,
         });
       }
-      res.json(match);
+      res.json(safeDetail);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -175,9 +202,10 @@ export const matchController = {
       }
       const { userId, userName } = caller(req);
       const match = await MatchService.correctScore(req.params.id, Number(scoreA), Number(scoreB), reason || '', userId, userName);
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
-      if (io) broadcastMatchEvent(io, req.params.id, 'match:score_corrected', match);
-      res.json(match);
+      if (io) broadcastMatchEvent(io, req.params.id, 'match:score_corrected', safeDetail);
+      res.json(safeDetail);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -195,20 +223,23 @@ export const matchController = {
         { type, side: Number(side) as 1 | 2, player, reason, pointAwarded },
         userId, userName,
       );
+      const safeDetail = toPublicMatchDetail(match);
+      const safePenalty = stripSensitiveDeep(penalty);
       const io = (req as any).app.get('io');
       if (io) {
-        broadcastMatchEvent(io, req.params.id, 'match:penalty', { match, penalty });
+        broadcastMatchEvent(io, req.params.id, 'match:penalty', { match: safeDetail, penalty: safePenalty });
         broadcastScoreUpdate(io, req.params.id, {
           matchId: String(match._id), current_score: match.current_score,
           sets_won: match.sets_won, status: match.status, serving: match.serving,
           current_game: match.current_game, game_scores: match.game_scores, winner: match.winner,
+          scoreVersion: (match as any).scoreVersion ?? 0,
         });
       }
       if (match.status === 'completed') {
-        if (io) broadcastMatchComplete(io, match);
+        if (io) broadcastMatchComplete(io, toMatchSummary(match));
         updateRankingsForMatch(String(match._id)).catch((e) => console.error('[Rankings] penalty update failed:', e?.message));
       }
-      res.json({ match, penalty });
+      res.json({ match: safeDetail, penalty: safePenalty });
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -231,9 +262,10 @@ export const matchController = {
       if (!newScorerId) return res.status(400).json({ message: 'newScorerId is required' });
       const { userId, userName } = caller(req);
       const match = await MatchService.transferScorer(req.params.id, newScorerId, newScorerName || '', userId, userName);
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
-      if (io) broadcastMatchEvent(io, req.params.id, 'match:scorer_changed', match);
-      res.json(match);
+      if (io) broadcastMatchEvent(io, req.params.id, 'match:scorer_changed', safeDetail);
+      res.json(safeDetail);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -247,9 +279,10 @@ export const matchController = {
       if (!type) return res.status(400).json({ message: 'type is required' });
       const { userId, userName } = caller(req);
       const match = await MatchService.startBreak(req.params.id, type, reason, side, userId, userName);
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
-      if (io) broadcastMatchEvent(io, req.params.id, 'match:paused', match);
-      res.json(match);
+      if (io) broadcastMatchEvent(io, req.params.id, 'match:paused', safeDetail);
+      res.json(safeDetail);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -259,9 +292,10 @@ export const matchController = {
     try {
       const { userId, userName } = caller(req);
       const match = await MatchService.endBreak(req.params.id, userId, userName);
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
-      if (io) broadcastMatchEvent(io, req.params.id, 'match:resumed', match);
-      res.json(match);
+      if (io) broadcastMatchEvent(io, req.params.id, 'match:resumed', safeDetail);
+      res.json(safeDetail);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -275,9 +309,10 @@ export const matchController = {
       if (!court) return res.status(400).json({ message: 'court is required' });
       const { userId, userName } = caller(req);
       const match = await MatchService.changeCourt(req.params.id, court, reason, userId, userName);
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
-      if (io) broadcastMatchEvent(io, req.params.id, 'match:court_changed', match);
-      res.json(match);
+      if (io) broadcastMatchEvent(io, req.params.id, 'match:court_changed', safeDetail);
+      res.json(safeDetail);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -288,9 +323,10 @@ export const matchController = {
       const { reason } = req.body;
       const { userId, userName } = caller(req);
       const match = await MatchService.changeEnds(req.params.id, reason, userId, userName);
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
-      if (io) broadcastMatchEvent(io, req.params.id, 'match:ends_changed', match);
-      res.json(match);
+      if (io) broadcastMatchEvent(io, req.params.id, 'match:ends_changed', safeDetail);
+      res.json(safeDetail);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -302,10 +338,11 @@ export const matchController = {
     try {
       const { userId, userName } = caller(req);
       const match = await MatchService.endMatch(req.params.id, userId, userName);
+      const safeSummary = toMatchSummary(match);
       const io = (req as any).app.get('io');
-      if (io) broadcastMatchComplete(io, match);
+      if (io) broadcastMatchComplete(io, safeSummary);
       updateRankingsForMatch(String(match._id)).catch(() => {});
-      res.json(match);
+      res.json(toPublicMatchDetail(match));
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -316,9 +353,10 @@ export const matchController = {
       const { reason } = req.body;
       const { userId, userName } = caller(req);
       const match = await MatchService.abandonMatch(req.params.id, reason, userId, userName);
+      const safeSummary = toMatchSummary(match);
       const io = (req as any).app.get('io');
-      if (io) broadcastMatchAbandoned(io, match);
-      res.json(match);
+      if (io) broadcastMatchAbandoned(io, safeSummary);
+      res.json(toPublicMatchDetail(match));
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -330,10 +368,11 @@ export const matchController = {
       if (!winningSide) return res.status(400).json({ message: 'winningSide (1 or 2) is required' });
       const { userId, userName } = caller(req);
       const match = await MatchService.declareWalkover(req.params.id, Number(winningSide) as 1 | 2, reason, userId, userName);
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
-      if (io) broadcastMatchEvent(io, req.params.id, 'match:walkover', match);
+      if (io) broadcastMatchEvent(io, req.params.id, 'match:walkover', safeDetail);
       updateRankingsForMatch(String(match._id)).catch((e) => console.error('[Rankings] walkover update failed:', e?.message));
-      res.json(match);
+      res.json(safeDetail);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -345,10 +384,11 @@ export const matchController = {
       if (!retiringSide) return res.status(400).json({ message: 'retiringSide (1 or 2) is required' });
       const { userId, userName } = caller(req);
       const match = await MatchService.recordRetirement(req.params.id, Number(retiringSide) as 1 | 2, reason, userId, userName);
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
-      if (io) broadcastMatchEvent(io, req.params.id, 'match:retired', match);
+      if (io) broadcastMatchEvent(io, req.params.id, 'match:retired', safeDetail);
       updateRankingsForMatch(String(match._id)).catch((e) => console.error('[Rankings] retire update failed:', e?.message));
-      res.json(match);
+      res.json(safeDetail);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -360,9 +400,10 @@ export const matchController = {
       if (!disqualifiedSide) return res.status(400).json({ message: 'disqualifiedSide (1 or 2) is required' });
       const { userId, userName } = caller(req);
       const match = await MatchService.recordDisqualification(req.params.id, Number(disqualifiedSide) as 1 | 2, reason, userId, userName);
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
-      if (io) broadcastMatchEvent(io, req.params.id, 'match:disqualified', match);
-      res.json(match);
+      if (io) broadcastMatchEvent(io, req.params.id, 'match:disqualified', safeDetail);
+      res.json(safeDetail);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }
@@ -372,9 +413,10 @@ export const matchController = {
     try {
       const { userId, userName } = caller(req);
       const match = await MatchService.updateSettings(req.params.id, req.body, userId, userName);
+      const safeDetail = toPublicMatchDetail(match);
       const io = (req as any).app.get('io');
-      if (io) broadcastMatchEvent(io, req.params.id, 'match:settings_changed', match);
-      res.json(match);
+      if (io) broadcastMatchEvent(io, req.params.id, 'match:settings_changed', safeDetail);
+      res.json(safeDetail);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
     }

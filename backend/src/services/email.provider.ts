@@ -22,11 +22,11 @@ export class BrevoEmailProvider implements EmailProvider {
   }
 
   async sendOtpEmail(email: string, otp: string): Promise<void> {
-    await this.sendEmail(email, 'Your SmashLive Verification Code', this.buildHtml(otp));
+    await this.sendEmail(email, 'Your SmashLive Verification Code', this.buildHtml(otp), this.buildText(otp));
     console.log(`[Email] OTP sent to ${email} via Brevo`);
   }
 
-  async sendEmail(email: string, subject: string, html: string): Promise<void> {
+  async sendEmail(email: string, subject: string, html: string, text?: string): Promise<void> {
     let res: Response;
     try {
       res = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -41,6 +41,7 @@ export class BrevoEmailProvider implements EmailProvider {
           to: [{ email }],
           subject,
           htmlContent: html,
+          ...(text ? { textContent: text } : {}),
         }),
         signal: AbortSignal.timeout(15_000),
       });

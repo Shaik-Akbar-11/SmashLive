@@ -63,6 +63,22 @@ export const authController = {
   },
 
   /**
+   * POST /api/auth/verify-otp
+   * Unified passwordless entry: verifies OTP, then signs in existing user
+   * or creates a new player account for onboarding.
+   */
+  async verifyOtpUnified(req: Request, res: Response) {
+    try {
+      const { email, otp } = req.body;
+      await verifyOtp(email, otp);
+      const result = await AuthService.verifyAndAuthenticate({ email });
+      res.status(result.isNewUser ? 201 : 200).json(result);
+    } catch (error: any) {
+      res.status(401).json({ message: error.message || 'Invalid or expired OTP.' });
+    }
+  },
+
+  /**
    * GET /api/auth/profile  (JWT protected)
    */
   async profile(req: any, res: Response) {

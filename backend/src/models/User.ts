@@ -28,6 +28,8 @@ export interface IUser extends Document {
   followers: mongoose.Types.ObjectId[];
   following: mongoose.Types.ObjectId[];
   tokenVersion?: number;
+  isPublic?: boolean;
+  blockedUsers?: mongoose.Types.ObjectId[];
 }
 
 const userSchema = new mongoose.Schema<IUser>({
@@ -54,6 +56,8 @@ const userSchema = new mongoose.Schema<IUser>({
   followers:          [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   following:          [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   tokenVersion:       { type: Number, default: 0 },
+  isPublic:           { type: Boolean, default: true },
+  blockedUsers:       [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   rankingPoints:      { type: Number, default: 0, index: true },
   matchesPlayed:      { type: Number, default: 0 },
   matchesWon:         { type: Number, default: 0 },

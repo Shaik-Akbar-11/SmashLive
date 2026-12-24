@@ -2,6 +2,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import { tournamentController } from '../controllers/tournament.controller';
 import { protect, optionalProtect } from '../middlewares/auth.middleware';
 import { Tournament } from '../models/Tournament';
+import { toMatchSummary } from '../utils/publicDto';
 
 const router = express.Router();
 
@@ -137,7 +138,7 @@ router.post('/:id/bracket/:matchId/schedule', protect, requireCreator, async (re
     tournament.markModified('bracket');
     await tournament.save();
 
-    res.json({ message: 'Match scheduled', match: linkedMatch, slot });
+    res.json({ message: 'Match scheduled', match: toMatchSummary(linkedMatch), slot });
   } catch (err: any) {
     res.status(400).json({ message: err.message });
   }

@@ -9,7 +9,7 @@ const router = express.Router();
 router.get('/stats', async (req: Request, res: Response) => {
   try {
     const [athletes, tourneys, participants] = await Promise.all([
-      User.countDocuments(),
+      User.countDocuments({ isPublic: { $ne: false } }),
       Tournament.countDocuments(),
       Participant.countDocuments(),
     ]);

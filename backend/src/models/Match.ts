@@ -164,6 +164,12 @@ const matchSchema = new mongoose.Schema({
 
   // Idempotency guard so ranking points are applied at most once per match
   rankingsApplied: { type: Boolean, default: false },
+
+  // Monotonic scoring version + recent idempotency keys for safe real-time sync
+  scoreVersion:    { type: Number, default: 0 },
+  processedKeys:   { type: [String], default: [] },
+  startedAt:       { type: Date, default: null },
+  completedAt:     { type: Date, default: null },
 }, { timestamps: true });
 
 matchSchema.index({ status: 1, scheduledAt: 1 });

@@ -103,6 +103,49 @@ export const AuthService = {
     return buildProfile(user);
   },
 
+  /**
+   * Unified passwordless entry point (called strictly after OTP verification).
+   * - Existing email -> logs in, returns { ...profile, isNewUser: false }
+   * - New email      -> creates player account with onboardingComplete=false,
+   *                     returns { ...profile, isNewUser: true }
+   * Eliminates pre-verification email enumeration.
+   */
+  async verifyAndAuthenticate({ email }: { email: string }) {
+    const cleanEmail = normalizeEmail(email);
+    let user = await User.findOne({ email: cleanEmail });
+    let isNewUser = false;
+
+    if (!user) {
+      isNewUser = true;
+      const rawPrefix = cleanEmail.split('@')[0] || 'Player';
+      const defaultName = rawPrefix
+        .replace(/[._+-]+/g, ' ')
+        .trim()
+        .slice(0, 60)
+        .replace(/\b\w/g, (c) => c.toUpperCase()) || 'Player';
+
+      const year = new Date().getFullYear().toString().slice(-2);
+      const count = await User.countDocuments();
+      const seq = String(count + 1).padStart(4, '0');
+      const smashId = `SMA${year}${seq}`;
+
+      user = new User({
+        email: cleanEmail,
+        emailVerified: true,
+        name: defaultName,
+        role: 'player',
+        smashId,
+        onboardingComplete: false,
+      });
+      await user.save();
+    } else if (!user.emailVerified) {
+      user.emailVerified = true;
+      await user.save();
+    }
+
+    return { ...buildProfile(user), isNewUser };
+  },
+
   async getProfile(userId: string) {
     const user = await User.findById(userId).select('-__v -tokenVersion').lean();
     if (!user) throw new Error('User not found');

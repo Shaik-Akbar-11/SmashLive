@@ -1,9 +1,10 @@
 import { Request, Response } from 'express';
 import { TournamentService } from '../services/tournament.service';
+import { parsePagination } from '../utils/pagination';
 
 const ok  = (res: Response, data: any, status = 200) => res.status(status).json(data);
 const err = (res: Response, e: any) => {
-  const status = e.message?.includes('not found') ? 404 : 400;
+  const status = e?.status || (e.message?.includes('not found') ? 404 : 400);
   res.status(status).json({ message: e.message || 'Request failed' });
 };
 
@@ -18,7 +19,13 @@ export const tournamentController = {
   },
 
   async getAll(req: Request, res: Response) {
-    try { ok(res, await TournamentService.getTournaments(req.query.status as string)); }
+    try {
+      const pagination = parsePagination(req.query as Record<string, any>);
+      const status = typeof req.query.status === 'string' && req.query.status.trim()
+        ? req.query.status.trim()
+        : undefined;
+      ok(res, await TournamentService.getTournaments(status, pagination));
+    }
     catch (e) { err(res, e); }
   },
 

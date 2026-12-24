@@ -7,6 +7,12 @@ import { computeCareerAndBadges } from '../services/badge.service';
 import { Tournament } from '../models/Tournament';
 import { protect, authorize } from '../middlewares/auth.middleware';
 import mongoose from 'mongoose';
+import {
+  USER_PUBLIC_PROJECTION,
+  toPublicPlayer,
+  toPublicPlayerSummary,
+} from '../utils/publicDto';
+import { buildPaginatedResponse, parsePagination } from '../utils/pagination';
 
 const router = express.Router();
 
@@ -20,20 +26,22 @@ function matchIncludesUser(obj: any, userId: string, mobile?: string, name?: str
   return false;
 }
 
-// GET /api/users/rankings?scope=world|state|district&state=X&district=Y
+// GET /api/users/rankings?scope=world|state|district&state=X&district=Y&page=1&limit=20
 router.get('/rankings', async (req: Request, res: Response) => {
   try {
-    const scope    = req.query.scope as string || 'world';
-    const state    = req.query.state    as string | undefined;
-    const district = req.query.district as string | undefined;
-    const data     = await getRankings(
+    const scope      = (req.query.scope as string) || 'world';
+    const state      = req.query.state    as string | undefined;
+    const district   = req.query.district as string | undefined;
+    const pagination = parsePagination(req.query as Record<string, any>);
+    const data       = await getRankings(
       scope === 'district' ? 'state' : scope as 'world' | 'state',
       state,
-      district
+      district,
+      pagination,
     );
     res.json(data);
   } catch (err: any) {
-    res.status(400).json({ message: err.message });
+    res.status(err?.status || 400).json({ message: err.message });
   }
 });
 
@@ -77,16 +85,19 @@ router.get('/h2h', async (req: Request, res: Response) => {
 
     const findUser = async (id: string) => {
       if (mongoose.isValidObjectId(id)) {
-        const u = await User.findById(id).select('-__v -email -age -tokenVersion').lean();
+        const u = await User.findOne({ _id: id, isPublic: { $ne: false } }).select(`${USER_PUBLIC_PROJECTION} mobile`).lean();
         if (u) return u;
       }
-      return await User.findOne({ smashId: id }).select('-__v -email -age -tokenVersion').lean();
+      return await User.findOne({ smashId: id, isPublic: { $ne: false } }).select(`${USER_PUBLIC_PROJECTION} mobile`).lean();
     };
 
     const [userA, userB] = await Promise.all([findUser(a), findUser(b)]);
     if (!userA || !userB) return res.status(404).json({ message: 'One or both players not found' });
 
-    const allMatches = await Match.find({ status: 'completed' }).sort({ updatedAt: -1 }).lean();
+    const allMatches = await Match.find({ status: 'completed' })
+      .select('_id name match_type players winner game_scores sets_won updatedAt')
+      .sort({ updatedAt: -1 })
+      .lean();
 
     // Ensure players are on OPPOSING sides (avoid counting doubles teammates as H2H!)
     const h2hEntries: Array<{ match: any; isAonSide1: boolean }> = [];
@@ -156,8 +167,8 @@ router.get('/h2h', async (req: Request, res: Response) => {
 
     const total = matches.length;
     res.json({
-      playerA: { _id: userA._id, name: userA.name, smashId: userA.smashId, state: userA.state, avatar: userA.avatar, rankingPoints: userA.rankingPoints },
-      playerB: { _id: userB._id, name: userB.name, smashId: userB.smashId, state: userB.state, avatar: userB.avatar, rankingPoints: userB.rankingPoints },
+      playerA: toPublicPlayerSummary(userA),
+      playerB: toPublicPlayerSummary(userB),
       winsA,
       winsB,
       setsA,
@@ -220,13 +231,20 @@ router.get('/:id/followers', async (req: Request, res: Response) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: 'Invalid user id' });
     }
-    const user = await User.findById(req.params.id)
-      .populate('followers', 'name smashId state avatar')
-      .lean();
-    if (!user) return res.status(404).json({ message: 'User not found' });
-    res.json((user as any).followers || []);
+    const pagination = parsePagination(req.query as Record<string, any>);
+    const user = await User.findById(req.params.id).select('followers isPublic').lean();
+    if (!user || (user as any).isPublic === false) return res.status(404).json({ message: 'User not found' });
+    const ids = (user as any).followers || [];
+    const total = ids.length;
+    const pageIds = ids.slice(pagination.skip, pagination.skip + pagination.limit);
+    const docs = pageIds.length
+      ? await User.find({ _id: { $in: pageIds }, isPublic: { $ne: false } })
+          .select('_id name smashId avatar state district club university rankingPoints matchesPlayed')
+          .lean()
+      : [];
+    res.json(buildPaginatedResponse(docs.map(toPublicPlayerSummary), total, pagination.page, pagination.limit));
   } catch (err: any) {
-    res.status(400).json({ message: err.message });
+    res.status(err?.status || 400).json({ message: err.message });
   }
 });
 
@@ -236,30 +254,39 @@ router.get('/:id/following', async (req: Request, res: Response) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: 'Invalid user id' });
     }
-    const user = await User.findById(req.params.id)
-      .populate('following', 'name smashId state avatar')
-      .lean();
-    if (!user) return res.status(404).json({ message: 'User not found' });
-    res.json((user as any).following || []);
+    const pagination = parsePagination(req.query as Record<string, any>);
+    const user = await User.findById(req.params.id).select('following isPublic').lean();
+    if (!user || (user as any).isPublic === false) return res.status(404).json({ message: 'User not found' });
+    const ids = (user as any).following || [];
+    const total = ids.length;
+    const pageIds = ids.slice(pagination.skip, pagination.skip + pagination.limit);
+    const docs = pageIds.length
+      ? await User.find({ _id: { $in: pageIds }, isPublic: { $ne: false } })
+          .select('_id name smashId avatar state district club university rankingPoints matchesPlayed')
+          .lean()
+      : [];
+    res.json(buildPaginatedResponse(docs.map(toPublicPlayerSummary), total, pagination.page, pagination.limit));
   } catch (err: any) {
-    res.status(400).json({ message: err.message });
+    res.status(err?.status || 400).json({ message: err.message });
   }
 });
 
-// GET /api/users/:id/stats — full profile stats + match history
+// GET /api/users/:id/stats — full public profile stats + match history
 router.get('/:id/stats', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     let user: any;
     if (mongoose.isValidObjectId(id)) {
-      user = await User.findById(id).select('-__v -email -mobile -age -tokenVersion').lean();
+      user = await User.findOne({ _id: id, isPublic: { $ne: false } }).select(`${USER_PUBLIC_PROJECTION} mobile`).lean();
     }
     if (!user) {
-      user = await User.findOne({ smashId: id }).select('-__v -email -mobile -age -tokenVersion').lean();
+      user = await User.findOne({ smashId: id, isPublic: { $ne: false } }).select(`${USER_PUBLIC_PROJECTION} mobile`).lean();
     }
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    const allMatches = await Match.find({ status: 'completed' }).lean();
+    const allMatches = await Match.find({ status: 'completed' })
+      .select('_id name match_type category players winner game_scores sets_won events updatedAt')
+      .lean();
     const userIdStr = String(user._id);
     const mobile = user.mobile;
     const name   = user.name?.toLowerCase();
@@ -377,7 +404,7 @@ router.get('/:id/stats', async (req: Request, res: Response) => {
       : 0;
 
     res.json({
-      user,
+      user: toPublicPlayer(user),
       stats: {
         matchesPlayed:     finalPlayed,
         matchesWon:        finalWon,
@@ -414,32 +441,39 @@ router.get('/:id/stats', async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/users
+// GET /api/users — respects profile privacy & pagination (excludes private accounts & PII)
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const users = await User.find()
-      .select('-__v -email -mobile -age -tokenVersion')
-      .sort({ rankingPoints: -1, createdAt: -1 })
-      .lean();
-    res.json(users);
+    const pagination = parsePagination(req.query as Record<string, any>);
+    const filter = { isPublic: { $ne: false } };
+    const [users, total] = await Promise.all([
+      User.find(filter)
+        .select(USER_PUBLIC_PROJECTION)
+        .sort({ rankingPoints: -1, createdAt: -1, _id: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit)
+        .lean(),
+      User.countDocuments(filter),
+    ]);
+    res.json(buildPaginatedResponse(users.map(toPublicPlayer), total, pagination.page, pagination.limit));
   } catch (err: any) {
-    res.status(400).json({ message: err.message });
+    res.status(err?.status || 400).json({ message: err.message });
   }
 });
 
-// GET /api/users/:id — supports ObjectId or smashId (no public phone enumeration)
+// GET /api/users/:id — supports ObjectId or smashId (allowlist DTO, respects isPublic)
 router.get('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     let user;
     if (mongoose.isValidObjectId(id)) {
-      user = await User.findById(id).select('-__v -email -mobile -age -tokenVersion').lean();
+      user = await User.findOne({ _id: id, isPublic: { $ne: false } }).select(USER_PUBLIC_PROJECTION).lean();
     }
     if (!user) {
-      user = await User.findOne({ smashId: id }).select('-__v -email -mobile -age -tokenVersion').lean();
+      user = await User.findOne({ smashId: id, isPublic: { $ne: false } }).select(USER_PUBLIC_PROJECTION).lean();
     }
     if (!user) return res.status(404).json({ message: 'User not found' });
-    res.json(user);
+    res.json(toPublicPlayer(user));
   } catch (err: any) {
     res.status(400).json({ message: err.message });
   }

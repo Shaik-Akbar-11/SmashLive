@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 import { Match } from '../models/Match';
 import { User } from '../models/User';
+import {
+  DEFAULT_PAGE_SIZE,
+  buildPaginatedResponse,
+  type PaginationParams,
+} from '../utils/pagination';
 
 // Points awarded per match result
 const POINTS = {
@@ -167,38 +172,54 @@ export async function recalculateAllRankings(): Promise<void> {
 }
 
 /**
- * Get ranked list of players.
- * Optional filter by state for state-level rankings.
+ * Get ranked list of public players with server-side pagination.
+ * Optional filter by state/district.
  */
-export async function getRankings(scope: 'world' | 'state', state?: string, district?: string) {
-  const filter: any = {};
+export async function getRankings(
+  scope: 'world' | 'state',
+  state?: string,
+  district?: string,
+  pagination?: PaginationParams,
+) {
+  const filter: any = { isPublic: { $ne: false } };
   if (scope === 'state' && state) filter.state = state;
   if (district) filter.district = district;
 
-  const users = await User.find(filter)
-    .select('name smashId state district gender rankingPoints matchesPlayed matchesWon matchesLost currentStreak lastMatchAt')
-    .sort({ rankingPoints: -1, matchesWon: -1, matchesPlayed: -1 })
-    .lean();
+  const page = pagination?.page ?? 1;
+  const limit = pagination?.limit ?? DEFAULT_PAGE_SIZE;
+  const skip = pagination?.skip ?? (page - 1) * limit;
 
-  // Get all concluded matches with winners (excludes abandoned)
+  const [users, total] = await Promise.all([
+    User.find(filter)
+      .select('_id name smashId avatar state district gender rankingPoints matchesPlayed matchesWon matchesLost currentStreak lastMatchAt')
+      .sort({ rankingPoints: -1, matchesWon: -1, matchesPlayed: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    User.countDocuments(filter),
+  ]);
+
+  // Project only fields needed for win/loss tally (never load events/audit_log)
   const allCompleted = await Match.find({
     status: { $in: ['completed', 'walkover', 'retired', 'disqualified'] },
     winner: { $exists: true, $ne: null },
-  }).lean();
+  })
+    .select('_id players winner status')
+    .lean();
 
-  return users.map((u, i) => {
+  const rows = users.map((u, i) => {
+    const uid     = String(u._id).toLowerCase();
     const nameL   = (u.name || '').toLowerCase();
-    const mobile  = (u as any).mobile || '';
 
     const myMatches = allCompleted.filter(m => {
       const str = JSON.stringify(m.players || '').toLowerCase();
-      return (mobile && str.includes(mobile)) || (nameL && str.includes(nameL));
+      return str.includes(uid) || (nameL && str.includes(nameL));
     });
 
     const won = myMatches.filter(m => {
       const p = m.players as any;
-      const isSideA = JSON.stringify(p?.p1 || p?.sideA || '').toLowerCase().includes(nameL)
-        || (mobile && JSON.stringify(p?.p1 || p?.sideA || '').toLowerCase().includes(mobile));
+      const s1 = JSON.stringify(p?.p1 || p?.sideA || '').toLowerCase();
+      const isSideA = s1.includes(uid) || (nameL && s1.includes(nameL));
       return m.winner === (isSideA ? 1 : 2);
     }).length;
 
@@ -207,12 +228,23 @@ export async function getRankings(scope: 'world' | 'state', state?: string, dist
     const winRate = played > 0 ? Math.round((won / played) * 100) : 0;
 
     return {
-      ...u,
-      rank:          i + 1,
+      _id:           u._id,
+      name:          u.name,
+      smashId:       u.smashId,
+      avatar:        (u as any).avatar || '',
+      state:         u.state,
+      district:      u.district,
+      gender:        u.gender,
+      rankingPoints: u.rankingPoints ?? 0,
+      currentStreak: u.currentStreak ?? 0,
+      lastMatchAt:   u.lastMatchAt ?? null,
+      rank:          skip + i + 1,
       matchesPlayed: Math.max((u as any).matchesPlayed || 0, played),
       matchesWon:    Math.max((u as any).matchesWon    || 0, won),
       matchesLost:   Math.max((u as any).matchesLost   || 0, lost),
       winRate,
     };
   });
+
+  return buildPaginatedResponse(rows, total, page, limit);
 }

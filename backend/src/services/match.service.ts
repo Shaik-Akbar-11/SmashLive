@@ -1,5 +1,16 @@
 import mongoose from 'mongoose';
 import { Match } from '../models/Match';
+import {
+  MATCH_DETAIL_PROJECTION,
+  MATCH_SUMMARY_PROJECTION,
+  toMatchSummary,
+  toPublicMatchDetail,
+} from '../utils/publicDto';
+import {
+  DEFAULT_PAGE_SIZE,
+  buildPaginatedResponse,
+  type PaginationParams,
+} from '../utils/pagination';
 
 // ── Badminton scoring constants ──────────────────────────────────────────────
 const DEFAULT_GAME_POINTS = 21;
@@ -123,15 +134,35 @@ export const MatchService = {
   },
 
   async getMatchById(id: string) {
-    const match = await Match.findById(id).lean();
+    if (!mongoose.isValidObjectId(id)) throw new Error('Match not found');
+    const match = await Match.findById(id).select(MATCH_DETAIL_PROJECTION).lean();
     if (!match) throw new Error('Match not found');
-    return match;
+    return toPublicMatchDetail(match);
   },
 
-  async getMatches(status?: string) {
+  async getMatches(status?: string, pagination?: PaginationParams) {
     const filter: any = {};
     if (status) filter.status = status;
-    return await Match.find(filter).sort({ createdAt: -1 }).lean();
+    const page = pagination?.page ?? 1;
+    const limit = pagination?.limit ?? DEFAULT_PAGE_SIZE;
+    const skip = pagination?.skip ?? (page - 1) * limit;
+
+    const [rows, total] = await Promise.all([
+      Match.find(filter)
+        .select(MATCH_SUMMARY_PROJECTION)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Match.countDocuments(filter),
+    ]);
+
+    return buildPaginatedResponse(
+      rows.map((m) => toMatchSummary(m)),
+      total,
+      page,
+      limit,
+    );
   },
 
   async startMatch(id: string, userId?: string, userName?: string) {
@@ -143,6 +174,7 @@ export const MatchService = {
     if (TERMINAL_STATUSES.has(st)) throw new Error(`Cannot start match — match is ${st}`);
 
     match.status = 'live';
+    if (!(match as any).startedAt) (match as any).startedAt = new Date();
     match.last_update = new Date();
     pushAudit(match, { actionType: 'start', performedBy: userId, performedByName: userName });
     return await match.save();
@@ -150,11 +182,40 @@ export const MatchService = {
 
   // ── Scoring ────────────────────────────────────────────────────────────────
 
-  async scorePoint(id: string, side: 1 | 2, action: string = 'point', userId?: string, userName?: string) {
+  async scorePoint(
+    id: string,
+    side: 1 | 2,
+    action: string = 'point',
+    userId?: string,
+    userName?: string,
+    opts?: { idempotencyKey?: string; expectedVersion?: number }
+  ) {
     if (side !== 1 && side !== 2) throw new Error('Invalid side — must be 1 or 2');
 
     const match = await Match.findById(id);
     if (!match) throw new Error('Match not found');
+
+    // Idempotency replay protection (safe retries on flaky hall Wi-Fi)
+    const idemKey = opts?.idempotencyKey?.trim();
+    if (idemKey) {
+      const processed: string[] = Array.isArray((match as any).processedKeys) ? (match as any).processedKeys : [];
+      if (processed.includes(idemKey)) {
+        return {
+          match,
+          gameCompleted: false,
+          matchCompleted: match.status === 'completed',
+          duplicate: true,
+        };
+      }
+    }
+
+    // Optional optimistic concurrency guard
+    const currentVersion = Number((match as any).scoreVersion) || 0;
+    if (typeof opts?.expectedVersion === 'number' && opts.expectedVersion !== currentVersion) {
+      const err: any = new Error('Score changed by another update — refreshing latest state.');
+      err.status = 409;
+      throw err;
+    }
 
     const st = match.status as string;
     if (st === 'completed')    throw new Error('Cannot score a completed match');
@@ -224,6 +285,7 @@ export const MatchService = {
         match.status      = 'completed';
         match.winner      = winner;
         (match as any).outcome = 'normal';
+        (match as any).completedAt = new Date();
         match.sets_won    = setsWon;
         match.current_score = [...score];
       } else {
@@ -241,9 +303,17 @@ export const MatchService = {
       match.current_score = score;
     }
 
+    (match as any).scoreVersion = currentVersion + 1;
+    if (idemKey) {
+      const processed: string[] = Array.isArray((match as any).processedKeys) ? (match as any).processedKeys : [];
+      processed.push(idemKey);
+      // Bound key history to last 100 operations to avoid unbounded document growth
+      (match as any).processedKeys = processed.slice(-100);
+    }
+
     match.last_update = new Date();
     const saved = await match.save();
-    return { match: saved, gameCompleted, matchCompleted };
+    return { match: saved, gameCompleted, matchCompleted, duplicate: false };
   },
 
   async undoPoint(id: string, userId?: string, userName?: string) {
@@ -320,6 +390,7 @@ export const MatchService = {
       newValue:      { score: match.current_score },
     });
 
+    (match as any).scoreVersion = (Number((match as any).scoreVersion) || 0) + 1;
     match.last_update = new Date();
     return await match.save();
   },
@@ -353,6 +424,7 @@ export const MatchService = {
       game: match.current_game as number,
     });
 
+    (match as any).scoreVersion = (Number((match as any).scoreVersion) || 0) + 1;
     match.last_update = new Date();
     return await match.save();
   },
@@ -425,6 +497,7 @@ export const MatchService = {
           match.status = 'completed';
           match.winner = winner;
           (match as any).outcome = 'normal';
+          (match as any).completedAt = new Date();
           match.sets_won = setsWon;
           match.current_score = [...score];
         } else {
@@ -614,6 +687,7 @@ export const MatchService = {
     match.status = 'completed';
     match.winner = winner as 1 | 2;
     (match as any).outcome = 'normal';
+    (match as any).completedAt = new Date();
 
     pushAudit(match, { actionType: 'end', performedBy: userId, performedByName: userName });
     match.last_update = new Date();

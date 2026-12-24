@@ -26,6 +26,17 @@ import { Tournament } from '../models/Tournament';
 import { Participant } from '../models/Participant';
 import { Match } from '../models/Match';
 import { User } from '../models/User';
+import {
+  MATCH_SUMMARY_PROJECTION,
+  toMatchSummary,
+  toPublicParticipant,
+  toPublicTournamentSummary,
+} from '../utils/publicDto';
+import {
+  DEFAULT_PAGE_SIZE,
+  buildPaginatedResponse,
+  type PaginationParams,
+} from '../utils/pagination';
 
 // Ranking points for tournament results
 const TOURNAMENT_POINTS = { winner: 50, runnerUp: 25, semiFinal: 10, quarterFinal: 5 };
@@ -163,10 +174,21 @@ export const TournamentService = {
     return await t.save();
   },
 
-  async getTournaments(status?: string) {
+  async getTournaments(status?: string, pagination?: PaginationParams) {
     const filter: any = {};
     if (status) filter.status = status;
-    const list = await Tournament.find(filter).sort({ createdAt: -1 }).lean();
+    const page = pagination?.page ?? 1;
+    const limit = pagination?.limit ?? DEFAULT_PAGE_SIZE;
+    const skip = pagination?.skip ?? (page - 1) * limit;
+
+    const [list, total] = await Promise.all([
+      Tournament.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Tournament.countDocuments(filter),
+    ]);
 
     const ids = list.map(t => t._id);
 
@@ -179,16 +201,45 @@ export const TournamentService = {
 
     const mCounts = await Match.aggregate([
       { $match: { tournamentId: { $in: ids } } },
-      { $group: { _id: '$tournamentId', count: { $sum: 1 } } },
+      {
+        $group: {
+          _id: '$tournamentId',
+          count: { $sum: 1 },
+          completedCount: {
+            $sum: { $cond: [{ $in: ['$status', ['completed', 'walkover', 'retired', 'disqualified']] }, 1, 0] },
+          },
+          liveCount: {
+            $sum: { $cond: [{ $eq: ['$status', 'live'] }, 1, 0] },
+          },
+        },
+      },
     ]);
-    const mMap: Record<string, number> = {};
-    mCounts.forEach(c => { mMap[String(c._id)] = c.count; });
+    const mMap: Record<string, { count: number; completedCount: number; liveCount: number }> = {};
+    mCounts.forEach(c => {
+      mMap[String(c._id)] = {
+        count: c.count || 0,
+        completedCount: c.completedCount || 0,
+        liveCount: c.liveCount || 0,
+      };
+    });
 
-    return list.map(t => ({
-      ...t,
-      participantCount: pMap[String(t._id)] || 0,
-      matchCount:       mMap[String(t._id)] || 0,
-    }));
+    const rows = list.map(t => {
+      const mStats = mMap[String(t._id)] || { count: 0, completedCount: 0, liveCount: 0 };
+      const bracket = Array.isArray((t as any).bracket) ? (t as any).bracket : [];
+      const bracketTotal = bracket.filter((b: any) => b.status !== 'bye').length;
+      const bracketDone = bracket.filter((b: any) => b.status === 'completed').length;
+      const totalMatches = Math.max(mStats.count, bracketTotal);
+      const completedMatches = Math.max(mStats.completedCount, bracketDone);
+      return toPublicTournamentSummary({
+        ...t,
+        participantCount: pMap[String(t._id)] || 0,
+        matchCount:       totalMatches,
+        completedMatchCount: completedMatches,
+        liveMatchCount:   mStats.liveCount,
+      });
+    });
+
+    return buildPaginatedResponse(rows, total, page, limit);
   },
 
   async getTournamentById(id: string) {
@@ -288,13 +339,16 @@ export const TournamentService = {
   },
 
   async getParticipants(tournamentId: string, includePii = false) {
-    const t = await Tournament.findOne(resolveQuery(tournamentId)).lean();
+    const t = await Tournament.findOne(resolveQuery(tournamentId)).select('_id').lean();
     if (!t) throw new Error('Tournament not found');
-    const projection = includePii ? '' : '-phone -partner_phone';
-    return await Participant.find({ tournament_id: t._id })
+    const projection = includePii
+      ? '_id tournament_id user_id name smash_id partner_name partner_smash_id phone partner_phone category gender state district city club university seed status createdAt updatedAt'
+      : '_id tournament_id user_id name smash_id partner_name partner_smash_id category gender state district city club university seed status createdAt updatedAt';
+    const rows = await Participant.find({ tournament_id: t._id })
       .select(projection)
       .sort({ status: 1, createdAt: 1 })
       .lean();
+    return rows.map((p) => toPublicParticipant(p, includePii));
   },
 
   // ── Draw ───────────────────────────────────────────────────────────────────
@@ -324,10 +378,21 @@ export const TournamentService = {
 
   async getBracket(tournamentId: string) {
     const t = await Tournament.findOne(resolveQuery(tournamentId))
-      .populate({ path: 'bracket.participantA bracket.participantB bracket.winner', select: '-phone -partner_phone' })
+      .populate({ path: 'bracket.participantA bracket.participantB bracket.winner', select: '_id tournament_id user_id name smash_id partner_name partner_smash_id category gender state district city club university seed status' })
       .lean();
     if (!t) throw new Error('Tournament not found');
-    return t.bracket || [];
+    return (t.bracket || []).map((slot: any) => ({
+      ...slot,
+      participantA: slot.participantA && typeof slot.participantA === 'object' && slot.participantA.name
+        ? toPublicParticipant(slot.participantA, false)
+        : slot.participantA,
+      participantB: slot.participantB && typeof slot.participantB === 'object' && slot.participantB.name
+        ? toPublicParticipant(slot.participantB, false)
+        : slot.participantB,
+      winner: slot.winner && typeof slot.winner === 'object' && slot.winner.name
+        ? toPublicParticipant(slot.winner, false)
+        : slot.winner,
+    }));
   },
 
   // ── Record result & advance bracket ───────────────────────────────────────
@@ -469,7 +534,11 @@ export const TournamentService = {
   // ── Tournament matches ─────────────────────────────────────────────────────
 
   async getTournamentMatches(tournamentId: string) {
-    return await Match.find({ tournamentId }).sort({ createdAt: -1 }).lean();
+    const rows = await Match.find({ tournamentId })
+      .select(MATCH_SUMMARY_PROJECTION)
+      .sort({ createdAt: -1, _id: -1 })
+      .lean();
+    return rows.map(toMatchSummary);
   },
 
   // ── Standings (Round Robin) ────────────────────────────────────────────────
@@ -483,12 +552,12 @@ export const TournamentService = {
 
     const bracket      = (tournament.bracket || []) as any[];
     const participants = await Participant.find({ tournament_id: tournament._id })
-      .select('-phone -partner_phone')
+      .select('_id tournament_id user_id name smash_id partner_name partner_smash_id category gender state district city club university seed status')
       .lean();
 
     const table: Record<string, any> = {};
     participants.forEach(p => {
-      table[String(p._id)] = { participant: p, played: 0, wins: 0, losses: 0, points: 0 };
+      table[String(p._id)] = { participant: toPublicParticipant(p, false), played: 0, wins: 0, losses: 0, points: 0 };
     });
 
     bracket.filter(m => m.status === 'completed').forEach(m => {

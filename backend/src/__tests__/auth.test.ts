@@ -570,3 +570,34 @@ describe('validateConfig', () => {
     exitSpy.mockRestore();
   });
 });
+
+// ════════════════════════════════════════════════════════════════════════════
+// 12. Unified passwordless email OTP authentication
+// ════════════════════════════════════════════════════════════════════════════
+
+describe('AuthService.verifyAndAuthenticate (unified OTP flow)', () => {
+  beforeEach(() => {
+    usersStore.length = 0;
+    otpsStore.length = 0;
+    userIdCounter = 1;
+    otpIdCounter = 1;
+  });
+
+  it('creates a new player account with isNewUser=true and onboardingComplete=false', async () => {
+    const res = await AuthService.verifyAndAuthenticate({ email: 'new.player@example.com' });
+    expect(res.isNewUser).toBe(true);
+    expect(res.onboardingComplete).toBe(false);
+    expect(res.role).toBe('player');
+    expect(res.token).toBeTruthy();
+    expect(res.name).toBe('New Player');
+  });
+
+  it('signs in existing user with isNewUser=false without creating duplicates', async () => {
+    const first = await AuthService.verifyAndAuthenticate({ email: 'repeat@example.com' });
+    const second = await AuthService.verifyAndAuthenticate({ email: 'repeat@example.com' });
+    expect(first.isNewUser).toBe(true);
+    expect(second.isNewUser).toBe(false);
+    expect(String(second._id)).toBe(String(first._id));
+    expect(usersStore.length).toBe(1);
+  });
+});

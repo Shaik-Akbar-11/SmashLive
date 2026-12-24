@@ -344,6 +344,30 @@ describe('transferScorer', () => {
     mockFindById.mockResolvedValue(makeMatch({ status: 'completed' }));
     await expect(MatchService.updateSettings('match1', { game_points: 15 })).rejects.toThrow(/concluded/i);
   });
+
+  it('deduplicates repeated scorePoint calls with the same idempotencyKey', async () => {
+    const m = makeMatch({ status: 'live', current_score: [5, 5], scoreVersion: 2, processedKeys: [] });
+    mockFindById.mockResolvedValue(m);
+
+    const first = await MatchService.scorePoint('match1', 1, 'smash', 'u1', 'Umpire', { idempotencyKey: 'tap-abc-1' });
+    expect(first.duplicate).toBe(false);
+    expect(first.match.current_score).toEqual([6, 5]);
+    expect((first.match as any).scoreVersion).toBe(3);
+
+    const second = await MatchService.scorePoint('match1', 1, 'smash', 'u1', 'Umpire', { idempotencyKey: 'tap-abc-1' });
+    expect(second.duplicate).toBe(true);
+    expect(second.match.current_score).toEqual([6, 5]);
+    expect((second.match as any).scoreVersion).toBe(3);
+  });
+
+  it('rejects stale expectedVersion with 409 conflict', async () => {
+    const m = makeMatch({ status: 'live', current_score: [10, 10], scoreVersion: 7 });
+    mockFindById.mockResolvedValue(m);
+
+    await expect(
+      MatchService.scorePoint('match1', 2, 'net', 'u1', 'Umpire', { expectedVersion: 6 })
+    ).rejects.toMatchObject({ status: 409 });
+  });
 });
 
 // ════════════════════════════════════════════════════════════════════════════
