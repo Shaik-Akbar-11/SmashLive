@@ -44,7 +44,7 @@ const PlayerSlot = ({
                 <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}
                   className="absolute z-50 top-full left-0 right-0 mt-2 bg-white border border-slate-100 rounded-[2rem] shadow-2xl overflow-hidden p-2">
                   {filtered.slice(0, 3).map(p => (
-                    <button key={p.id || p.mobile} onClick={() => onSelect(p)}
+                    <button key={p._id || p.id || p.mobile || p.name} onClick={() => onSelect(p)}
                       className="w-full p-3 flex items-center gap-4 hover:bg-slate-50 rounded-2xl transition-all text-left group">
                       <div className="h-8 w-8 rounded-full bg-[#0B1F3A] flex items-center justify-center text-[10px] font-black text-sky-500 uppercase">{p.name[0]}</div>
                       <div className="flex-1">
@@ -200,18 +200,21 @@ const CreateIndividualMatch = () => {
   }, [commentary, commentIdx]);
 
   // ── Phase 1 validation ──────────────────────────────────────────────────────
+  const getPlayerKey = (p: any) => p?._id || p?.id || p?.smashId || p?.mobile || '';
+
   const phase1Valid = () => {
     const isDoubles = matchType !== 'singles';
     const all = isDoubles
       ? [selectedPlayers.tA1, selectedPlayers.tA2, selectedPlayers.tB1, selectedPlayers.tB2]
       : [selectedPlayers.p1, selectedPlayers.p2];
     if (all.some(p => !p)) return false;
-    const ids = all.map((p: any) => p.id).filter(Boolean);
+    const ids = all.map(getPlayerKey).filter(Boolean);
     if (new Set(ids).size !== ids.length) return false;
     if (isDoubles) {
-      const sideAIds = new Set([selectedPlayers.tA1?.id, selectedPlayers.tA2?.id].filter(Boolean));
+      const sideAIds = new Set([getPlayerKey(selectedPlayers.tA1), getPlayerKey(selectedPlayers.tA2)].filter(Boolean));
       for (const p of [selectedPlayers.tB1, selectedPlayers.tB2]) {
-        if (p?.id && sideAIds.has(p.id)) return false;
+        const pid = getPlayerKey(p);
+        if (pid && sideAIds.has(pid)) return false;
       }
     }
     return true;
@@ -223,12 +226,13 @@ const CreateIndividualMatch = () => {
       ? [selectedPlayers.tA1, selectedPlayers.tA2, selectedPlayers.tB1, selectedPlayers.tB2]
       : [selectedPlayers.p1, selectedPlayers.p2];
     if (all.some(p => !p)) { showError(isDoubles ? 'Select all 4 players' : 'Select both players'); return; }
-    const ids = all.map((p: any) => p.id).filter(Boolean);
+    const ids = all.map(getPlayerKey).filter(Boolean);
     if (new Set(ids).size !== ids.length) { showError('Duplicate player detected'); return; }
     if (isDoubles) {
-      const sideAIds = new Set([selectedPlayers.tA1?.id, selectedPlayers.tA2?.id].filter(Boolean));
+      const sideAIds = new Set([getPlayerKey(selectedPlayers.tA1), getPlayerKey(selectedPlayers.tA2)].filter(Boolean));
       for (const p of [selectedPlayers.tB1, selectedPlayers.tB2]) {
-        if (p?.id && sideAIds.has(p.id)) { showError('Same player cannot be on both sides'); return; }
+        const pid = getPlayerKey(p);
+        if (pid && sideAIds.has(pid)) { showError('Same player cannot be on both sides'); return; }
       }
     }
     setPhase(1);
@@ -284,8 +288,8 @@ const CreateIndividualMatch = () => {
       });
       showSuccess('Match scheduled!');
       navigate('/live-match/active', { replace: true });
-    } catch (err: any) {
-      showError(err.message || 'Could not schedule match');
+    } catch (err: unknown) {
+      showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Could not schedule match' : 'Could not schedule match');
     } finally {
       setIsCreating(false);
     }
@@ -375,9 +379,9 @@ const CreateIndividualMatch = () => {
   const p2Name = selectedPlayers.p2?.name || selectedPlayers.tB1?.name || 'Side B';
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
+    <div className="min-h-screen bg-slate-50 pb-20 md:pb-12">
       <Navbar />
-      <main className="container max-w-2xl px-4 py-8 space-y-6">
+      <main className="w-full max-w-2xl md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
 
         <div className="space-y-1">
           <h1 className="text-4xl font-black text-[#0B1F3A] uppercase italic leading-none">New Match</h1>

@@ -34,6 +34,14 @@ const CreateTournament = () => {
       showError('Registration deadline is required.');
       return;
     }
+    if (form.end_date && form.end_date < form.start_date) {
+      showError('End date cannot be before start date.');
+      return;
+    }
+    if (form.reg_deadline > form.start_date) {
+      showError('Registration deadline cannot be after the tournament start date.');
+      return;
+    }
     setLoading(true);
     const generatedSlug = form.name.trim().toLowerCase().replace(/\s+/g, '-')
       + '-' + Math.random().toString(36).substring(7);
@@ -55,8 +63,8 @@ const CreateTournament = () => {
       setSlug(t.slug || generatedSlug);
       setDone(true);
       showSuccess('Tournament created!');
-    } catch (e: any) {
-      showError(e.message);
+    } catch (e: unknown) {
+      showError(e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' ? e.message : 'Could not create tournament');
     } finally {
       setLoading(false);
     }
@@ -79,9 +87,9 @@ const CreateTournament = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
+    <div className="min-h-screen bg-slate-50 pb-20 md:pb-12">
       <Navbar />
-      <main className="container max-w-lg px-4 py-6">
+      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8">
         <AnimatePresence mode="wait">
           {!done ? (
             <motion.div key="form" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">

@@ -18,6 +18,7 @@ import { showSuccess, showError } from '@/utils/toast';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { INDIAN_STATES, STATE_DISTRICTS } from '@/data/locations';
+const getErrorMessage = (error: unknown): string => typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string' ? error.message : '';
 
 // ── Status badge colours ───────────────────────────────────────────────────
 const STATUS_COLORS: Record<string, string> = {
@@ -193,16 +194,17 @@ const TournamentDetail = () => {
       if (t.format === 'round_robin' && ['in_progress', 'completed'].includes(t.status)) {
         TournamentAPI.getStandings(t._id || t.id).then(setStandings).catch(() => {});
       }
-    } catch (e: any) {
-      const msg = e.message?.toLowerCase() || '';
+    } catch (e: unknown) {
+      const msg = getErrorMessage(e)?.toLowerCase() || '';
       if (msg.includes('not found') || msg.includes('404')) {
         setNotFound(true);
         setLoading(false);
-      } else if (attempt < 8) {
-        // Retry with short 2s delay — 8 retries × 8s timeout ≈ 80s max total
+      } else if (attempt < 5) {
         setTimeout(() => load(attempt + 1), 2000);
+      } else {
+        setLoadError(true);
+        setLoading(false);
       }
-      // After 8 retries — keep spinner, user can use browser back
     }
   }, [id]);
 
@@ -232,8 +234,8 @@ const TournamentDetail = () => {
       setScheduleModal(null);
       setScheduleForm({ date: '', time: '', court: '' });
       load();
-    } catch (e: any) {
-      showError(e.message);
+    } catch (e: unknown) {
+      showError(getErrorMessage(e));
     } finally {
       setScheduling(false);
     }
@@ -246,7 +248,7 @@ const TournamentDetail = () => {
       showSuccess('Draw generated!');
       load();
       setActiveTab('bracket');
-    } catch (e: any) { showError(e.message); }
+    } catch (e: unknown) { showError(getErrorMessage(e)); }
   };
 
   const handleCloseReg = async () => {
@@ -255,7 +257,7 @@ const TournamentDetail = () => {
       await TournamentAPI.closeRegistration(tournament.id);
       showSuccess('Registration closed');
       load();
-    } catch (e: any) { showError(e.message); }
+    } catch (e: unknown) { showError(getErrorMessage(e)); }
   };
 
   const handleResult = async (bracketMatchId: string, winnerId: string) => {
@@ -264,7 +266,7 @@ const TournamentDetail = () => {
       await TournamentAPI.recordResult(tournament.id, bracketMatchId, winnerId);
       showSuccess('Result recorded!');
       load();
-    } catch (e: any) { showError(e.message); }
+    } catch (e: unknown) { showError(getErrorMessage(e)); }
   };
 
   const handleBye = async (bracketMatchId: string) => {
@@ -273,7 +275,7 @@ const TournamentDetail = () => {
       await TournamentAPI.byeMatch(tournament.id, bracketMatchId);
       showSuccess('Bye given — opponent advances');
       load();
-    } catch (e: any) { showError(e.message); }
+    } catch (e: unknown) { showError(getErrorMessage(e)); }
   };
 
   // ── Auth helpers ───────────────────────────────────────────────────────
@@ -325,28 +327,31 @@ const TournamentDetail = () => {
         });
       }
       setRegSuccess(true);
-      showSuccess('Registration confirmed!');
+      showSuccess('Registration submitted — pending organizer approval!');
       // Refresh participants list
       TournamentAPI.getParticipants(tournament.id).then(setParticipants).catch(() => {});
-    } catch (e: any) {
-      showError(e.message || 'Registration failed');
+    } catch (e: unknown) {
+      showError(getErrorMessage(e) || 'Registration failed');
     } finally {
       setRegLoading(false);
     }
   };
 
-  // Find the current user's participant entry in this tournament
-  const myParticipant = participants.find(p =>
-    (p.user_id && String(p.user_id) === currentUserId) ||
-    (() => { try { return JSON.parse(localStorage.getItem('userProfile') || '{}').name?.toLowerCase() === p.name?.toLowerCase(); } catch { return false; } })()
-  );
+  // Find the current user's participant entry in this tournament (prefer authoritative IDs)
+  const myParticipant = participants.find(p => {
+    if (currentUserId && p.user_id && String(p.user_id) === currentUserId) return true;
+    const mySmashId = savedProfile?.smashId || savedProfile?.smash_id;
+    if (mySmashId && p.smash_id && String(p.smash_id).toLowerCase() === String(mySmashId).toLowerCase()) return true;
+    if (savedProfile?.mobile && p.phone && String(p.phone).trim() === String(savedProfile.mobile).trim()) return true;
+    return false;
+  });
 
   const handleApprove = async (participantId: string) => {
     try {
       await TournamentAPI.approveParticipant(tournament.id, participantId);
       showSuccess('Participant accepted');
       TournamentAPI.getParticipants(tournament.id).then(setParticipants).catch(() => {});
-    } catch (e: any) { showError(e.message); }
+    } catch (e: unknown) { showError(getErrorMessage(e)); }
   };
 
   const handleReject = async (participantId: string) => {
@@ -354,7 +359,7 @@ const TournamentDetail = () => {
       await TournamentAPI.rejectParticipant(tournament.id, participantId);
       showSuccess('Participant rejected');
       TournamentAPI.getParticipants(tournament.id).then(setParticipants).catch(() => {});
-    } catch (e: any) { showError(e.message); }
+    } catch (e: unknown) { showError(getErrorMessage(e)); }
   };
 
   const regLink = tournament ? `${window.location.origin}/register/${tournament.slug}` : '';
@@ -373,11 +378,35 @@ const TournamentDetail = () => {
     } catch { showError('Download failed'); }
   };
 
-  if (loading || !tournament) return <div className="min-h-screen bg-slate-50 flex items-center justify-center"><Loader2 className="h-10 w-10 text-sky-500 animate-spin" /></div>;
+  if (loading) return (
+    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3">
+      <Loader2 className="h-10 w-10 text-sky-500 animate-spin" />
+      <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Loading tournament...</p>
+    </div>
+  );
 
-  if (notFound) return (
+  if (loadError) return (
+    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-4 px-4 text-center">
+      <Trophy className="h-14 w-14 text-muted-foreground/30" />
+      <div className="space-y-1">
+        <p className="font-black text-foreground uppercase text-sm">Unable to load tournament</p>
+        <p className="text-xs text-muted-foreground">The server may be temporarily unreachable. Please try again.</p>
+      </div>
+      <div className="flex gap-3">
+        <Button onClick={() => { setLoadError(false); load(0); }} className="bg-[#0B1F3A] dark:bg-sky-500 text-white px-6 h-11 rounded-xl font-black uppercase text-[10px] gap-2">
+          <RefreshCw className="h-4 w-4" /> Retry
+        </Button>
+        <Button variant="outline" onClick={() => navigate('/tournaments')} className="px-6 h-11 rounded-xl font-black uppercase text-[10px]">
+          Back
+        </Button>
+      </div>
+    </div>
+  );
+
+  if (notFound || !tournament) return (
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-4">
       <Trophy className="h-16 w-16 text-slate-200" />
+      <p className="font-black text-slate-400 uppercase text-xs tracking-widest">Tournament not found</p>
       <Button onClick={() => navigate('/tournaments')} className="bg-[#0B1F3A] text-white px-10 h-14 rounded-2xl font-black uppercase text-[10px]">
         Back to Tournaments
       </Button>
@@ -398,7 +427,9 @@ const TournamentDetail = () => {
   const acceptedPs = participants.filter(p => ['accepted', 'registered', 'confirmed'].includes(p.status));
   const rejectedPs = participants.filter(p => p.status === 'rejected');
 
-  // Deadline helpers
+  // Deadline & capacity helpers
+  const activeCount = pendingPs.length + acceptedPs.length;
+  const isFull = !!tournament.max_participants && activeCount >= tournament.max_participants;
   const deadlinePassed = tournament.reg_deadline &&
     new Date() > new Date(tournament.reg_deadline + 'T23:59:59');
   const deadlineLabel = tournament.reg_deadline
@@ -413,9 +444,9 @@ const TournamentDetail = () => {
   ].filter(t => t.show);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0B1F3A] pb-32">
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0B1F3A] pb-32 md:pb-12">
       <Navbar />
-      <main className="container px-4 py-8 space-y-8 max-w-4xl mx-auto">
+      <main className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6 md:space-y-8">
 
         {/* Header */}
         <div className="space-y-4">
@@ -442,7 +473,7 @@ const TournamentDetail = () => {
             <div className="flex flex-wrap gap-4 text-[10px] text-slate-400 font-black uppercase tracking-widest">
               {tournament.city      && <span className="flex items-center gap-1.5"><MapPin     className="h-3.5 w-3.5 text-sky-500" /> {tournament.city}</span>}
               {tournament.start_date && <span className="flex items-center gap-1.5"><Calendar   className="h-3.5 w-3.5 text-sky-500" /> {tournament.start_date}</span>}
-              <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5 text-sky-500" /> {participants.length} / {tournament.max_participants}</span>
+              <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5 text-sky-500" /> {activeCount} / {tournament.max_participants}</span>
               {deadlineLabel && (
                 <span className={cn('flex items-center gap-1.5', deadlinePassed ? 'text-red-400' : 'text-amber-500')}>
                   <Calendar className="h-3.5 w-3.5" />
@@ -476,7 +507,7 @@ const TournamentDetail = () => {
               </Button>
             )}
             {/* Primary Register Now CTA — visible to any non-creator when reg is open */}
-            {tournament.status === 'registration_open' && !isCreator && !deadlinePassed && (
+            {!isCreator && (
               myParticipant ? (
                 <div className={cn('h-11 px-5 rounded-xl font-black text-[10px] uppercase flex items-center gap-2',
                   myParticipant.status === 'pending'   && 'bg-amber-100 text-amber-700',
@@ -487,6 +518,18 @@ const TournamentDetail = () => {
                   {myParticipant.status === 'pending'   && 'Application Pending'}
                   {['accepted','registered','confirmed'].includes(myParticipant.status) && 'Registered'}
                   {myParticipant.status === 'rejected'  && 'Application Rejected'}
+                </div>
+              ) : tournament.status !== 'registration_open' ? (
+                <div className="h-11 px-5 rounded-xl font-black text-[10px] uppercase flex items-center gap-2 bg-muted text-muted-foreground">
+                  <Lock className="h-4 w-4" /> Registration Closed
+                </div>
+              ) : deadlinePassed ? (
+                <div className="h-11 px-5 rounded-xl font-black text-[10px] uppercase flex items-center gap-2 bg-red-100 text-red-600">
+                  <Clock className="h-4 w-4" /> Deadline Passed
+                </div>
+              ) : isFull ? (
+                <div className="h-11 px-5 rounded-xl font-black text-[10px] uppercase flex items-center gap-2 bg-amber-100 text-amber-700">
+                  <Users className="h-4 w-4" /> Tournament Full
                 </div>
               ) : (
                 <Button onClick={() => setShowRegPanel(true)}
@@ -503,7 +546,7 @@ const TournamentDetail = () => {
 
             {/* Tabs */}
             {tabs.length > 1 && (
-              <div className="flex gap-2">
+              <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
                 {tabs.map(tab => (
                   <button key={tab.id} onClick={() => setActiveTab(tab.id as any)}
                     className={cn('px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all',
@@ -694,7 +737,7 @@ const TournamentDetail = () => {
                 { label: 'Organizer', val: tournament.organizer || '—' },
                 { label: 'Reg. Deadline', val: deadlineLabel || '—' },
                 { label: 'Max Entry', val: tournament.max_participants },
-                { label: 'Entries',   val: participants.length },
+                { label: 'Entries',   val: activeCount },
               ].map(({ label, val }) => (
                 <div key={label} className="flex justify-between items-center py-2 border-b border-slate-50 last:border-0">
                   <span className="text-[10px] font-black text-slate-400 uppercase">{label}</span>
@@ -709,7 +752,7 @@ const TournamentDetail = () => {
       {/* ── Inline Registration Panel ─────────────────────────────────── */}
       <AnimatePresence>
         {showRegPanel && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4">
+          <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4">
             <motion.div
               initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
               exit={{ y: 60, opacity: 0 }} transition={{ duration: 0.2 }}
@@ -737,8 +780,10 @@ const TournamentDetail = () => {
                         <Check className="h-10 w-10 text-green-500 stroke-[3px]" />
                       </div>
                       <div>
-                        <h4 className="text-xl font-black text-[#0B1F3A] uppercase italic">Entry Confirmed</h4>
-                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">You're on the roster</p>
+                        <h4 className="text-xl font-black text-[#0B1F3A] uppercase italic">Entry Submitted</h4>
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
+                          Pending organizer approval
+                        </p>
                       </div>
                       <Button onClick={() => { setShowRegPanel(false); setRegSuccess(false); }}
                         className="w-full h-12 bg-[#0B1F3A] text-white font-black rounded-xl uppercase tracking-widest text-[10px]">
@@ -895,14 +940,14 @@ const TournamentDetail = () => {
 
       {/* Schedule Match Modal */}
       {scheduleModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm px-4 pb-8">
+        <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm px-4 pb-24 sm:pb-8">
           <div className="bg-white rounded-[2.5rem] p-8 w-full max-w-md space-y-5 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-[#0B1F3A] uppercase italic">Schedule Match</h3>
               <button onClick={() => setScheduleModal(null)} className="text-slate-300 hover:text-slate-500">✕</button>
             </div>
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-black uppercase text-slate-400">Date</label>
                   <input type="date" value={scheduleForm.date}

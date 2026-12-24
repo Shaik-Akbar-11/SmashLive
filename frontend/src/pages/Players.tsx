@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import Navbar from '@/components/layout/Navbar';
 import { Search, User, ChevronRight, Loader2, Flame, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -31,28 +31,30 @@ const Players = () => {
   }, [query, players]);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-32">
+    <div className="min-h-screen bg-slate-50 pb-32 md:pb-12">
       <Navbar />
-      <main className="px-4 py-8 space-y-6 max-w-lg mx-auto">
+      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
 
-        {/* Header */}
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <User className="h-4 w-4 text-sky-500" />
-            <span className="text-[10px] font-black text-sky-600 uppercase tracking-[0.4em]">Athlete Directory</span>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          {/* Header */}
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <User className="h-4 w-4 text-sky-500" />
+              <span className="text-[10px] font-black text-sky-600 uppercase tracking-[0.4em]">Athlete Directory</span>
+            </div>
+            <h1 className="text-4xl font-black text-[#0B1F3A] uppercase italic leading-none">Players</h1>
           </div>
-          <h1 className="text-4xl font-black text-[#0B1F3A] uppercase italic leading-none">Players</h1>
-        </div>
 
-        {/* Search */}
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
-          <input
-            placeholder="Search name, Smash ID, state..."
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            className="w-full h-14 pl-11 pr-4 bg-white border border-slate-100 rounded-2xl font-bold text-sm shadow-sm focus:border-sky-500 outline-none transition-all"
-          />
+          {/* Search */}
+          <div className="relative w-full md:w-96">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 pointer-events-none" />
+            <input
+              placeholder="Search name, Smash ID, state..."
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              className="w-full h-14 md:h-12 pl-11 pr-4 bg-white border-[1.5px] border-slate-300 dark:border-slate-600 rounded-2xl md:rounded-xl font-semibold text-sm placeholder:text-slate-500 shadow-sm focus:border-sky-500 focus:ring-4 focus:ring-sky-500/20 outline-none transition-all"
+            />
+          </div>
         </div>
 
         {/* Stats bar */}
@@ -83,7 +85,9 @@ const Players = () => {
             <Loader2 className="h-8 w-8 text-sky-500 animate-spin" />
           </div>
         ) : (
-          <div className="space-y-3">
+          <>
+          {/* Mobile cards */}
+          <div className="space-y-3 md:hidden">
             <AnimatePresence mode="popLayout">
               {filtered.length > 0 ? filtered.map((p, idx) => (
                 <motion.div
@@ -145,6 +149,71 @@ const Players = () => {
               )}
             </AnimatePresence>
           </div>
+
+          {/* Desktop directory table */}
+          <div className="hidden md:block app-card overflow-hidden">
+            {filtered.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/40">
+                      <th className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Athlete</th>
+                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Smash ID</th>
+                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Location</th>
+                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-center">Played</th>
+                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-center">Streak</th>
+                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-right">Points</th>
+                      <th className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-right">Profile</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filtered.map((p, idx) => (
+                      <tr
+                        key={p._id || idx}
+                        onClick={() => navigate(`/player/${p._id || p.mobile}`)}
+                        className="hover:bg-muted/50 cursor-pointer transition-colors group"
+                      >
+                        <td className="py-3.5 px-6">
+                          <div className="flex items-center gap-3">
+                            <div className="h-9 w-9 rounded-full bg-[#0B1F3A] flex items-center justify-center text-sky-400 font-black text-xs uppercase shrink-0 group-hover:bg-sky-500 group-hover:text-white transition-colors">
+                              {p.name?.[0] || '?'}
+                            </div>
+                            <span className="font-black text-xs text-foreground uppercase italic group-hover:text-sky-500 transition-colors">
+                              {p.name}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-[11px] font-bold text-sky-500">{p.smashId || '—'}</td>
+                        <td className="py-3.5 px-4 text-xs font-medium text-muted-foreground">
+                          {p.district ? `${p.district}, ` : ''}{p.state || '—'}
+                        </td>
+                        <td className="py-3.5 px-4 text-center text-xs font-bold text-foreground">{p.matchesPlayed || 0}</td>
+                        <td className="py-3.5 px-4 text-center">
+                          {p.currentStreak > 1 ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-black text-orange-500">
+                              <Flame className="h-3.5 w-3.5" />{p.currentStreak}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-muted-foreground/60">—</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono text-sm font-black text-foreground">{p.rankingPoints || 0}</td>
+                        <td className="py-3.5 px-6 text-right">
+                          <ChevronRight className="h-4 w-4 text-muted-foreground/50 group-hover:text-sky-500 inline-block" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="py-20 text-center">
+                <Zap className="h-8 w-8 text-muted-foreground/30 mx-auto mb-3" />
+                <p className="text-xs font-black text-muted-foreground uppercase italic">No players found</p>
+              </div>
+            )}
+          </div>
+          </>
         )}
       </main>
     </div>

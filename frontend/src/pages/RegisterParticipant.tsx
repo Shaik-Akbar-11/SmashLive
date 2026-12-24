@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TournamentAPI } from '@/services/api';
+import { AuthService } from '@/services/auth.service';
 import { showSuccess, showError } from '@/utils/toast';
 import { INDIAN_STATES, STATE_DISTRICTS } from '@/data/locations';
 
@@ -87,8 +88,8 @@ const RegisterParticipant = () => {
       }
       setSuccess(true);
       showSuccess('Entry confirmed!');
-    } catch (e: any) {
-      showError(e.message || 'Registration failed');
+    } catch (e: unknown) {
+      showError(e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' ? e.message || 'Registration failed' : 'Registration failed');
     } finally {
       setLoading(false);
     }
@@ -205,7 +206,7 @@ const RegisterParticipant = () => {
 
                 <p className="text-center text-[9px] font-black text-slate-300 uppercase tracking-widest">
                   Not you?{' '}
-                  <button onClick={() => { localStorage.clear(); navigate('/login'); }}
+                  <button onClick={async () => { await AuthService.logoutAsync(); navigate('/login'); }}
                     className="text-sky-500 underline underline-offset-4">
                     Sign in with another account
                   </button>

@@ -44,16 +44,18 @@ const Rankings = () => {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-32">
+    <div className="min-h-screen bg-slate-50 pb-32 md:pb-12">
       <Navbar />
-      <main className="container px-4 py-8 space-y-6">
+      <main className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
 
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Trophy className="h-5 w-5 text-sky-500" />
-            <span className="text-[10px] font-black text-sky-600 uppercase tracking-[0.4em]">Live Rankings</span>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="space-y-2 md:space-y-1">
+            <div className="flex items-center gap-2">
+              <Trophy className="h-5 w-5 text-sky-500" />
+              <span className="text-[10px] font-black text-sky-600 uppercase tracking-[0.4em]">Live Rankings</span>
+            </div>
+            <h1 className="text-4xl font-black text-[#0B1F3A] tracking-tighter italic uppercase leading-none">Rankings</h1>
           </div>
-          <h1 className="text-4xl font-black text-[#0B1F3A] tracking-tighter italic uppercase leading-none">Rankings</h1>
 
           {/* Scope tabs */}
           <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
@@ -67,41 +69,86 @@ const Rankings = () => {
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Filters & Search row */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+          {/* Search */}
+          <div className={cn('relative', (scope === 'state' || scope === 'district') ? 'md:col-span-6' : 'md:col-span-12')}>
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500 pointer-events-none" />
+            <input placeholder="Search players by name or Smash ID..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
+              className="w-full h-14 md:h-12 pl-12 pr-4 bg-white border-[1.5px] border-slate-300 dark:border-slate-600 rounded-2xl md:rounded-xl font-semibold text-sm placeholder:text-slate-500 shadow-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-500/20 transition-all" />
+          </div>
 
           {/* State selector */}
           {(scope === 'state' || scope === 'district') && (
-            <Select value={stateFilter} onValueChange={v => { setStateFilter(v); setDistrictFilter(''); }}>
-              <SelectTrigger className="h-12 rounded-xl bg-white border-slate-100 font-bold text-sm">
-                <SelectValue placeholder="Select State" />
-              </SelectTrigger>
-              <SelectContent className="rounded-xl max-h-60">
-                {INDIAN_STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <div className={cn(scope === 'district' ? 'md:col-span-3' : 'md:col-span-6')}>
+              <Select value={stateFilter} onValueChange={v => { setStateFilter(v); setDistrictFilter(''); }}>
+                <SelectTrigger className="h-12 rounded-xl bg-white border-slate-100 font-bold text-sm">
+                  <SelectValue placeholder="Select State" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl max-h-60">
+                  {INDIAN_STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
           )}
 
           {/* District selector */}
           {scope === 'district' && stateFilter && (
-            <Select value={districtFilter} onValueChange={setDistrictFilter}>
-              <SelectTrigger className="h-12 rounded-xl bg-white border-slate-100 font-bold text-sm">
-                <SelectValue placeholder="Select District" />
-              </SelectTrigger>
-              <SelectContent className="rounded-xl max-h-60">
-                {(STATE_DISTRICTS[stateFilter] || []).map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <div className="md:col-span-3">
+              <Select value={districtFilter} onValueChange={setDistrictFilter}>
+                <SelectTrigger className="h-12 rounded-xl bg-white border-slate-100 font-bold text-sm">
+                  <SelectValue placeholder="Select District" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl max-h-60">
+                  {(STATE_DISTRICTS[stateFilter] || []).map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
           )}
         </div>
 
-        {/* Search */}
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
-          <input placeholder="Search players..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-            className="w-full h-14 pl-12 pr-4 bg-white border border-slate-100 rounded-2xl font-bold text-xs shadow-sm outline-none focus:border-sky-500 transition-all" />
-        </div>
+        {/* Desktop Top 3 Podium */}
+        {!isLoading && !searchQuery.trim() && filtered.length >= 3 && (
+          <div className="hidden md:grid grid-cols-3 gap-4">
+            {filtered.slice(0, 3).map((row, idx) => (
+              <div
+                key={row._id || idx}
+                onClick={() => navigate(`/player/${row._id}`)}
+                className={cn(
+                  'app-card p-5 flex items-center gap-4 cursor-pointer hover:border-sky-500/40 transition-all group',
+                  idx === 0 && 'ring-1 ring-amber-400/50'
+                )}
+              >
+                <div className={cn(
+                  'h-12 w-12 shrink-0 rounded-2xl flex items-center justify-center font-black text-base shadow-sm',
+                  idx === 0 ? 'bg-amber-500 text-white' : idx === 1 ? 'bg-slate-400 text-white' : 'bg-orange-400 text-white'
+                )}>
+                  #{row.rank || idx + 1}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                    {idx === 0 ? 'Rank Leader' : idx === 1 ? 'Runner Up' : '3rd Place'}
+                  </p>
+                  <p className="font-black text-foreground uppercase italic text-base truncate group-hover:text-sky-500 transition-colors">
+                    {row.name}
+                  </p>
+                  <p className="text-[10px] font-bold text-muted-foreground truncate">
+                    {row.smashId || '—'} · {row.state || 'India'}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-xl font-black text-sky-500 leading-none">{row.rankingPoints ?? 0}</p>
+                  <p className="text-[9px] font-black uppercase text-muted-foreground mt-0.5">pts</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
-        {/* List */}
-        <div className="space-y-3">
+        {/* Mobile List */}
+        <div className="space-y-3 md:hidden">
           {isLoading ? (
             Array.from({ length: 5 }).map((_, i) => <PlayerCardSkeleton key={i} />)
           ) : filtered.length === 0 ? (
@@ -143,6 +190,102 @@ const Rankings = () => {
               <ChevronRight className="h-5 w-5 text-slate-200 group-hover:text-sky-500 transition-colors shrink-0" />
             </div>
           ))}
+        </div>
+
+        {/* Desktop Leaderboard Table */}
+        <div className="hidden md:block app-card overflow-hidden">
+          {isLoading ? (
+            <div className="py-16 flex justify-center">
+              <Loader2 className="h-8 w-8 text-sky-500 animate-spin" />
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="py-20 text-center">
+              <Zap className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
+              <p className="text-xs font-black text-muted-foreground uppercase tracking-widest italic">
+                {athletes.length === 0 ? 'No ranked players yet' : 'No players found'}
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40">
+                    <th className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground w-20">Rank</th>
+                    <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Athlete</th>
+                    <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Smash ID</th>
+                    <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Location</th>
+                    <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-center">Played</th>
+                    <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-center">Won</th>
+                    <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-center">Lost</th>
+                    <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Win Rate</th>
+                    <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-right">Points</th>
+                    <th className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-right">Profile</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {filtered.map((row, idx) => {
+                    const actualRank = row.rank || idx + 1;
+                    return (
+                    <tr
+                      key={row._id || idx}
+                      onClick={() => navigate(`/player/${row._id}`)}
+                      className="hover:bg-muted/50 cursor-pointer transition-colors group"
+                    >
+                      <td className="py-3.5 px-6">
+                        <span className={cn(
+                          'inline-flex h-8 w-8 rounded-lg items-center justify-center font-black text-xs',
+                          actualRank === 1 ? 'bg-amber-500 text-white' : actualRank === 2 ? 'bg-slate-400 text-white' : actualRank === 3 ? 'bg-orange-400 text-white' : 'bg-muted text-muted-foreground'
+                        )}>
+                          #{actualRank}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-3">
+                          <div className="h-9 w-9 rounded-full bg-[#0B1F3A] flex items-center justify-center text-[11px] font-black text-sky-400 uppercase shrink-0 group-hover:bg-sky-500 group-hover:text-white transition-colors">
+                            {row.name?.[0] || '?'}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-black text-xs text-foreground uppercase italic group-hover:text-sky-500 transition-colors">
+                              {row.name}
+                            </span>
+                            {(row.currentStreak || 0) >= 3 && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-orange-500">
+                                <Flame className="h-3 w-3" />{row.currentStreak}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-[11px] font-bold text-sky-500">
+                        {row.smashId || '—'}
+                      </td>
+                      <td className="py-3.5 px-4 text-xs font-medium text-muted-foreground">
+                        {row.district ? `${row.district}, ` : ''}{row.state || 'India'}
+                      </td>
+                      <td className="py-3.5 px-4 text-center text-xs font-bold text-foreground">{row.matchesPlayed || 0}</td>
+                      <td className="py-3.5 px-4 text-center text-xs font-bold text-emerald-600 dark:text-emerald-400">{row.matchesWon || 0}</td>
+                      <td className="py-3.5 px-4 text-center text-xs font-bold text-red-500">{row.matchesLost || 0}</td>
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-2 min-w-[90px]">
+                          <div className="h-1.5 flex-1 bg-muted rounded-full overflow-hidden">
+                            <div className="h-full bg-sky-500 rounded-full" style={{ width: `${Math.min(100, row.winRate || 0)}%` }} />
+                          </div>
+                          <span className="text-[11px] font-black text-foreground w-9 text-right">{row.winRate || 0}%</span>
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono text-sm font-black text-foreground">
+                        {row.rankingPoints ?? 0}
+                      </td>
+                      <td className="py-3.5 px-6 text-right">
+                        <ChevronRight className="h-4 w-4 text-muted-foreground/50 group-hover:text-sky-500 inline-block" />
+                      </td>
+                    </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </main>
     </div>

@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import Navbar from '@/components/layout/Navbar';
 import { Newspaper, Zap, Flame, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,10 +15,10 @@ const News = () => {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-32">
+    <div className="min-h-screen bg-slate-50 pb-32 md:pb-12">
       <Navbar />
 
-      <main className="px-4 py-8 space-y-8">
+      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-8">
         {/* Header */}
         <div className="space-y-2">
           <div className="flex items-center gap-2">
@@ -31,7 +31,7 @@ const News = () => {
         </div>
 
         {/* News Feed */}
-        <div className="space-y-3">
+        <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:gap-4">
           {newsItems.map((item, i) => (
             <div key={i} className="app-card p-5 flex items-center justify-between gap-4 active-press cursor-pointer"
               onClick={() => navigate('/tournaments')}>

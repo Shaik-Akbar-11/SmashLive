@@ -55,81 +55,85 @@ const Index = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-white overflow-x-hidden pb-20">
+    <div className="min-h-screen bg-white overflow-x-hidden pb-20 md:pb-12">
       <Navbar />
 
       {/* Hero */}
-      <section className="relative bg-[#F8FAFC] px-6 py-12 space-y-8">
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200 shadow-sm">
-          <span className="flex h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" />
-          <span className="text-[8px] font-black uppercase tracking-widest text-[#0B1F3A]">Platform Live</span>
-        </div>
-
-        <div className="space-y-3">
-          <h1 className="text-5xl font-black text-[#0B1F3A] leading-[0.95] tracking-tighter uppercase italic">
-            SMASH <br /><span className="text-sky-500">LIVE</span>
-          </h1>
-          <div className="h-1 w-16 bg-sky-500 rounded-full" />
-        </div>
-
-        <p className="text-base text-slate-500 font-medium leading-relaxed max-w-xs">
-          The professional badminton network built for{' '}
-          <span className="text-[#0B1F3A] font-black">real-time scores</span> and rankings.
-        </p>
-
-        <div className="flex flex-col gap-3">
-          <Link to={isLoggedIn ? '/dashboard' : '/login'} className="w-full">
-            <Button size="lg" className="w-full h-14 bg-[#0B1F3A] text-white rounded-xl font-black text-sm hover:bg-sky-600 shadow-xl border-none uppercase tracking-widest">
-              ENTER THE COURT <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
-          </Link>
-          <Link to="/live-match/active" className="w-full">
-            <Button size="lg" variant="outline" className="w-full h-12 rounded-xl font-black text-sm uppercase tracking-widest border-slate-200 gap-2">
-              <Radio className="h-4 w-4 text-red-500 animate-pulse" /> Watch Live Matches
-            </Button>
-          </Link>
-        </div>
-
-        {/* Platform stats */}
-        <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-xl space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-50 pb-4">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-sky-500" />
-              <h4 className="text-[10px] font-black text-[#0B1F3A] uppercase tracking-widest">Live Pulse</h4>
+      <section className="relative bg-[#F8FAFC] px-4 sm:px-6 lg:px-10 xl:px-12 py-10 md:py-16 lg:py-20">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div className="lg:col-span-7 space-y-6 md:space-y-7">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-slate-200 shadow-sm">
+              <span className="flex h-2 w-2 rounded-full bg-green-500 animate-pulse" />
+              <span className="text-xs font-black uppercase tracking-widest text-[#0B1F3A]">Platform Live</span>
             </div>
-            <Badge className="bg-red-500 text-white animate-pulse border-none h-6 px-3 text-[8px] font-black rounded-full uppercase">Online</Badge>
+
+            <div className="space-y-3">
+              <h1 className="text-5xl md:text-7xl xl:text-8xl font-black text-[#0B1F3A] leading-[0.95] tracking-tighter uppercase italic">
+                SMASH <br className="md:hidden" /><span className="text-sky-500">LIVE</span>
+              </h1>
+              <div className="h-1.5 w-20 md:w-28 bg-sky-500 rounded-full" />
+            </div>
+
+            <p className="text-base md:text-xl text-slate-600 font-medium leading-relaxed max-w-2xl">
+              The professional badminton network built for{' '}
+              <span className="text-[#0B1F3A] font-black">real-time scores</span>, tournament brackets, live broadcasts, and verified rankings.
+            </p>
+
+            <div className="flex flex-col sm:flex-row gap-3.5 sm:max-w-xl">
+              <Link to={isLoggedIn ? '/dashboard' : '/login'} className="flex-1">
+                <Button size="lg" className="w-full h-14 bg-[#0B1F3A] dark:bg-sky-500 text-white rounded-xl font-black text-sm hover:bg-sky-600 shadow-xl border-none uppercase tracking-wider">
+                  ENTER THE COURT <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
+              </Link>
+              <Link to="/live-match/active" className="flex-1">
+                <Button size="lg" variant="outline" className="w-full h-14 rounded-xl font-black text-sm uppercase tracking-wider border-slate-200 gap-2">
+                  <Radio className="h-4 w-4 text-red-500 animate-pulse" /> Watch Live
+                </Button>
+              </Link>
+            </div>
           </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 text-center">
-              <p className="text-[8px] font-black text-slate-400 uppercase mb-1">Players</p>
-              <p className="text-2xl font-black text-[#0B1F3A]">{stats.athletes || '—'}</p>
+
+          {/* Platform stats */}
+          <div className="lg:col-span-5 bg-white p-6 md:p-8 xl:p-10 rounded-[2rem] border border-slate-200 shadow-xl space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-5 w-5 text-sky-500" />
+                <h4 className="text-xs md:text-sm font-black text-[#0B1F3A] uppercase tracking-widest">Live Pulse</h4>
+              </div>
+              <Badge className="bg-red-500 text-white animate-pulse border-none h-7 px-3.5 text-xs font-black rounded-full uppercase">Online</Badge>
             </div>
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 text-center">
-              <p className="text-[8px] font-black text-slate-400 uppercase mb-1">Circuits</p>
-              <p className="text-2xl font-black text-[#0B1F3A]">{stats.tourneys || '—'}</p>
-            </div>
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 text-center">
-              <p className="text-[8px] font-black text-slate-400 uppercase mb-1">Live Now</p>
-              <p className="text-2xl font-black text-red-500">{liveMatches.length}</p>
+            <div className="grid grid-cols-3 gap-4">
+              <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100 text-center">
+                <p className="text-xs font-black text-slate-500 uppercase mb-1.5">Players</p>
+                <p className="text-3xl md:text-4xl font-black text-[#0B1F3A]">{stats.athletes || '—'}</p>
+              </div>
+              <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100 text-center">
+                <p className="text-xs font-black text-slate-500 uppercase mb-1.5">Circuits</p>
+                <p className="text-3xl md:text-4xl font-black text-[#0B1F3A]">{stats.tourneys || '—'}</p>
+              </div>
+              <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100 text-center">
+                <p className="text-xs font-black text-slate-500 uppercase mb-1.5">Live Now</p>
+                <p className="text-3xl md:text-4xl font-black text-red-500">{liveMatches.length}</p>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       {/* Live Matches Feed */}
-      <section className="px-6 py-8 space-y-4">
+      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 py-10 md:py-12 space-y-5">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-black text-[#0B1F3A] uppercase italic flex items-center gap-2">
-            <span className="h-2 w-2 bg-red-500 rounded-full animate-pulse" />
+          <h2 className="text-base md:text-lg font-black text-[#0B1F3A] uppercase italic flex items-center gap-2.5">
+            <span className="h-2.5 w-2.5 bg-red-500 rounded-full animate-pulse" />
             Live Now
           </h2>
-          <Link to="/live-match/active" className="text-[10px] font-black text-sky-600 uppercase tracking-widest flex items-center gap-1">
-            View All <ChevronRight className="h-3 w-3" />
+          <Link to="/live-match/active" className="text-xs md:text-sm font-black text-sky-600 hover:text-sky-700 uppercase tracking-wider flex items-center gap-1">
+            View All <ChevronRight className="h-4 w-4" />
           </Link>
         </div>
 
         {liveMatches.length > 0 ? (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5">
             {liveMatches.map((match: any) => {
               const p1 = match.players?.p1?.name || match.players?.sideA?.[0]?.name || 'Side A';
               const p2 = match.players?.p2?.name || match.players?.sideB?.[0]?.name || 'Side B';
@@ -139,35 +143,35 @@ const Index = () => {
                   key={match._id}
                   layoutId={match._id}
                   onClick={() => navigate(`/broadcast/${match._id}`)}
-                  className="app-card p-4 flex items-center justify-between gap-4 cursor-pointer active-press group"
+                  className="app-card p-6 flex items-center justify-between gap-4 cursor-pointer active-press group hover:border-sky-500/40 transition-colors"
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <p className="text-xs font-black text-slate-500 uppercase tracking-wider truncate">
                         {match.name || 'Friendly Match'}
                       </p>
                       {(match.toss?.city || match.toss?.venue || match.city) && (
-                        <span className="text-[8px] font-bold text-slate-300 truncate">
+                        <span className="text-xs font-bold text-slate-400 truncate">
                           · {match.toss?.city || match.toss?.venue || match.city}
                         </span>
                       )}
                     </div>
-                    <p className="font-black text-[#0B1F3A] uppercase italic text-sm truncate">{p1}</p>
-                    <p className="font-black text-[#0B1F3A] uppercase italic text-sm truncate">{p2}</p>
+                    <p className="font-black text-[#0B1F3A] uppercase italic text-base md:text-lg truncate">{p1}</p>
+                    <p className="font-black text-[#0B1F3A] uppercase italic text-base md:text-lg truncate">{p2}</p>
                   </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-2xl font-black font-mono text-sky-600">{score[0]}–{score[1]}</p>
-                    <Badge className="bg-red-500 text-white border-none text-[7px] font-black uppercase mt-1">Live</Badge>
+                  <div className="text-right shrink-0 space-y-1.5">
+                    <p className="text-3xl font-black font-mono text-sky-600 leading-none">{score[0]}–{score[1]}</p>
+                    <Badge className="bg-red-500 text-white border-none text-[10px] font-black uppercase px-2.5">Live</Badge>
                   </div>
                 </motion.div>
               );
             })}
           </div>
         ) : (
-          <div className="py-8 text-center bg-slate-50 border-2 border-dashed border-slate-100 rounded-3xl">
-            <Radio className="h-6 w-6 text-slate-200 mx-auto mb-2" />
-            <p className="text-[9px] font-black text-slate-400 uppercase italic">No live matches right now</p>
-            <Link to="/live-match/create" className="text-[9px] font-black text-sky-500 uppercase mt-1 block">
+          <div className="py-12 text-center bg-slate-50 border-2 border-dashed border-slate-200 rounded-3xl">
+            <Radio className="h-8 w-8 text-slate-300 mx-auto mb-2" />
+            <p className="text-sm font-black text-slate-500 uppercase italic">No live matches right now</p>
+            <Link to="/live-match/create" className="text-xs font-black text-sky-600 uppercase mt-2 inline-block">
               Start one →
             </Link>
           </div>
@@ -175,44 +179,44 @@ const Index = () => {
       </section>
 
       {/* Feature grid */}
-      <section className="py-8 px-6 space-y-4">
-        <h2 className="text-sm font-black text-[#0B1F3A] uppercase italic">What's Inside</h2>
-        <div className="grid grid-cols-2 gap-4">
+      <section className="w-full py-6 md:py-10 px-4 sm:px-6 lg:px-10 xl:px-12 space-y-5">
+        <h2 className="text-base md:text-lg font-black text-[#0B1F3A] uppercase italic">What's Inside</h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
           {featureGroups.map((group, i) => (
-            <div key={i} className="p-5 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-4">
-              <div className={cn('h-10 w-10 rounded-xl flex items-center justify-center', group.bg, group.color)}>
-                <group.icon className="h-5 w-5" />
+            <div key={i} className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
+              <div className={cn('h-12 w-12 rounded-xl flex items-center justify-center', group.bg, group.color)}>
+                <group.icon className="h-6 w-6" />
               </div>
-              <h3 className="text-xs font-black text-[#0B1F3A] uppercase italic">{group.category}</h3>
+              <h3 className="text-sm md:text-base font-black text-[#0B1F3A] uppercase italic">{group.category}</h3>
             </div>
           ))}
         </div>
       </section>
 
       {/* Quick links */}
-      <section className="px-6 pb-8 grid grid-cols-2 gap-3">
+      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pb-10 grid grid-cols-2 lg:grid-cols-4 gap-5">
         <Link to="/players">
-          <div className="app-card p-4 text-center active-press">
-            <Users className="h-5 w-5 text-sky-500 mx-auto mb-2" />
-            <p className="text-[10px] font-black text-[#0B1F3A] uppercase">Players</p>
+          <div className="app-card p-6 text-center active-press hover:border-sky-500/40 transition-colors">
+            <Users className="h-6 w-6 text-sky-500 mx-auto mb-2" />
+            <p className="text-xs md:text-sm font-black text-[#0B1F3A] uppercase">Players</p>
           </div>
         </Link>
         <Link to="/broadcast/center">
-          <div className="app-card p-4 text-center active-press">
-            <Monitor className="h-5 w-5 text-indigo-500 mx-auto mb-2" />
-            <p className="text-[10px] font-black text-[#0B1F3A] uppercase">Broadcast</p>
+          <div className="app-card p-6 text-center active-press hover:border-sky-500/40 transition-colors">
+            <Monitor className="h-6 w-6 text-indigo-500 mx-auto mb-2" />
+            <p className="text-xs md:text-sm font-black text-[#0B1F3A] uppercase">Broadcast</p>
           </div>
         </Link>
         <Link to="/tournaments">
-          <div className="app-card p-4 text-center active-press">
-            <Trophy className="h-5 w-5 text-emerald-500 mx-auto mb-2" />
-            <p className="text-[10px] font-black text-[#0B1F3A] uppercase">Circuits</p>
+          <div className="app-card p-6 text-center active-press hover:border-sky-500/40 transition-colors">
+            <Trophy className="h-6 w-6 text-emerald-500 mx-auto mb-2" />
+            <p className="text-xs md:text-sm font-black text-[#0B1F3A] uppercase">Circuits</p>
           </div>
         </Link>
         <Link to="/live-match/active">
-          <div className="app-card p-4 text-center active-press">
-            <Radio className="h-5 w-5 text-red-500 mx-auto mb-2" />
-            <p className="text-[10px] font-black text-[#0B1F3A] uppercase">Live</p>
+          <div className="app-card p-6 text-center active-press hover:border-sky-500/40 transition-colors">
+            <Radio className="h-6 w-6 text-red-500 mx-auto mb-2" />
+            <p className="text-xs md:text-sm font-black text-[#0B1F3A] uppercase">Live</p>
           </div>
         </Link>
       </section>

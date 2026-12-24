@@ -70,32 +70,34 @@ const Tournaments = () => {
   [query, tourneys, activeTab]);
 
   return (
-    <div className="min-h-screen bg-white pb-32">
+    <div className="min-h-screen bg-white pb-32 md:pb-12">
       <Navbar />
-      <main className="container max-w-4xl px-4 py-12 space-y-10">
+      <main className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6 md:space-y-8">
 
-        <div className="flex flex-col gap-6">
-          <div className="space-y-1">
-            <h1 className="text-4xl font-black text-[#0B1F3A] uppercase italic leading-none">Global Circuits</h1>
-            <p className="text-[10px] font-black text-sky-600 uppercase tracking-[0.4em]">Operational Registry Hub</p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
-              <input
-                placeholder="Search circuit name or city..."
-                value={query}
-                onChange={e => setQuery(e.target.value)}
-                className="w-full h-14 pl-12 pr-4 bg-slate-50 border border-slate-100 rounded-2xl font-bold text-xs shadow-sm focus:border-sky-500 outline-none"
-              />
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-1">
+              <h1 className="text-3xl md:text-4xl font-black text-[#0B1F3A] uppercase italic leading-none">Global Circuits</h1>
+              <p className="text-xs font-black text-sky-600 uppercase tracking-[0.25em]">Operational Registry Hub</p>
             </div>
-            <Button
-              onClick={() => navigate('/tournaments/create')}
-              className="h-14 w-full bg-[#0B1F3A] text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] gap-3 shadow-xl hover:bg-sky-500 transition-all active:scale-95"
-            >
-              <Plus className="h-5 w-5" /> New Circuit Protocol
-            </Button>
+
+            <div className="flex flex-col sm:flex-row gap-3 md:w-auto">
+              <div className="relative md:w-96">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 pointer-events-none" />
+                <input
+                  placeholder="Search circuit name or city..."
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  className="w-full h-12 md:h-11 pl-12 pr-4 bg-white border-[1.5px] border-slate-300 dark:border-slate-600 rounded-xl font-semibold text-sm placeholder:text-slate-500 shadow-sm focus:border-sky-500 focus:ring-4 focus:ring-sky-500/20 outline-none transition-all"
+                />
+              </div>
+              <Button
+                onClick={() => navigate('/tournaments/create')}
+                className="h-12 md:h-11 w-full sm:w-auto md:px-6 bg-[#0B1F3A] dark:bg-sky-500 text-white rounded-xl font-black text-xs uppercase tracking-wider gap-2 shadow-lg hover:bg-sky-500 transition-all active:scale-95 shrink-0"
+              >
+                <Plus className="h-4 w-4" /> New Circuit
+              </Button>
+            </div>
           </div>
 
           <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
@@ -104,8 +106,10 @@ const Tournaments = () => {
                 key={tab}
                 onClick={() => setActiveTab(tab)}
                 className={cn(
-                  'px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-sm whitespace-nowrap',
-                  activeTab === tab ? 'bg-[#0B1F3A] text-white' : 'bg-white text-slate-300 border border-slate-100 hover:border-sky-500'
+                  'px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-sm whitespace-nowrap',
+                  activeTab === tab
+                    ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white'
+                    : 'bg-white text-slate-600 dark:text-slate-300 border border-slate-200 hover:border-sky-500 hover:text-sky-600'
                 )}
               >
                 {tab === 'All' ? 'All' : tab === 'registration_open' ? 'Open' : tab === 'in_progress' ? 'Live' : 'Done'}
@@ -119,7 +123,9 @@ const Tournaments = () => {
             {Array.from({ length: 3 }).map((_, i) => <TournamentCardSkeleton key={i} />)}
           </div>
         ) : (
-          <div className="space-y-6">
+          <>
+          {/* Mobile tournament cards */}
+          <div className="space-y-6 md:hidden">
             <AnimatePresence mode="popLayout">
               {filtered.length > 0 ? filtered.map(t => {
                 const canManage = isCreatorOf(t);
@@ -234,6 +240,126 @@ const Tournaments = () => {
               )}
             </AnimatePresence>
           </div>
+
+          {/* Desktop tournament registry table */}
+          <div className="hidden md:block app-card overflow-hidden">
+            {filtered.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/40">
+                      <th className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Circuit</th>
+                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Status</th>
+                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Location & Date</th>
+                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Organizer</th>
+                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-center">Entries</th>
+                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-center">Matches</th>
+                      <th className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filtered.map(t => {
+                      const canManage = isCreatorOf(t);
+                      return (
+                        <tr
+                          key={t.id || t.slug}
+                          onClick={() => navigate(`/tournament/${t.id}`)}
+                          className="hover:bg-muted/50 cursor-pointer transition-colors group"
+                        >
+                          <td className="py-4 px-6">
+                            <div className="flex items-center gap-3">
+                              <div className="h-10 w-10 rounded-xl bg-sky-50 dark:bg-sky-500/15 flex items-center justify-center text-sky-500 shrink-0">
+                                <Trophy className="h-5 w-5" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-black text-sm text-foreground uppercase italic truncate max-w-[240px] group-hover:text-sky-500 transition-colors">
+                                  {t.name}
+                                </p>
+                                <p className="text-[10px] font-bold text-muted-foreground uppercase">
+                                  ID: {String(t.id).slice(-6).toUpperCase()}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-4 px-4">
+                            <Badge className={cn('h-6 px-2.5 border-none text-[9px] font-black uppercase rounded-full text-white',
+                              t.status === 'registration_open' ? 'bg-green-500' :
+                              t.status === 'in_progress'       ? 'bg-red-500' :
+                              t.status === 'completed'         ? 'bg-slate-400' :
+                              'bg-sky-500')}>
+                              {t.status?.replace(/_/g, ' ') || 'Open'}
+                            </Badge>
+                          </td>
+                          <td className="py-4 px-4">
+                            <p className="text-xs font-bold text-foreground flex items-center gap-1">
+                              <MapPin className="h-3 w-3 text-sky-500" /> {t.city || '—'}
+                            </p>
+                            {(t.start_date || t.startDate) && (
+                              <p className="text-[10px] text-muted-foreground flex items-center gap-1 mt-0.5">
+                                <Calendar className="h-3 w-3" /> {t.start_date || t.startDate}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-4 px-4 text-xs font-semibold text-foreground">{t.organizer}</td>
+                          <td className="py-4 px-4 text-center text-sm font-black text-foreground">{t.participantCount}</td>
+                          <td className="py-4 px-4 text-center text-sm font-black text-foreground">{t.matchCount}</td>
+                          <td className="py-4 px-6 text-right" onClick={(e) => e.stopPropagation()}>
+                            <div className="inline-flex items-center gap-2">
+                              {canManage ? (
+                                <>
+                                  <Button
+                                    size="icon"
+                                    variant="outline"
+                                    onClick={() => handleDelete(t.id)}
+                                    className="h-9 w-9 rounded-lg border-red-200 text-red-500 hover:bg-red-50"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    onClick={() => navigate(`/tournament/${t.id}`)}
+                                    className="h-9 rounded-lg bg-[#0B1F3A] dark:bg-sky-500 text-white text-[10px] font-black uppercase"
+                                  >
+                                    Manage <ChevronRight className="ml-1 h-3.5 w-3.5" />
+                                  </Button>
+                                </>
+                              ) : (
+                                <>
+                                  {t.status === 'registration_open' && t.slug && (
+                                    <Button
+                                      size="sm"
+                                      onClick={() => navigate(`/register/${t.slug}`)}
+                                      className="h-9 rounded-lg bg-green-500 hover:bg-green-600 text-white text-[10px] font-black uppercase gap-1"
+                                    >
+                                      <Users className="h-3.5 w-3.5" /> Register
+                                    </Button>
+                                  )}
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => navigate(`/tournament/${t.id}`)}
+                                    className="h-9 rounded-lg text-[10px] font-black uppercase"
+                                  >
+                                    View <ChevronRight className="ml-1 h-3.5 w-3.5" />
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="py-24 text-center space-y-3 opacity-70">
+                <Trophy className="h-12 w-12 text-muted-foreground/30 mx-auto" />
+                <p className="text-xs font-black text-muted-foreground uppercase tracking-widest italic">No circuits found</p>
+              </div>
+            )}
+          </div>
+          </>
         )}
       </main>
     </div>

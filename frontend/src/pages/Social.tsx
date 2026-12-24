@@ -51,31 +51,33 @@ const Social = () => {
   const displayList = filteredAthletes;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-32">
+    <div className="min-h-screen bg-slate-50 pb-32 md:pb-12">
       <Navbar />
       
-      <main className="container max-w-lg px-4 py-8 space-y-8">
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Users className="h-5 w-5 text-sky-500" />
-            <span className="text-[10px] font-black text-sky-600 uppercase tracking-[0.4em]">Athlete Network</span>
+      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6 md:space-y-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="space-y-2 md:space-y-1">
+            <div className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-sky-500" />
+              <span className="text-[10px] font-black text-sky-600 uppercase tracking-[0.4em]">Athlete Network</span>
+            </div>
+            <h1 className="text-4xl font-black text-[#0B1F3A] tracking-tighter uppercase italic leading-none">Athletes</h1>
           </div>
-        <h1 className="text-4xl font-black text-[#0B1F3A] tracking-tighter uppercase italic leading-none">Athletes</h1>
+
+          <div className="relative w-full md:w-96">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
+            <Input 
+              placeholder="Find Athletes..." 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="h-14 md:h-12 pl-12 bg-white border-slate-100 rounded-2xl md:rounded-xl font-bold focus:border-sky-500 shadow-sm"
+            />
+          </div>
         </div>
 
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
-          <Input 
-            placeholder="Find Athletes..." 
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="h-14 pl-12 bg-white border-slate-100 rounded-2xl font-bold focus:border-sky-500 shadow-sm"
-          />
-        </div>
 
 
-
-        <div className="space-y-3">
+        <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:gap-4">
           {loading ? (
             <div className="py-20 flex justify-center"><Loader2 className="animate-spin text-sky-500 h-8 w-8" /></div>
           ) : (
@@ -113,7 +115,7 @@ const Social = () => {
                   </div>
                 </motion.div>
               )) : (
-                <div className="py-24 text-center border-2 border-dashed rounded-[2.5rem] bg-white border-slate-200">
+                <div className="md:col-span-2 lg:col-span-3 py-24 text-center border-2 border-dashed rounded-[2.5rem] bg-white border-slate-200">
                   <Users className="h-10 w-10 text-slate-200 mx-auto mb-4" />
                   <p className="text-[10px] font-black text-slate-400 uppercase italic">No athletes registered yet</p>
                 </div>

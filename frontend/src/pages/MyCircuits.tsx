@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+﻿import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from '@/components/layout/Navbar';
 import {
   Calendar, Trophy, Activity, Zap,
@@ -20,14 +20,31 @@ const MyCircuits = () => {
   const [completedMatches,     setCompletedMatches]     = useState<any[]>([]);
   const [myTournaments,        setMyTournaments]        = useState<any[]>([]);
 
-  const profile = JSON.parse(localStorage.getItem('userProfile') || '{}');
-  const myId    = profile._id || profile.id;
-  const myName  = (profile.name || '').toLowerCase();
-  const mobile  = profile.mobile || '';
+  const profile = (() => {
+    try { return JSON.parse(localStorage.getItem('userProfile') || '{}'); } catch { return {}; }
+  })();
+  const myId    = profile._id || profile.id || '';
+  const smashId = (profile.smashId || profile.smash_id || '').trim().toLowerCase();
+  const myName  = (profile.name || '').trim().toLowerCase();
+  const mobile  = (profile.mobile || '').trim().toLowerCase();
+
+  const sideIncludesMe = (side: any) => {
+    if (!side) return false;
+    const str = JSON.stringify(side).toLowerCase();
+    if (myId && str.includes(String(myId).toLowerCase())) return true;
+    if (smashId && str.includes(smashId)) return true;
+    if (mobile && str.includes(mobile)) return true;
+    if (myName) {
+      const candidates = Array.isArray(side) ? side : [side];
+      return candidates.some((p: any) => (p?.name || '').trim().toLowerCase() === myName);
+    }
+    return false;
+  };
 
   const matchesMe = (m: any) => {
-    const str = JSON.stringify(m.players || '').toLowerCase();
-    return str.includes(mobile) || (myName && str.includes(myName));
+    const p = m?.players;
+    if (!p) return false;
+    return sideIncludesMe(p.p1) || sideIncludesMe(p.p2) || sideIncludesMe(p.sideA) || sideIncludesMe(p.sideB);
   };
 
   const fetchData = useCallback(async () => {
@@ -84,16 +101,15 @@ const MyCircuits = () => {
   const getP2    = (m: any) => m.players?.p2?.name || m.players?.sideB?.[0]?.name || 'Side B';
 
   const getMatchResult = (m: any) => {
-    const isSideA = JSON.stringify(m.players?.p1 || m.players?.sideA || '').toLowerCase().includes(mobile)
-      || JSON.stringify(m.players?.p1 || m.players?.sideA || '').toLowerCase().includes(myName);
+    const isSideA = sideIncludesMe(m?.players?.p1) || sideIncludesMe(m?.players?.sideA);
     const won = m.winner === (isSideA ? 1 : 2);
     return won ? 'W' : 'L';
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-32">
+    <div className="min-h-screen bg-slate-50 pb-32 md:pb-12">
       <Navbar />
-      <main className="px-4 py-8 space-y-8 max-w-lg mx-auto">
+      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-8">
 
         <div className="space-y-2">
           <div className="flex items-center gap-2">
@@ -111,7 +127,7 @@ const MyCircuits = () => {
         {loading ? (
           <div className="py-20 flex justify-center"><Loader2 className="h-8 w-8 text-sky-500 animate-spin" /></div>
         ) : (
-          <div className="space-y-8">
+          <div className="space-y-8 md:space-y-0 md:grid md:grid-cols-2 md:gap-6 md:items-start">
 
             {/* Scheduled matches */}
             {scheduledMatches.length > 0 && (
