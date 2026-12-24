@@ -2,6 +2,7 @@
   "name": "smashlive-backend",
   "private": true,
   "version": "0.0.0",
+  "engines": { "node": ">=20.19.0" },
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "start": "node dist/server.js",
@@ -25,7 +26,7 @@
     "express": "^4.22.3",
     "helmet": "^6.1.2",
     "jsonwebtoken": "^9.0.0",
-    "mongoose": "^7.8.14",
+    "mongoose": "^9.13.6",
     "socket.io": "^4.8.4",
     "zod": "^3.25.76"
   },

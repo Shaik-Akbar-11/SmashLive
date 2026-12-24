@@ -4,8 +4,9 @@ services:
     env: node
     region: singapore
     rootDir: backend
-    buildCommand: npm install && npm run build
+    buildCommand: npm run build
     startCommand: node dist/server.js
+    healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
@@ -16,10 +17,10 @@ services:
       - key: JWT_SECRET
         sync: false
       - key: JWT_EXPIRE
-        value: 24h
+        value: 90d
       - key: FRONTEND_URL
         sync: false
-      - key: RESEND_API_KEY
+      - key: BREVO_API_KEY
         sync: false
       - key: EMAIL_FROM
         sync: false
