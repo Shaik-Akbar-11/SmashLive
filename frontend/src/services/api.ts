@@ -72,11 +72,55 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 }
 
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasMore: boolean;
+}
+
+export interface PaginatedResponse<T> {
+  data: T[];
+  pagination: PaginationMeta;
+}
+
+export interface PaginationQuery {
+  page?: number;
+  limit?: number;
+}
+
+function buildPaginationQuery(params?: PaginationQuery): string {
+  if (!params) return '';
+  const qs = new URLSearchParams();
+  if (params.page !== undefined) qs.set('page', String(params.page));
+  if (params.limit !== undefined) qs.set('limit', String(params.limit));
+  const str = qs.toString();
+  return str ? `?${str}` : '';
+}
+
+function unwrapList<T>(res: T[] | PaginatedResponse<T>): T[] {
+  if (Array.isArray(res)) return res;
+  if (res && Array.isArray((res as PaginatedResponse<T>).data)) {
+    return (res as PaginatedResponse<T>).data;
+  }
+  return [];
+}
+
 // ── Tournaments ──────────────────────────────────────────────────────────────
 
 export const TournamentAPI = {
-  getAll: (status?: string) =>
-    request<any[]>(`/tournaments${status ? `?status=${status}` : ''}`),
+  getPage: (status?: string, pagination?: PaginationQuery) => {
+    const qs = new URLSearchParams();
+    if (status) qs.set('status', status);
+    if (pagination?.page !== undefined) qs.set('page', String(pagination.page));
+    if (pagination?.limit !== undefined) qs.set('limit', String(pagination.limit));
+    const q = qs.toString();
+    return request<PaginatedResponse<any>>(`/tournaments${q ? `?${q}` : ''}`);
+  },
+
+  getAll: async (status?: string, pagination?: PaginationQuery) =>
+    unwrapList(await TournamentAPI.getPage(status, { limit: 100, ...pagination })),
 
   getById: (id: string) =>
     request<any>(`/tournaments/${id}`),
@@ -133,8 +177,17 @@ export const TournamentAPI = {
 // ── Matches ──────────────────────────────────────────────────────────────────
 
 export const MatchAPI = {
-  getAll: (status?: string) =>
-    request<any[]>(`/matches${status ? `?status=${status}` : ''}`),
+  getPage: (status?: string, pagination?: PaginationQuery) => {
+    const qs = new URLSearchParams();
+    if (status) qs.set('status', status);
+    if (pagination?.page !== undefined) qs.set('page', String(pagination.page));
+    if (pagination?.limit !== undefined) qs.set('limit', String(pagination.limit));
+    const q = qs.toString();
+    return request<PaginatedResponse<any>>(`/matches${q ? `?${q}` : ''}`);
+  },
+
+  getAll: async (status?: string, pagination?: PaginationQuery) =>
+    unwrapList(await MatchAPI.getPage(status, { limit: 100, ...pagination })),
 
   getById: async (id: string) => {
     if (String(id).startsWith('local_')) {
@@ -151,10 +204,23 @@ export const MatchAPI = {
   start: (id: string) =>
     request<any>(`/matches/${id}/start`, { method: 'POST' }),
 
-  scorePoint: (id: string, side: 1 | 2, action = 'point') =>
-    request<{ match: any; gameCompleted: boolean; matchCompleted: boolean }>(
+  scorePoint: (
+    id: string,
+    side: 1 | 2,
+    action = 'point',
+    opts?: { idempotencyKey?: string; expectedVersion?: number }
+  ) =>
+    request<{ match: any; gameCompleted: boolean; matchCompleted: boolean; duplicate?: boolean }>(
       `/matches/${id}/score`,
-      { method: 'POST', body: JSON.stringify({ side, action }) }
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          side,
+          action,
+          ...(opts?.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : {}),
+          ...(typeof opts?.expectedVersion === 'number' ? { expectedVersion: opts.expectedVersion } : {}),
+        }),
+      }
     ),
 
   undo: (id: string) =>
@@ -212,17 +278,31 @@ export const MatchAPI = {
 // ── Users ────────────────────────────────────────────────────────────────────
 
 export const UserAPI = {
-  getAll: () => request<any[]>('/users'),
+  getPage: (pagination?: PaginationQuery) =>
+    request<PaginatedResponse<any>>(`/users${buildPaginationQuery(pagination)}`),
+  getAll: async (pagination?: PaginationQuery) =>
+    unwrapList(await UserAPI.getPage({ limit: 100, ...pagination })),
   getById: (id: string) => request<any>(`/users/${id}`),
   getStats: (id: string) => request<any>(`/users/${id}/stats`),
-  getRankings: (scope: 'world' | 'state' = 'world', state?: string, district?: string) =>
-    request<any[]>(`/users/rankings?scope=${scope}${state ? `&state=${encodeURIComponent(state)}` : ''}${district ? `&district=${encodeURIComponent(district)}` : ''}`),
+  getRankingsPage: (scope: 'world' | 'state' = 'world', state?: string, district?: string, pagination?: PaginationQuery) => {
+    const qs = new URLSearchParams();
+    qs.set('scope', scope);
+    if (state) qs.set('state', state);
+    if (district) qs.set('district', district);
+    if (pagination?.page !== undefined) qs.set('page', String(pagination.page));
+    if (pagination?.limit !== undefined) qs.set('limit', String(pagination.limit));
+    return request<PaginatedResponse<any>>(`/users/rankings?${qs.toString()}`);
+  },
+  getRankings: async (scope: 'world' | 'state' = 'world', state?: string, district?: string, pagination?: PaginationQuery) =>
+    unwrapList(await UserAPI.getRankingsPage(scope, state, district, { limit: 100, ...pagination })),
   getH2H: (aId: string, bId: string) =>
     request<any>(`/users/h2h?a=${encodeURIComponent(aId)}&b=${encodeURIComponent(bId)}`),
   toggleFollow: (targetId: string) =>
     request<{ following: boolean; followersCount: number }>(`/users/${targetId}/follow`, { method: 'POST' }),
-  getFollowers: (id: string) => request<any[]>(`/users/${id}/followers`),
-  getFollowing: (id: string) => request<any[]>(`/users/${id}/following`),
+  getFollowers: async (id: string, pagination?: PaginationQuery) =>
+    unwrapList(await request<any[] | PaginatedResponse<any>>(`/users/${id}/followers${buildPaginationQuery({ limit: 100, ...pagination })}`)),
+  getFollowing: async (id: string, pagination?: PaginationQuery) =>
+    unwrapList(await request<any[] | PaginatedResponse<any>>(`/users/${id}/following${buildPaginationQuery({ limit: 100, ...pagination })}`)),
 };
 
 // ── Entity Autocomplete ───────────────────────────────────────────────────────

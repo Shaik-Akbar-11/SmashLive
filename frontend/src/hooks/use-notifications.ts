@@ -10,26 +10,47 @@ function dispatch(message: string, type: string, link?: string) {
   }));
 }
 
-// Always read fresh from localStorage so we never use a stale name
-function getMyName(): string {
+// Always read fresh from localStorage so we never use a stale identity
+function getMyIdentity(): { id: string; name: string } {
   try {
     const p = JSON.parse(localStorage.getItem('userProfile') || '{}');
-    return (p?.name || '').toLowerCase().trim();
+    return {
+      id: String(p?._id || p?.id || '').trim().toLowerCase(),
+      name: String(p?.name || '').toLowerCase().trim(),
+    };
   } catch {
-    return '';
+    return { id: '', name: '' };
   }
 }
 
-function isMe(str: string): boolean {
-  const name = getMyName();
+function getMyName(): string {
+  return getMyIdentity().name;
+}
+
+function isMe(playersObj: any): boolean {
+  const { id, name } = getMyIdentity();
+  if (!id && !name) return false;
+  const serialized = JSON.stringify(playersObj || '').toLowerCase();
+  // Prefer authoritative user ID match when present
+  if (id && serialized.includes(id)) return true;
   if (!name) return false;
-  return str.toLowerCase().includes(name);
+  // Require exact name equality on player entries to avoid short-name substring false positives
+  const extractNames = (obj: any): string[] => {
+    if (!obj || typeof obj !== 'object') return [];
+    const list: string[] = [];
+    if (obj.p1?.name) list.push(String(obj.p1.name).toLowerCase().trim());
+    if (obj.p2?.name) list.push(String(obj.p2.name).toLowerCase().trim());
+    if (Array.isArray(obj.sideA)) obj.sideA.forEach((x: any) => x?.name && list.push(String(x.name).toLowerCase().trim()));
+    if (Array.isArray(obj.sideB)) obj.sideB.forEach((x: any) => x?.name && list.push(String(x.name).toLowerCase().trim()));
+    return list;
+  };
+  return extractNames(playersObj).some((n) => n === name);
 }
 
 function playerListIncludesMe(players: string[]): boolean {
-  const name = getMyName();
+  const { name } = getMyIdentity();
   if (!name) return false;
-  return players.some(p => p.toLowerCase().includes(name) || name.includes(p.toLowerCase()));
+  return players.some((p) => p.toLowerCase().trim() === name);
 }
 
 export function useNotifications() {
@@ -42,16 +63,14 @@ export function useNotifications() {
 
   // New match involving me
   useSocketEvent('feed:match_created', (match: any) => {
-    const str = JSON.stringify(match.players || '');
-    if (!isMe(str)) return;
+    if (!isMe(match.players)) return;
     const id = match._id || match.id;
     dispatch(`Your match "${match.name || 'New Match'}" has started!`, 'match_started', id ? `/broadcast/${id}` : undefined);
   });
 
   // Match I'm in completed
   useSocketEvent('feed:match_completed', (match: any) => {
-    const str = JSON.stringify(match.players || '');
-    if (!isMe(str)) return;
+    if (!isMe(match.players)) return;
     const winner = match.winner === 1
       ? (match.players?.p1?.name || match.players?.sideA?.[0]?.name)
       : (match.players?.p2?.name || match.players?.sideB?.[0]?.name);
@@ -61,8 +80,7 @@ export function useNotifications() {
 
   // Game/match complete during scoring
   useSocketEvent('feed:score_update', (payload: any) => {
-    const str = JSON.stringify(payload.players || '');
-    if (!isMe(str)) return;
+    if (!isMe(payload.players)) return;
     const sc = payload.current_score;
     const link = payload.matchId ? `/broadcast/${payload.matchId}` : undefined;
     if (payload.gameCompleted && sc) {

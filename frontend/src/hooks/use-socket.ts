@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 
 const SOCKET_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5001/api').replace(/\/api\/?$/, '');
@@ -9,13 +9,40 @@ function getSocket(): Socket {
   if (!globalSocket) {
     globalSocket = io(SOCKET_URL, {
       reconnection: true,
-      reconnectionAttempts: 10,
+      reconnectionAttempts: 15,
       reconnectionDelay: 1500,
+      reconnectionDelayMax: 10_000,
     });
   } else if (globalSocket.disconnected) {
     globalSocket.connect();
   }
   return globalSocket;
+}
+
+export function useSocketStatus() {
+  const [connected, setConnected] = useState<boolean>(() => Boolean(globalSocket?.connected));
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date>(new Date());
+
+  useEffect(() => {
+    const socket = getSocket();
+    const onConnect = () => { setConnected(true); setLastSyncedAt(new Date()); };
+    const onDisconnect = () => setConnected(false);
+    const onAny = () => setLastSyncedAt(new Date());
+
+    setConnected(socket.connected);
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('feed:score_update', onAny);
+    socket.on('score:update', onAny);
+    return () => {
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.off('feed:score_update', onAny);
+      socket.off('score:update', onAny);
+    };
+  }, []);
+
+  return { connected, lastSyncedAt };
 }
 
 export function useSocketEvent(event: string, handler: (data: any) => void) {
@@ -34,8 +61,14 @@ export function useMatchRoom(matchId: string | undefined) {
   useEffect(() => {
     if (!matchId) return;
     const socket = getSocket();
-    socket.emit('match:join', matchId);
-    return () => { socket.emit('match:leave', matchId); };
+    const join = () => socket.emit('match:join', matchId);
+    join();
+    // Automatically re-join the room after any reconnect so live updates resume
+    socket.on('connect', join);
+    return () => {
+      socket.off('connect', join);
+      socket.emit('match:leave', matchId);
+    };
   }, [matchId]);
 }
 

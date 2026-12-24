@@ -48,10 +48,10 @@ const Index = () => {
   });
 
   const featureGroups = [
-    { category: 'Live Scores', icon: Activity,  color: 'text-sky-500',     bg: 'bg-sky-50' },
-    { category: 'Broadcast',   icon: Monitor,   color: 'text-indigo-500',  bg: 'bg-indigo-50' },
-    { category: 'Tournaments', icon: Trophy,    color: 'text-amber-500',   bg: 'bg-amber-50' },
-    { category: 'Rankings',    icon: Users,     color: 'text-emerald-500', bg: 'bg-emerald-50' },
+    { category: 'Live Scores',  desc: 'Real-time court updates',    icon: Activity, color: 'text-sky-500',     bg: 'bg-sky-50 dark:bg-sky-500/15',         to: '/live-match/active' },
+    { category: 'Tournaments',  desc: 'Draws, brackets & entry',    icon: Trophy,   color: 'text-amber-500',   bg: 'bg-amber-50 dark:bg-amber-500/15',     to: '/tournaments' },
+    { category: 'Rankings',     desc: 'National & state ladders',   icon: TrendingUp, color: 'text-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-500/15', to: '/rankings' },
+    { category: 'Players',      desc: 'Profiles, stats & H2H',      icon: Users,    color: 'text-indigo-500',  bg: 'bg-indigo-50 dark:bg-indigo-500/15',   to: '/players' },
   ];
 
   return (
@@ -178,48 +178,40 @@ const Index = () => {
         )}
       </section>
 
-      {/* Feature grid */}
+      {/* Feature grid (single unique clickable set — no duplicates) */}
       <section className="w-full py-6 md:py-10 px-4 sm:px-6 lg:px-10 xl:px-12 space-y-5">
         <h2 className="text-base md:text-lg font-black text-[#0B1F3A] uppercase italic">What's Inside</h2>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
-          {featureGroups.map((group, i) => (
-            <div key={i} className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
+          {featureGroups.map((group) => (
+            <Link
+              key={group.category}
+              to={group.to}
+              className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3 hover:border-sky-500/50 hover:shadow-md transition-all group block"
+            >
               <div className={cn('h-12 w-12 rounded-xl flex items-center justify-center', group.bg, group.color)}>
                 <group.icon className="h-6 w-6" />
               </div>
-              <h3 className="text-sm md:text-base font-black text-[#0B1F3A] uppercase italic">{group.category}</h3>
-            </div>
+              <div className="space-y-1">
+                <h3 className="text-sm md:text-base font-black text-[#0B1F3A] uppercase italic group-hover:text-sky-500 transition-colors">
+                  {group.category}
+                </h3>
+                <p className="text-xs text-slate-500 font-medium">{group.desc}</p>
+              </div>
+            </Link>
           ))}
         </div>
       </section>
 
-      {/* Quick links */}
-      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pb-10 grid grid-cols-2 lg:grid-cols-4 gap-5">
-        <Link to="/players">
-          <div className="app-card p-6 text-center active-press hover:border-sky-500/40 transition-colors">
-            <Users className="h-6 w-6 text-sky-500 mx-auto mb-2" />
-            <p className="text-xs md:text-sm font-black text-[#0B1F3A] uppercase">Players</p>
-          </div>
-        </Link>
-        <Link to="/broadcast/center">
-          <div className="app-card p-6 text-center active-press hover:border-sky-500/40 transition-colors">
-            <Monitor className="h-6 w-6 text-indigo-500 mx-auto mb-2" />
-            <p className="text-xs md:text-sm font-black text-[#0B1F3A] uppercase">Broadcast</p>
-          </div>
-        </Link>
-        <Link to="/tournaments">
-          <div className="app-card p-6 text-center active-press hover:border-sky-500/40 transition-colors">
-            <Trophy className="h-6 w-6 text-emerald-500 mx-auto mb-2" />
-            <p className="text-xs md:text-sm font-black text-[#0B1F3A] uppercase">Circuits</p>
-          </div>
-        </Link>
-        <Link to="/live-match/active">
-          <div className="app-card p-6 text-center active-press hover:border-sky-500/40 transition-colors">
-            <Radio className="h-6 w-6 text-red-500 mx-auto mb-2" />
-            <p className="text-xs md:text-sm font-black text-[#0B1F3A] uppercase">Live</p>
-          </div>
-        </Link>
-      </section>
+      {/* Subtle public footer with legal & support links */}
+      <footer className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-6 pb-8 border-t border-border/60 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+        <span className="font-semibold">SmashLive — Every Match. Every Player. Every Smash.</span>
+        <div className="flex items-center gap-4 font-semibold">
+          <Link to="/broadcast/center" className="hover:text-foreground transition-colors">Broadcast Center</Link>
+          <Link to="/support" className="hover:text-foreground transition-colors">Support</Link>
+          <Link to="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
+          <Link to="/terms" className="hover:text-foreground transition-colors">Terms</Link>
+        </div>
+      </footer>
     </div>
   );
 };

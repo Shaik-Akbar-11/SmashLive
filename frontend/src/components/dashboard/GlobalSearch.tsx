@@ -154,11 +154,12 @@ const GlobalSearch: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   }, []);
 
   const doSearch = useCallback(async (q: string) => {
-    if (q.length < 2) { setResults([]); setLoading(false); return; }
+    const trimmed = q.trim();
+    if (trimmed.length < 2) { setResults([]); setLoading(false); return; }
     setLoading(true);
     setError(false);
     try {
-      const raw = await SearchAPI.global(q);
+      const raw = await SearchAPI.global(trimmed);
       setResults(normalise(raw));
       setOpen(true);
     } catch {
@@ -173,7 +174,7 @@ const GlobalSearch: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
     const val = e.target.value;
     setQuery(val);
     clearTimeout(debounce.current);
-    if (val.length < 2) {
+    if (val.trim().length < 2) {
       setResults([]);
       setLoading(false);
       return;
