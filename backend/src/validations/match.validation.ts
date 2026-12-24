@@ -14,6 +14,6 @@ export const createMatchSchema = z.object({
 export const updateScoreSchema = z.object({
   body: z.object({
     side: z.number().min(1).max(2),
-    action: z.enum(['smash', 'net', 'error', 'other'])
+    action: z.enum(['smash', 'net', 'defense', 'ace', 'error', 'other'])
   })
 });

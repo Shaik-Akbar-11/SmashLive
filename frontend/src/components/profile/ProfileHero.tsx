@@ -2,7 +2,8 @@ import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Share2, Edit3, LogOut, Flag, MapPin } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { showSuccess } from '@/utils/toast';
+import { showSuccess, showError } from '@/utils/toast';
+import { copyToClipboard } from '@/utils/share';
 import { cn } from '@/lib/utils';
 import { AuthService } from '@/services/auth.service';
 
@@ -29,8 +30,8 @@ interface ProfileHeroProps {
 const ProfileHero = ({ profile, isOwnProfile }: ProfileHeroProps) => {
   const navigate = useNavigate();
 
-  const handleSignOut = () => {
-    AuthService.logout();
+  const handleSignOut = async () => {
+    await AuthService.logoutAsync();
     navigate('/');
   };
 
@@ -79,13 +80,14 @@ const ProfileHero = ({ profile, isOwnProfile }: ProfileHeroProps) => {
 
       <div className="flex gap-2">
         <Button
-          onClick={() => {
+          onClick={async () => {
             const playerId = smashId || profile?._id;
             const shareUrl = playerId
               ? `${window.location.origin}/player/${playerId}`
               : window.location.href;
-            navigator.clipboard.writeText(shareUrl);
-            showSuccess("Profile link copied!");
+            const ok = await copyToClipboard(shareUrl);
+            if (ok) showSuccess('Profile link copied!');
+            else showError('Unable to copy link');
           }}
           variant="outline" className="flex-1 h-9 rounded-lg border-border text-[11px] font-black uppercase">
           <Share2 className="mr-2 h-3.5 w-3.5" /> Share

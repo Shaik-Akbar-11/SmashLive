@@ -71,21 +71,20 @@ const EditProfile = () => {
       AuthService.setLocalSession({ ...current, ...update, ...(updated || {}) });
       showSuccess('Profile updated!');
       navigate('/player/me');
-    } catch (e: any) {
-      // Offline — save locally
-      const current = JSON.parse(localStorage.getItem('userProfile') || '{}');
-      AuthService.setLocalSession({ ...current, ...update });
-      showSuccess('Profile saved locally');
-      navigate('/player/me');
+    } catch (err: unknown) {
+      const msg = err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+        ? err.message
+        : 'Failed to update profile. Please try again.';
+      showError(msg);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
+    <div className="min-h-screen bg-slate-50 pb-20 md:pb-12">
       <Navbar />
-      <main className="container max-w-lg px-4 py-6 space-y-6">
+      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
         <div className="flex items-center justify-between">
           <button onClick={() => navigate('/player/me')} className="p-2 -ml-2 text-slate-400 hover:text-[#0B1F3A]">
             <ChevronLeft className="h-6 w-6" />
@@ -165,7 +164,7 @@ const EditProfile = () => {
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">State</Label>
-              <Select value={form.state} onValueChange={v => set('state', v)}>
+              <Select value={form.state} onValueChange={v => setForm(f => ({ ...f, state: v, district: '' }))}>
                 <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold text-sm"><SelectValue placeholder="State" /></SelectTrigger>
                 <SelectContent className="rounded-xl max-h-60">
                   {INDIAN_STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}

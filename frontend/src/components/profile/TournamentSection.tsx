@@ -58,7 +58,7 @@ const TournamentSection = ({ tournaments = [], matchHistory = [] }: TournamentSe
           {matchHistory.map((m, i) => (
             <div
               key={m._id || i}
-              onClick={() => m._id && navigate(`/broadcast/${m._id}`)}
+              onClick={() => m._id && navigate(`/match/${m._id}`)}
               className={cn(
                 'bg-white border border-slate-100 rounded-2xl p-4 flex items-center gap-4 shadow-sm transition-colors',
                 m._id ? 'cursor-pointer hover:border-sky-200 hover:bg-sky-50/30' : ''
