@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import Navbar from '@/components/layout/Navbar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +19,7 @@ import { showSuccess, showError } from '@/utils/toast';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { INDIAN_STATES, STATE_DISTRICTS } from '@/data/locations';
+import { useSmartBack } from '@/hooks/use-smart-back';
 const getErrorMessage = (error: unknown): string => typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string' ? error.message : '';
 
 // ── Status badge colours ───────────────────────────────────────────────────
@@ -151,6 +153,7 @@ const StandingsView = ({ standings }: { standings: any[] }) => (
 const TournamentDetail = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const goBack   = useSmartBack('/tournaments');
 
   const [tournament,    setTournament]    = useState<any>(null);
   const [participants,  setParticipants]  = useState<any[]>([]);
@@ -178,6 +181,29 @@ const TournamentDetail = () => {
   const currentUserId = (() => {
     try { return JSON.parse(localStorage.getItem('userProfile') || '{}')._id || ''; } catch { return ''; }
   })();
+
+  // Lock background scroll & support Escape close for portaled tournament modals
+  const anyModalOpen = showRegPanel || Boolean(scheduleModal);
+  useEffect(() => {
+    if (!anyModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowRegPanel(false);
+        setRegSuccess(false);
+        setScheduleModal(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [anyModalOpen]);
 
   const load = useCallback(async (attempt = 0) => {
     if (!id) return;
@@ -451,7 +477,7 @@ const TournamentDetail = () => {
         {/* Header */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <button onClick={() => navigate('/tournaments')} className="p-2 -ml-2 text-slate-400 hover:text-[#0B1F3A]">
+            <button onClick={goBack} aria-label="Back" className="p-2 -ml-2 text-slate-400 hover:text-[#0B1F3A] md:hidden">
               <ChevronLeft className="h-6 w-6" />
             </button>
             <div className="flex items-center gap-2">
@@ -749,14 +775,18 @@ const TournamentDetail = () => {
         </div>
       </main>
 
-      {/* ── Inline Registration Panel ─────────────────────────────────── */}
+      {/* ── Inline Registration Panel (Portaled above AppShell chrome) ───── */}
+      {typeof document !== 'undefined' && createPortal(
       <AnimatePresence>
         {showRegPanel && (
-          <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4">
+          <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 overscroll-contain">
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Tournament registration"
               initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
               exit={{ y: 60, opacity: 0 }} transition={{ duration: 0.2 }}
-              className="bg-white w-full sm:max-w-md sm:rounded-[2.5rem] rounded-t-[2.5rem] shadow-2xl max-h-[90vh] overflow-y-auto"
+              className="bg-white dark:bg-card w-full sm:max-w-md sm:rounded-[2.5rem] rounded-t-[2.5rem] shadow-2xl max-h-[90dvh] overflow-y-auto overscroll-contain border border-border"
             >
               {/* Modal header */}
               <div className="flex items-center justify-between p-6 border-b border-slate-100">
@@ -936,12 +966,19 @@ const TournamentDetail = () => {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body
+      )}
 
-      {/* Schedule Match Modal */}
-      {scheduleModal && (
-        <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm px-4 pb-24 sm:pb-8">
-          <div className="bg-white rounded-[2.5rem] p-8 w-full max-w-md space-y-5 shadow-2xl">
+      {/* Schedule Match Modal (Portaled above AppShell chrome) */}
+      {scheduleModal && typeof document !== 'undefined' && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Schedule match"
+          className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 pb-6 sm:pb-8 overscroll-contain"
+        >
+          <div className="bg-white dark:bg-card rounded-[2.5rem] p-6 sm:p-8 w-full max-w-md space-y-5 shadow-2xl border border-border max-h-[90dvh] overflow-y-auto overscroll-contain">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-[#0B1F3A] uppercase italic">Schedule Match</h3>
               <button onClick={() => setScheduleModal(null)} className="text-slate-300 hover:text-slate-500">✕</button>
@@ -979,7 +1016,8 @@ const TournamentDetail = () => {
               </Button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

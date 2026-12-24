@@ -1,79 +1,24 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Navbar from '@/components/layout/Navbar';
 import PremiumScoreboard from '@/components/broadcast/PremiumScoreboard';
 import CommentaryFeed from '@/components/broadcast/CommentaryFeed';
 import MatchStatGrid from '@/components/broadcast/MatchStatGrid';
+import ScoreProgressionChart from '@/components/broadcast/ScoreProgressionChart';
 import { Button } from '@/components/ui/button';
-import { Trophy, Activity, Zap, Bell, Check, Loader2, ChevronLeft, MessageCircle, Sparkles } from 'lucide-react';
+import { Trophy, Activity, Zap, Bell, Check, Loader2, ChevronLeft, MessageCircle, Sparkles, WifiOff } from 'lucide-react';
 import { MatchResultCardModal } from '@/components/share/MatchResultCardModal';
-import { cn } from '@/lib/utils';
+import { cn, safeJsonParse } from '@/lib/utils';
 import { useParams, useNavigate } from 'react-router-dom';
 import { MatchAPI } from '@/services/api';
 import { getSocket } from '@/hooks/use-socket';
-
-// ── Commentary generator ───────────────────────────────────────────────────
-function buildCommentary(events: any[], p1Name: string, p2Name: string) {
-  const smashPhrases   = ['Thunderous smash', 'Blistering attack', 'Powerful smash', 'Devastating drive'];
-  const netPhrases     = ['Delicate net shot', 'Crafty net kill', 'Precise net drop', 'Clever net play'];
-  const defensePhrases = ['Brilliant defensive block', 'Incredible retrieval', 'Iron-wall defense', 'Counter-attack winner'];
-  const acePhrases     = ['Unreturnable service ace', 'Clean ace', 'Deceptive flick serve', 'Sharp serve winner'];
-  const errorPhrases   = ['Unforced error', 'Net fault', 'Out of bounds', 'Loose shot'];
-  const pointPhrases   = ['Rally won', 'Clean winner', 'Point secured', 'Well earned point'];
-
-  return [...events].reverse().map((e: any, idx: number) => {
-    const side = e.side === 1 ? p1Name : p2Name;
-    const action = (e.action || '').toLowerCase();
-    let phrase = '';
-
-    if (action === 'smash')        phrase = smashPhrases[idx % smashPhrases.length];
-    else if (action === 'net')     phrase = netPhrases[idx % netPhrases.length];
-    else if (action === 'defense') phrase = defensePhrases[idx % defensePhrases.length];
-    else if (action === 'ace')     phrase = acePhrases[idx % acePhrases.length];
-    else if (action === 'error')   phrase = errorPhrases[idx % errorPhrases.length];
-    else                           phrase = pointPhrases[idx % pointPhrases.length];
-
-    const score = e.score ? `${e.score[0]}–${e.score[1]}` : '';
-    return {
-      id:   `${e.timestamp ?? 't'}-${idx}`,
-      text: `${phrase} by ${side}. ${score ? `Score: ${score}` : ''}`,
-      type: action === 'error' ? 'highlight' : 'score' as 'score' | 'highlight' | 'analysis',
-      time: e.timestamp
-        ? new Date(e.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        : 'LIVE',
-    };
-  });
-}
-
-// ── Match stats from events ────────────────────────────────────────────────
-function computeStats(events: any[], gameScores?: any[]) {
-  const points   = events.filter(e => e.type === 'point');
-  const smashes  = points.filter(e => (e.action || '').toLowerCase() === 'smash').length;
-  const nets     = points.filter(e => (e.action || '').toLowerCase() === 'net').length;
-  const defenses = points.filter(e => (e.action || '').toLowerCase() === 'defense').length;
-  const aces     = points.filter(e => (e.action || '').toLowerCase() === 'ace').length;
-  const errors   = points.filter(e => (e.action || '').toLowerCase() === 'error').length;
-  const winners  = smashes + nets + defenses + aces;
-  const total   = points.length;
-  const accuracy = total > 0 ? `${Math.round(((total - errors) / total) * 100)}%` : '0%';
-
-  // Longest game = game with most total points
-  let longestGame = '--';
-  if (gameScores && gameScores.length > 0) {
-    let maxPts = 0, maxIdx = 0;
-    gameScores.forEach((g: any, i: number) => {
-      const pts = (g.scoreA || 0) + (g.scoreB || 0);
-      if (pts > maxPts) { maxPts = pts; maxIdx = i; }
-    });
-    longestGame = `G${maxIdx + 1}: ${gameScores[maxIdx].scoreA}-${gameScores[maxIdx].scoreB}`;
-  }
-
-  return { totalRallies: total, longestGame, winners, accuracy, faults: errors, errors };
-}
+import { analyzeMatch, formatMatchSideName } from '@/utils/commentaryEngine';
+import { useSmartBack } from '@/hooks/use-smart-back';
 
 // ── Component ──────────────────────────────────────────────────────────────
 const LiveBroadcast = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const goBack = useSmartBack('/live-match/active');
   const [isFollowing, setIsFollowing]   = useState(false);
   const [matchData, setMatchData]       = useState<any>(null);
   const [loading, setLoading]           = useState(true);
@@ -97,6 +42,7 @@ const LiveBroadcast = () => {
     const handleConnect = () => {
       setConnected(true);
       socket.emit('match:join', id);
+      MatchAPI.getById(id).then(setMatchData).catch(() => {});
     };
     const handleDisconnect = () => setConnected(false);
     const handleState = (data: any) => {
@@ -107,6 +53,13 @@ const LiveBroadcast = () => {
       if ((payload.matchId || payload._id) !== id) return;
       setMatchData((prev: any) => {
         if (!prev) return payload;
+        if (
+          typeof payload.scoreVersion === 'number' &&
+          typeof prev.scoreVersion === 'number' &&
+          payload.scoreVersion < prev.scoreVersion
+        ) {
+          return prev;
+        }
         const update: any = {};
         if (payload.current_score !== undefined) update.current_score = payload.current_score;
         if (payload.sets_won !== undefined && Array.isArray(payload.sets_won) &&
@@ -118,6 +71,7 @@ const LiveBroadcast = () => {
         if (payload.serving !== undefined) update.serving = payload.serving;
         if (payload.status !== undefined) update.status = payload.status;
         if (payload.winner !== undefined) update.winner = payload.winner;
+        if (typeof payload.scoreVersion === 'number') update.scoreVersion = payload.scoreVersion;
         return { ...prev, ...update };
       });
     };
@@ -146,8 +100,8 @@ const LiveBroadcast = () => {
   }, [id]);
 
   // ── Derived values ─────────────────────────────────────────────────────
-  const p1Name  = matchData?.players?.p1?.name || matchData?.players?.sideA?.[0]?.name || 'Athlete A';
-  const p2Name  = matchData?.players?.p2?.name || matchData?.players?.sideB?.[0]?.name || 'Athlete B';
+  const p1Name = formatMatchSideName(matchData?.players, 1);
+  const p2Name = formatMatchSideName(matchData?.players, 2);
   const rawSetsWon = matchData?.sets_won;
   const setsWon: [number, number] = (
     Array.isArray(rawSetsWon) && rawSetsWon.length >= 2 &&
@@ -156,12 +110,11 @@ const LiveBroadcast = () => {
     rawSetsWon[1] >= 0 && rawSetsWon[1] <= 5
   ) ? [rawSetsWon[0], rawSetsWon[1]] : [0, 0];
   const serving = (matchData?.serving as 1 | 2) || 1;
-  const events: any[] = matchData?.events || [];
   const gameScores: any[] = matchData?.game_scores || [];
   const isDone  = matchData?.status === 'completed';
 
   // Check if current user is the creator
-  const myId = (() => { try { return JSON.parse(localStorage.getItem('userProfile') || '{}')._id || ''; } catch { return ''; } })();
+  const myId = safeJsonParse<any>(localStorage.getItem('userProfile'), {})?._id || '';
   const isCreator = !!myId && !!matchData?.createdBy && String(matchData.createdBy) === String(myId);
 
   // For completed matches show last game score, not the reset 0-0
@@ -171,9 +124,9 @@ const LiveBroadcast = () => {
     ? [lastGame.scoreA, lastGame.scoreB]
     : rawScore;
 
-  const commentary = buildCommentary(events, p1Name, p2Name);
-  const stats      = computeStats(events, gameScores);
+  const intel = useMemo(() => analyzeMatch(matchData), [matchData]);
 
+  // Keep loading guard strictly AFTER all hooks
   if (loading) {
     return (
       <div className="h-screen flex items-center justify-center bg-slate-50">
@@ -190,7 +143,7 @@ const LiveBroadcast = () => {
       <div className="bg-white border-b border-slate-100 py-5 px-4 sm:px-6 lg:px-8 xl:px-10">
         <div className="w-full space-y-4">
         <div className="flex items-center justify-between">
-          <Button onClick={() => navigate(-1)} variant="ghost" className="h-9 px-3 font-black text-[9px] uppercase tracking-widest border bg-white rounded-xl">
+          <Button onClick={goBack} variant="ghost" className="h-9 px-3 font-black text-[9px] uppercase tracking-widest border bg-white rounded-xl md:hidden">
             <ChevronLeft className="mr-1 h-3 w-3" /> Back
           </Button>
           <div className="flex items-center gap-2">
@@ -309,20 +262,47 @@ const LiveBroadcast = () => {
           </section>
         )}
 
-        {/* Commentary */}
-        <section className="space-y-4">
-          <h2 className="text-[13px] font-black uppercase italic flex items-center gap-2 px-2">
-            <Zap className="h-4 w-4 text-sky-500 fill-current" /> Commentary
-          </h2>
-          <CommentaryFeed events={commentary} />
+        {/* Disconnected / stale-score warning */}
+        {!connected && !isDone && (
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <WifiOff className="h-4 w-4 shrink-0" />
+            <span>Disconnected — displayed score may be outdated until connection resumes.</span>
+          </div>
+        )}
+
+        {/* Commentary & Score Progression (responsive desktop 2-col layout) */}
+        <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <div className="xl:col-span-7 space-y-4">
+            <h2 className="text-[13px] font-black uppercase italic flex items-center gap-2 px-1">
+              <Zap className="h-4 w-4 text-sky-500 fill-current" /> Match Commentary
+            </h2>
+            <CommentaryFeed
+              events={intel.commentary}
+              summary={intel.summary}
+              latestKeyMoment={intel.latestKeyMoment}
+              connected={connected}
+            />
+          </div>
+
+          <div className="xl:col-span-5 space-y-4">
+            <h2 className="text-[13px] font-black uppercase italic flex items-center gap-2 px-1">
+              <Activity className="h-4 w-4 text-sky-500" /> Flow &amp; Momentum
+            </h2>
+            <ScoreProgressionChart
+              progressionByGame={intel.progressionByGame}
+              sideAName={p1Name}
+              sideBName={p2Name}
+              momentum={intel.momentum}
+            />
+          </div>
         </section>
 
         {/* Stats */}
         <section className="space-y-4">
-          <h2 className="text-[13px] font-black uppercase italic flex items-center gap-2 px-2">
-            <Activity className="h-4 w-4 text-sky-500" /> Intelligence
+          <h2 className="text-[13px] font-black uppercase italic flex items-center gap-2 px-1">
+            <Activity className="h-4 w-4 text-sky-500" /> Match Intelligence
           </h2>
-          <MatchStatGrid stats={stats} />
+          <MatchStatGrid stats={intel.stats} />
         </section>
 
       </main>

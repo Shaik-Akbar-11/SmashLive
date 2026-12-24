@@ -1,48 +1,89 @@
 import React from 'react';
-import { Activity, Zap, Target, Timer, Flame, AlertTriangle } from 'lucide-react';
-import { motion } from 'framer-motion';
-import { cn } from '@/lib/utils';
+import { Activity, Zap, Target, Timer, AlertTriangle, TrendingUp, Flame } from 'lucide-react';
+import { StatisticsCard } from '@/components/cards/StatisticsCard';
 
 interface MatchStatGridProps {
   stats?: {
     totalRallies?: number;
     longestGame?: string;
     winners?: number;
+    cleanPointRate?: string;
     accuracy?: string;
-    faults?: number;
     errors?: number;
+    faults?: number;
+    leadChanges?: number;
+    maxStreak?: number;
   };
 }
 
-const MatchStatGrid = ({ stats }: MatchStatGridProps) => {
-  const statItems = [
-    { label: "Total Points",  val: stats?.totalRallies ?? "0",    icon: Activity,      color: "text-sky-500",    bg: "bg-sky-50" },
-    { label: "Longest Game",  val: stats?.longestGame  ?? "--",   icon: Timer,         color: "text-amber-500",  bg: "bg-amber-50" },
-    { label: "Winners",       val: stats?.winners      ?? "0",    icon: Zap,           color: "text-sky-600",    bg: "bg-sky-50" },
-    { label: "Net Accuracy",  val: stats?.accuracy     ?? "0%",   icon: Target,        color: "text-indigo-500", bg: "bg-indigo-50" },
-    { label: "Faults",        val: stats?.faults       ?? "0",    icon: AlertTriangle, color: "text-red-500",    bg: "bg-red-50" },
-    { label: "Errors",        val: stats?.errors       ?? "0",    icon: Flame,         color: "text-orange-500", bg: "bg-orange-50" },
+const MatchStatGrid: React.FC<MatchStatGridProps> = ({ stats }) => {
+  const cleanRate = stats?.cleanPointRate ?? stats?.accuracy ?? '—';
+  const items = [
+    {
+      label: 'Recorded Rallies',
+      value: stats?.totalRallies ?? 0,
+      context: 'Total scored points',
+      icon: Activity,
+      iconClassName: 'text-sky-500',
+      iconBgClassName: 'bg-sky-500/10',
+    },
+    {
+      label: 'Tagged Winners',
+      value: stats?.winners ?? 0,
+      context: 'Smash, net, defense, ace',
+      icon: Zap,
+      iconClassName: 'text-amber-500',
+      iconBgClassName: 'bg-amber-500/10',
+    },
+    {
+      label: 'Clean Point Rate',
+      value: cleanRate,
+      context: 'Points excl. logged errors',
+      icon: Target,
+      iconClassName: 'text-emerald-500',
+      iconBgClassName: 'bg-emerald-500/10',
+    },
+    {
+      label: 'Logged Errors',
+      value: stats?.errors ?? stats?.faults ?? 0,
+      context: 'Recorded unforced faults',
+      icon: AlertTriangle,
+      iconClassName: 'text-red-500',
+      iconBgClassName: 'bg-red-500/10',
+    },
+    {
+      label: 'Longest Game',
+      value: stats?.longestGame ?? '—',
+      context: 'Most combined points',
+      icon: Timer,
+      iconClassName: 'text-indigo-500',
+      iconBgClassName: 'bg-indigo-500/10',
+    },
+    {
+      label: 'Max Point Run',
+      value: stats?.maxStreak ? `${stats.maxStreak} pts` : '—',
+      context:
+        typeof stats?.leadChanges === 'number'
+          ? `${stats.leadChanges} lead change${stats.leadChanges === 1 ? '' : 's'}`
+          : 'Consecutive streak',
+      icon: stats?.leadChanges ? TrendingUp : Flame,
+      iconClassName: 'text-sky-500',
+      iconBgClassName: 'bg-sky-500/10',
+    },
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3">
-      {statItems.map((stat, i) => (
-        <motion.div 
-          key={i}
-          whileHover={{ y: -2 }}
-          className="bg-white border border-slate-100 p-4 rounded-2xl space-y-3 shadow-sm group"
-        >
-          <div className="flex items-center justify-between">
-            <div className={cn("h-8 w-8 rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform", stat.bg, stat.color)}>
-              <stat.icon className="h-4 w-4" />
-            </div>
-            <span className="text-[7px] font-black text-slate-300">INTEL</span>
-          </div>
-          <div>
-            <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{stat.label}</p>
-            <h4 className="text-[18px] font-black text-[#0B1F3A] tracking-tighter mt-0.5">{stat.val}</h4>
-          </div>
-        </motion.div>
+    <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+      {items.map((item) => (
+        <StatisticsCard
+          key={item.label}
+          label={item.label}
+          value={item.value}
+          context={item.context}
+          icon={item.icon}
+          iconClassName={item.iconClassName}
+          iconBgClassName={item.iconBgClassName}
+        />
       ))}
     </div>
   );
