@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ChevronLeft, Save, Zap, Loader2, Camera, Download, Trash2, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useSmartBack } from '@/hooks/use-smart-back';
 import { showSuccess, showError } from '@/utils/toast';
 import { AuthService } from '@/services/auth.service';
 import { safeJsonParse } from '@/lib/utils';
@@ -17,6 +18,7 @@ const CATEGORIES = ["Men's Singles", "Women's Singles", "Men's Doubles", "Women'
 
 const EditProfile = () => {
   const navigate = useNavigate();
+  const goBack   = useSmartBack('/player/me');
   const [loading, setLoading] = useState(false);
   const [privacyBusy, setPrivacyBusy] = useState(false);
   const [avatar, setAvatar] = useState('');
@@ -91,7 +93,7 @@ const EditProfile = () => {
       <Navbar />
       <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
         <div className="flex items-center justify-between">
-          <button onClick={() => navigate('/player/me')} className="p-2 -ml-2 text-slate-400 hover:text-[#0B1F3A]">
+          <button onClick={goBack} aria-label="Back" className="p-2 -ml-2 text-slate-400 hover:text-[#0B1F3A] md:hidden">
             <ChevronLeft className="h-6 w-6" />
           </button>
           <h1 className="text-xl font-black text-[#0B1F3A] uppercase italic">Edit Profile</h1>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useSmartBack } from '@/hooks/use-smart-back';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Trophy, User, ArrowRight, Check, Loader2,
@@ -17,6 +18,7 @@ import { INDIAN_STATES, STATE_DISTRICTS } from '@/data/locations';
 const RegisterParticipant = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate  = useNavigate();
+  const goBack    = useSmartBack('/tournaments');
 
   const [tournament,     setTournament]     = useState<any>(null);
   const [initializing,   setInitializing]   = useState(true);
@@ -106,8 +108,8 @@ const RegisterParticipant = () => {
       <div className="bg-white p-10 rounded-[3rem] shadow-xl border border-slate-100 space-y-6 max-w-sm">
         <Trophy className="h-12 w-12 text-slate-200 mx-auto" />
         <h1 className="text-2xl font-black text-[#0B1F3A] uppercase italic">Tournament Not Found</h1>
-        <Button onClick={() => navigate('/')} className="w-full h-12 bg-[#0B1F3A] text-white rounded-xl font-black uppercase tracking-widest text-[10px]">
-          Return Home
+        <Button onClick={goBack} className="w-full h-12 bg-[#0B1F3A] text-white rounded-xl font-black uppercase tracking-widest text-[10px]">
+          Back to Tournaments
         </Button>
       </div>
     </div>
@@ -118,7 +120,7 @@ const RegisterParticipant = () => {
       {/* Header */}
       <div className="bg-[#0B1F3A] p-8 pb-16 text-center text-white space-y-3 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-sky-500/10 blur-[80px] rounded-full -translate-y-1/2 translate-x-1/2" />
-        <button onClick={() => navigate('/')} className="absolute top-6 left-6 text-white/40 hover:text-white z-20">
+        <button onClick={goBack} aria-label="Back" className="absolute top-6 left-6 text-white/70 hover:text-white z-20 p-1">
           <ChevronLeft className="h-6 w-6" />
         </button>
         <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 rounded-full border border-white/10 relative z-10">
@@ -144,8 +146,8 @@ const RegisterParticipant = () => {
                   <h2 className="text-2xl font-black text-[#0B1F3A] uppercase italic">Entry Confirmed</h2>
                   <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">You're on the roster.</p>
                 </div>
-                <Button onClick={() => navigate('/')} className="w-full h-14 bg-[#0B1F3A] text-white font-black rounded-xl uppercase tracking-widest text-[10px]">
-                  Return Home
+                <Button onClick={() => navigate(tournament?._id ? `/tournament/${tournament._id}` : '/tournaments')} className="w-full h-14 bg-[#0B1F3A] text-white font-black rounded-xl uppercase tracking-widest text-[10px]">
+                  View Tournament
                 </Button>
               </motion.div>
 

@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import GlobalSearch from '@/components/dashboard/GlobalSearch';
 import { ThemeToggle } from '../ThemeToggle';
 import { NotificationBell } from '../NotificationBell';
-import { getRouteMeta } from '../navConfig';
+import { getRouteMeta, isSubRoute } from '../navConfig';
+import { BackButton } from '../BackButton';
 
 interface DesktopHeaderProps {
   isLoggedIn: boolean;
@@ -21,6 +22,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
 }) => {
   const location = useLocation();
   const meta = getRouteMeta(location.pathname);
+  const showBack = isSubRoute(location.pathname);
   const initials = userName
     .split(' ')
     .filter(Boolean)
@@ -31,14 +33,17 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
 
   return (
     <header className="hidden md:flex sticky top-0 z-[60] h-[76px] shrink-0 items-center justify-between gap-6 px-6 lg:px-8 xl:px-10 border-b border-border bg-background shadow-sm">
-      {/* Left: Page title & context */}
-      <div className="min-w-0 shrink-0 py-1">
-        <h1 className="text-2xl font-black tracking-tight text-foreground uppercase italic leading-tight pr-1">
-          {meta.title}
-        </h1>
-        <p className="text-[13px] font-medium text-muted-foreground mt-0.5 truncate">
-          {meta.subtitle}
-        </p>
+      {/* Left: Smart back button (sub-pages) + Page title & context */}
+      <div className="min-w-0 shrink-0 py-1 flex items-center gap-3">
+        {showBack && <BackButton iconOnly className="h-10 w-10" />}
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black tracking-tight text-foreground uppercase italic leading-tight pr-1">
+            {meta.title}
+          </h1>
+          <p className="text-[13px] font-medium text-muted-foreground mt-0.5 truncate">
+            {meta.subtitle}
+          </p>
+        </div>
       </div>
 
       {/* Center: Global Search */}

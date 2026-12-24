@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
+import { BackButton } from '@/components/layout/BackButton';
 
 const CreateBroadcast = () => {
   const navigate = useNavigate();
@@ -19,7 +20,10 @@ const CreateBroadcast = () => {
     <div className="min-h-screen bg-background text-foreground pb-20">
       <Navbar />
       
-      <main className="container max-w-4xl px-4 py-16">
+      <main className="container max-w-4xl px-4 py-8 md:py-16">
+        <div className="mb-4 md:hidden">
+          <BackButton fallback="/broadcast/center" />
+        </div>
         <div className="space-y-12">
           {/* Header */}
           <div className="text-center space-y-4">

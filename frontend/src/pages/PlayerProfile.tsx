@@ -10,6 +10,8 @@ import { Activity, BarChart3, Trophy, Award, Loader2, Flame, History, UserPlus, 
 import { Button } from '@/components/ui/button';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useParams, useNavigate } from 'react-router-dom';
+import { BackButton } from '@/components/layout/BackButton';
+import { useSmartBack } from '@/hooks/use-smart-back';
 import { cn } from '@/lib/utils';
 import { UserAPI } from '@/services/api';
 import { AuthService } from '@/services/auth.service';
@@ -20,6 +22,7 @@ import { showSuccess, showError } from '@/utils/toast';
 const PlayerProfile = () => {
   const { id }       = useParams<{ id: string }>();
   const navigate     = useNavigate();
+  const goBack       = useSmartBack('/players');
   const [activeTab, setActiveTab]     = useState('performance');
   const [loading, setLoading]         = useState(true);
   const [profileData, setProfileData] = useState<any>(null);
@@ -158,8 +161,8 @@ const PlayerProfile = () => {
   if (!profileData) return (
     <div className="h-screen flex flex-col items-center justify-center bg-slate-50 gap-4">
       <p className="font-black text-slate-400 uppercase text-[10px] tracking-widest">Profile not found</p>
-      <Button onClick={() => navigate('/')} className="bg-[#0B1F3A] text-white rounded-xl font-black uppercase text-[10px]">
-        Home
+      <Button onClick={goBack} className="bg-[#0B1F3A] text-white rounded-xl font-black uppercase text-[10px]">
+        Back to Players
       </Button>
     </div>
   );
@@ -179,6 +182,11 @@ const PlayerProfile = () => {
     <div className="min-h-screen bg-slate-50 text-[#0B1F3A] pb-32 md:pb-12">
       <Navbar />
       <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
+        {!isOwnProfile && (
+          <div className="md:hidden">
+            <BackButton fallback="/players" />
+          </div>
+        )}
 
         <div className="md:grid md:grid-cols-12 md:gap-6 md:items-start space-y-6 md:space-y-0">
           {/* Left column: Hero + quick actions + stats */}

@@ -6,7 +6,6 @@ import {
   LogOut,
   LogIn,
   Radio,
-  Swords,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -48,26 +47,22 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   return (
     <aside
       className={cn(
-        'hidden md:flex flex-col sticky top-0 h-screen shrink-0 border-r border-border bg-card transition-[width] duration-200 z-40 select-none',
-        collapsed ? 'w-[76px]' : 'w-[256px]'
+        'hidden md:flex flex-col sticky top-0 h-[100dvh] self-start shrink-0 border-r border-border bg-card transition-[width] duration-200 z-40 select-none',
+        collapsed ? 'w-[76px]' : 'w-[264px]'
       )}
     >
-      {/* Brand header */}
-      <div className="h-16 px-4 flex items-center justify-between border-b border-border shrink-0">
+      {/* Brand header — matches DesktopHeader height (76px) for seamless border alignment */}
+      <div className="h-[76px] px-4 flex items-center justify-between border-b border-border shrink-0">
         <Link
-          to={isLoggedIn ? '/dashboard' : '/'}
-          className={cn('flex items-center gap-2.5 overflow-hidden', collapsed && 'justify-center w-full')}
+          to="/"
+          title="SmashLive Home"
+          className={cn('flex items-center gap-3 overflow-hidden', collapsed && 'justify-center w-full')}
         >
           <Logo className="h-9 w-9 shrink-0" />
           {!collapsed && (
-            <div className="leading-none">
-              <span className="text-[19px] font-black tracking-tighter text-foreground uppercase">
-                Smash<span className="text-sky-500">Live</span>
-              </span>
-              <p className="text-[9px] font-bold text-muted-foreground uppercase tracking-[0.22em] mt-0.5">
-                Pro Platform
-              </p>
-            </div>
+            <span className="text-xl font-black tracking-tight text-foreground uppercase leading-none">
+              Smash<span className="text-sky-500">Live</span>
+            </span>
           )}
         </Link>
 
@@ -97,25 +92,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         </div>
       )}
 
-      {/* Quick primary action */}
-      {isLoggedIn && (
-        <div className={cn('px-3 pt-4 pb-2', collapsed && 'px-2')}>
-          <Button
-            onClick={() => navigate('/live-match/create')}
-            className={cn(
-              'w-full bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 text-white rounded-xl font-black uppercase tracking-wider shadow-sm transition-all',
-              collapsed ? 'h-10 px-0' : 'h-10 text-[11px] gap-2'
-            )}
-            title="Start New Match"
-          >
-            <Swords className="h-4 w-4 shrink-0" />
-            {!collapsed && <span>Start Match</span>}
-          </Button>
-        </div>
-      )}
-
-      {/* Navigation sections */}
-      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-5 no-scrollbar">
+      {/* Navigation sections — clear, readable sizing with zero clipping */}
+      <nav className="flex-1 overflow-y-auto px-3.5 py-3 space-y-5 no-scrollbar">
         {DESKTOP_NAV_SECTIONS.map((section) => {
           const visibleItems = section.items.filter(
             (item) => !item.requiresAuth || isLoggedIn
@@ -125,7 +103,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           return (
             <div key={section.title} className="space-y-1">
               {!collapsed && (
-                <p className="px-3 pb-1 text-[11px] font-black uppercase tracking-[0.16em] text-muted-foreground">
+                <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
                   {section.title}
                 </p>
               )}
@@ -138,15 +116,15 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                     title={collapsed ? item.label : undefined}
                     className={cn(
                       'flex items-center gap-3 rounded-xl transition-all group',
-                      collapsed ? 'justify-center h-10 w-10 mx-auto' : 'px-3 py-2.5',
+                      collapsed ? 'justify-center h-11 w-11 mx-auto' : 'px-3.5 py-2.5',
                       active
-                        ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white shadow-md'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                        ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white shadow-sm'
+                        : 'text-foreground/75 hover:bg-muted hover:text-foreground'
                     )}
                   >
                     <item.icon
                       className={cn(
-                        'h-[18px] w-[18px] shrink-0 transition-colors',
+                        'h-[19px] w-[19px] shrink-0 transition-colors',
                         active
                           ? 'text-sky-400 dark:text-white'
                           : 'text-muted-foreground group-hover:text-foreground'
@@ -154,15 +132,15 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                     />
                     {!collapsed && (
                       <>
-                        <span className="text-[13px] font-bold tracking-tight flex-1 truncate">
+                        <span className="text-[14px] font-semibold tracking-tight flex-1 truncate">
                           {item.label}
                         </span>
                         {item.badge === 'LIVE' && (
                           <span
                             className={cn(
-                              'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider',
+                              'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider',
                               active
-                                ? 'bg-red-500/90 text-white'
+                                ? 'bg-red-500 text-white'
                                 : 'bg-red-500/10 text-red-500'
                             )}
                           >

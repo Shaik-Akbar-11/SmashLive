@@ -65,7 +65,7 @@ const Navbar = () => {
       )}
     >
       <div className="w-full flex items-center justify-between gap-3 lg:gap-6">
-        <Link to="/" className="flex items-center gap-2.5 group shrink-0">
+        <Link to="/" title="SmashLive Home" className="flex items-center gap-2.5 group shrink-0">
           <Logo className="h-8 w-8 md:h-9 md:w-9" />
           <span className="text-[18px] md:text-[21px] font-black tracking-tighter text-foreground uppercase">
             Smash<span className="text-sky-500">Live</span>

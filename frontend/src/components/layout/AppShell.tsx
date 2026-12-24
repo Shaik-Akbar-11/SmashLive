@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { DesktopSidebar } from './desktop/DesktopSidebar';
 import { DesktopHeader } from './desktop/DesktopHeader';
 import BottomNav from './BottomNav';
+import { AppFooter } from './AppFooter';
 import { isStandaloneRoute } from './navConfig';
 
 interface AppShellProps {
@@ -51,11 +52,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const standalone = isStandaloneRoute(location.pathname);
 
   if (standalone) {
-    const showMobileNav = location.pathname === '/';
+    const isLanding = location.pathname === '/';
     return (
       <div className="min-h-screen flex flex-col">
-        {children}
-        {showMobileNav && <BottomNav />}
+        <div className="flex-1 flex flex-col">{children}</div>
+        {isLanding && <AppFooter isLoggedIn={isLoggedIn} />}
+        {isLanding && <BottomNav />}
       </div>
     );
   }
@@ -70,7 +72,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         smashId={smashId}
       />
 
-      {/* Right column: Desktop top header + page content */}
+      {/* Right column: Desktop top header + page content + global footer */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
         <DesktopHeader
           isLoggedIn={isLoggedIn}
@@ -78,6 +80,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           userImage={userImage}
         />
         <div className="flex-1 min-w-0 flex flex-col relative z-0">{children}</div>
+        <AppFooter isLoggedIn={isLoggedIn} />
       </div>
 
       {/* Mobile app bottom navigation (hidden on desktop via md:hidden) */}

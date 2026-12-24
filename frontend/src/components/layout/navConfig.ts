@@ -10,9 +10,6 @@ import {
   Users,
   History,
   Newspaper,
-  PlusCircle,
-  Swords,
-  UserCog,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -48,17 +45,16 @@ export const DESKTOP_NAV_SECTIONS: NavSection[] = [
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, requiresAuth: true },
       { label: 'Live Matches', path: '/live-match/active', icon: Radio, badge: 'LIVE' },
-      { label: 'Rankings', path: '/rankings', icon: ListOrdered },
       { label: 'Tournaments', path: '/tournaments', icon: Trophy },
+      { label: 'Rankings', path: '/rankings', icon: ListOrdered },
       { label: 'My Circuits', path: '/my-circuits', icon: Calendar, requiresAuth: true },
     ],
   },
   {
-    title: 'Studio & Scoring',
+    title: 'Studio',
     items: [
       { label: 'Broadcast Studio', path: '/broadcast/center', icon: Activity, requiresAuth: true },
-      { label: 'New Match', path: '/live-match/create', icon: Swords, requiresAuth: true },
-      { label: 'Create Tournament', path: '/tournaments/create', icon: PlusCircle, requiresAuth: true },
+      { label: 'Match History', path: '/smashed', icon: History, requiresAuth: true },
     ],
   },
   {
@@ -66,15 +62,7 @@ export const DESKTOP_NAV_SECTIONS: NavSection[] = [
     items: [
       { label: 'Players', path: '/players', icon: Users },
       { label: 'Social', path: '/social', icon: Users, requiresAuth: true },
-      { label: 'Match History', path: '/smashed', icon: History, requiresAuth: true },
-      { label: 'SmashPulse News', path: '/news', icon: Newspaper },
-    ],
-  },
-  {
-    title: 'Account',
-    items: [
-      { label: 'My Profile', path: '/player/me', icon: User, requiresAuth: true },
-      { label: 'Edit Profile', path: '/player/edit', icon: UserCog, requiresAuth: true },
+      { label: 'News', path: '/news', icon: Newspaper },
     ],
   },
 ];
@@ -95,7 +83,27 @@ export const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
   '/news': { title: 'SmashPulse', subtitle: 'Platform updates & announcements' },
   '/player/me': { title: 'My Profile', subtitle: 'Stats, history & achievements' },
   '/player/edit': { title: 'Edit Profile', subtitle: 'Update your athlete details' },
+  '/privacy': { title: 'Privacy Policy', subtitle: 'How SmashLive protects your data' },
+  '/terms': { title: 'Terms of Use', subtitle: 'Platform usage & fair play guidelines' },
+  '/support': { title: 'Help & Support', subtitle: 'FAQs, feedback & contact' },
 };
+
+export function isSubRoute(pathname: string): boolean {
+  return (
+    pathname.startsWith('/tournament/') ||
+    pathname === '/tournaments/create' ||
+    pathname === '/live-match/create' ||
+    pathname.startsWith('/scoring/') ||
+    pathname === '/broadcast/create' ||
+    (pathname.startsWith('/broadcast/') && pathname !== '/broadcast/center') ||
+    pathname.startsWith('/match/') ||
+    pathname === '/player/edit' ||
+    (pathname.startsWith('/player/') && pathname !== '/player/me') ||
+    pathname === '/privacy' ||
+    pathname === '/terms' ||
+    pathname === '/support'
+  );
+}
 
 export function getRouteMeta(pathname: string): { title: string; subtitle: string } {
   if (ROUTE_META[pathname]) return ROUTE_META[pathname];

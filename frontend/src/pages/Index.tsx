@@ -55,7 +55,7 @@ const Index = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-white overflow-x-hidden pb-20 md:pb-12">
+    <div className="bg-white overflow-x-hidden pb-6">
       <Navbar />
 
       {/* Hero */}
@@ -201,17 +201,6 @@ const Index = () => {
           ))}
         </div>
       </section>
-
-      {/* Subtle public footer with legal & support links */}
-      <footer className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-6 pb-8 border-t border-border/60 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span className="font-semibold">SmashLive — Every Match. Every Player. Every Smash.</span>
-        <div className="flex items-center gap-4 font-semibold">
-          <Link to="/broadcast/center" className="hover:text-foreground transition-colors">Broadcast Center</Link>
-          <Link to="/support" className="hover:text-foreground transition-colors">Support</Link>
-          <Link to="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
-          <Link to="/terms" className="hover:text-foreground transition-colors">Terms</Link>
-        </div>
-      </footer>
     </div>
   );
 };

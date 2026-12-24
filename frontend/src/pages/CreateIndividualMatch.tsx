@@ -13,6 +13,7 @@ import { useNavigate } from 'react-router-dom';
 import { showSuccess, showError } from '@/utils/toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
+import { BackButton } from '@/components/layout/BackButton';
 import { MatchAPI, UserAPI } from '@/services/api';
 import EntitySearch from '@/components/ui/EntitySearch';
 
@@ -341,7 +342,7 @@ const CreateIndividualMatch = () => {
     // Navigate after commentary regardless of backend success
     const navigateAfterDelay = (matchId: string) => {
       const delay = Math.max(2000, lines.length * 1600);
-      setTimeout(() => navigate(`/scoring/${matchId}`, { replace: true }), delay);
+      setTimeout(() => navigate(`/scoring/${matchId}`, { replace: true, state: { from: '/live-match/active' } }), delay);
     };
 
     try {
@@ -384,6 +385,9 @@ const CreateIndividualMatch = () => {
       <main className="w-full max-w-2xl md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
 
         <div className="space-y-1">
+          <div className="md:hidden mb-2">
+            <BackButton fallback="/live-match/active" />
+          </div>
           <h1 className="text-4xl font-black text-[#0B1F3A] uppercase italic leading-none">New Match</h1>
           <p className="text-[10px] font-black text-sky-600 uppercase tracking-[0.4em]">{PHASES[phase]}</p>
         </div>

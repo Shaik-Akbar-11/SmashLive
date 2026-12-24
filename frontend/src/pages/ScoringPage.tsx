@@ -14,6 +14,7 @@ import { showSuccess, showError } from '@/utils/toast';
 import { MatchAPI } from '@/services/api';
 import { getSocket } from '@/hooks/use-socket';
 import { MatchControlPanel } from '@/components/scoring/MatchControlPanel';
+import { useSmartBack } from '@/hooks/use-smart-back';
 
 // ── Local badminton scoring (offline fallback) ────────────────────────────────
 function localScorePoint(match: any, side: 1 | 2) {
@@ -72,6 +73,7 @@ function localScorePoint(match: any, side: 1 | 2) {
 const ScoringPage = () => {
   const { matchId } = useParams<{ matchId: string }>();
   const navigate    = useNavigate();
+  const goBack      = useSmartBack('/live-match/active');
 
   const [matchData,     setMatchData]     = useState<any>(null);
   const [loading,       setLoading]       = useState(true);
@@ -468,9 +470,9 @@ const ScoringPage = () => {
 
         {/* Top bar */}
         <div className="flex items-center justify-between">
-          <Button onClick={() => navigate('/broadcast/center')} variant="ghost"
-            className="h-10 px-4 font-black text-[9px] uppercase tracking-widest border bg-white rounded-xl">
-            <ChevronLeft className="mr-1 h-3 w-3" /> Exit
+          <Button onClick={goBack} variant="ghost"
+            className="h-10 px-4 font-black text-[9px] uppercase tracking-widest border bg-white rounded-xl md:hidden">
+            <ChevronLeft className="mr-1 h-3 w-3" /> Back
           </Button>
           <div className="flex items-center gap-2">
             {outcomeIcon()}

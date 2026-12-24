@@ -2,7 +2,8 @@ import React from 'react';
 import Navbar from '@/components/layout/Navbar';
 import { HelpCircle, ArrowLeft, Mail, ShieldCheck, FileText, Trophy, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useSmartBack } from '@/hooks/use-smart-back';
 
 const FAQS = [
   {
@@ -24,15 +25,15 @@ const FAQS = [
 ];
 
 const Support = () => {
-  const navigate = useNavigate();
+  const goBack = useSmartBack();
   return (
     <div className="min-h-screen bg-slate-50 pb-24 md:pb-12">
       <Navbar />
       <main className="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         <Button
-          onClick={() => navigate(-1)}
+          onClick={goBack}
           variant="ghost"
-          className="h-9 px-3 rounded-xl border border-border bg-card text-xs font-black uppercase tracking-wider gap-1.5"
+          className="h-9 px-3 rounded-xl border border-border bg-card text-xs font-black uppercase tracking-wider gap-1.5 md:hidden"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back
         </Button>

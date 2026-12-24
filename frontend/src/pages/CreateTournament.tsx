@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Trophy, Check, Loader2, ChevronLeft, MapPin, Calendar, Copy, Download } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useSmartBack } from '@/hooks/use-smart-back';
 import { TournamentAPI } from '@/services/api';
 import { showSuccess, showError } from '@/utils/toast';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,6 +14,8 @@ import EntitySearch from '@/components/ui/EntitySearch';
 
 const CreateTournament = () => {
   const navigate  = useNavigate();
+  const goBack    = useSmartBack('/tournaments');
+  const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
   const [loading, setLoading]     = useState(false);
   const [done, setDone]           = useState(false);
   const [copied, setCopied]       = useState(false);
@@ -94,7 +97,7 @@ const CreateTournament = () => {
           {!done ? (
             <motion.div key="form" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
               <div className="flex items-center justify-between">
-                <button onClick={() => navigate(-1)} className="p-2 -ml-2 text-slate-400 hover:text-[#0B1F3A]">
+                <button onClick={goBack} aria-label="Back" className="p-2 -ml-2 text-slate-400 hover:text-[#0B1F3A] md:hidden">
                   <ChevronLeft className="h-6 w-6" />
                 </button>
                 <h1 className="text-xl font-black text-[#0B1F3A] uppercase italic">New Tournament</h1>
@@ -264,7 +267,9 @@ const CreateTournament = () => {
                 <Button onClick={() => navigate('/tournaments')} className="h-16 bg-[#0B1F3A] text-white rounded-[2rem] font-black uppercase tracking-widest shadow-xl">
                   VIEW TOURNAMENTS
                 </Button>
-                <button onClick={() => navigate('/')} className="text-[10px] font-black text-slate-400 uppercase underline">Return Home</button>
+                <button onClick={() => navigate(isLoggedIn ? '/dashboard' : '/')} className="text-[10px] font-black text-slate-400 uppercase underline">
+                  {isLoggedIn ? 'Go to Dashboard' : 'Return Home'}
+                </button>
               </div>
             </motion.div>
           )}

@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { showSuccess } from '@/utils/toast';
 import { MatchResultCardModal } from '@/components/share/MatchResultCardModal';
+import { useSmartBack } from '@/hooks/use-smart-back';
 
 const actionIcon = (action: string) => {
   const a = (action || '').toLowerCase();
@@ -35,6 +36,7 @@ const actionLabel = (action: string) => {
 const MatchScorecard = () => {
   const { id }   = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const goBack   = useSmartBack('/live-match/active');
   const [match, setMatch]     = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [activeGame, setActiveGame] = useState(0);
@@ -57,7 +59,7 @@ const MatchScorecard = () => {
   if (!match) return (
     <div className="h-screen flex flex-col items-center justify-center gap-4 bg-slate-50">
       <p className="font-black text-slate-400 uppercase text-[10px] tracking-widest">Match not found</p>
-      <Button onClick={() => navigate(-1)} className="bg-[#0B1F3A] text-white rounded-xl font-black uppercase text-[10px]">Go Back</Button>
+      <Button onClick={goBack} className="bg-[#0B1F3A] text-white rounded-xl font-black uppercase text-[10px]">Go Back</Button>
     </div>
   );
 
@@ -105,8 +107,8 @@ const MatchScorecard = () => {
 
         {/* Back + share */}
         <div className="flex items-center justify-between">
-          <Button onClick={() => navigate(-1)} variant="ghost"
-            className="h-9 px-3 font-black text-[9px] uppercase tracking-widest border bg-white rounded-xl">
+          <Button onClick={goBack} variant="ghost"
+            className="h-9 px-3 font-black text-[9px] uppercase tracking-widest border bg-white rounded-xl md:hidden">
             <ChevronLeft className="mr-1 h-3 w-3" /> Back
           </Button>
           <div className="flex flex-wrap gap-2">
