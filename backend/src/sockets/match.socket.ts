@@ -1,4 +1,5 @@
 import { Server } from 'socket.io';
+import mongoose from 'mongoose';
 import { MatchService } from '../services/match.service';
 
 export const initMatchSockets = (io: Server) => {
@@ -6,6 +7,10 @@ export const initMatchSockets = (io: Server) => {
 
     // Client joins a match room to receive live score updates
     socket.on('match:join', async (matchId: string) => {
+      if (typeof matchId !== 'string' || !mongoose.isValidObjectId(matchId)) {
+        socket.emit('match:error', { message: 'Invalid match ID' });
+        return;
+      }
       socket.join(matchId);
 
       // Send current authoritative state on reconnect
@@ -18,6 +23,7 @@ export const initMatchSockets = (io: Server) => {
     });
 
     socket.on('match:leave', (matchId: string) => {
+      if (typeof matchId !== 'string' || !mongoose.isValidObjectId(matchId)) return;
       socket.leave(matchId);
     });
 

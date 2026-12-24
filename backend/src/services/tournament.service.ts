@@ -175,10 +175,10 @@ export const TournamentService = {
   },
 
   async updateTournament(id: string, data: any) {
-    // Protect lifecycle fields from direct edit
+    // Protect lifecycle & ownership fields from direct edit
     const safe = { ...data };
-    ['status', 'winner', 'bracket'].forEach(k => delete safe[k]);
-    const t = await Tournament.findByIdAndUpdate(id, safe, { new: true, runValidators: true }).lean();
+    ['status', 'winner', 'winnerId', 'bracket', 'creatorId', 'createdBy'].forEach(k => delete safe[k]);
+    const t = await Tournament.findByIdAndUpdate(id, safe, { returnDocument: 'after', runValidators: true }).lean();
     if (!t) throw new Error('Tournament not found');
     return t;
   },
@@ -209,11 +209,11 @@ export const TournamentService = {
       throw new Error('Doubles registration requires partner name');
     }
 
-    // Duplicate check — phone, smash_id, or user_id
+    // Duplicate check — phone, smash_id, or user_id (ignore blank strings)
     const orClause: any[] = [];
-    if (data.phone)    orClause.push({ phone: data.phone });
-    if (data.smash_id) orClause.push({ smash_id: data.smash_id });
-    if (data.user_id)  orClause.push({ user_id: data.user_id });
+    if (typeof data.phone === 'string' && data.phone.trim())       orClause.push({ phone: data.phone.trim() });
+    if (typeof data.smash_id === 'string' && data.smash_id.trim()) orClause.push({ smash_id: data.smash_id.trim() });
+    if (data.user_id)                                              orClause.push({ user_id: data.user_id });
     if (orClause.length) {
       const dup = await Participant.findOne({ tournament_id: tournament._id, $or: orClause });
       if (dup) throw new Error('You are already registered in this tournament');
@@ -237,6 +237,15 @@ export const TournamentService = {
     if (!t) throw new Error('Tournament not found');
     const p = await Participant.findOne({ _id: participantId, tournament_id: t._id });
     if (!p) throw new Error('Participant not found');
+    if (p.status !== 'accepted' && t.max_participants) {
+      const acceptedCount = await Participant.countDocuments({
+        tournament_id: t._id,
+        status: { $in: ['accepted', 'registered', 'confirmed'] },
+      });
+      if (acceptedCount >= t.max_participants) {
+        throw new Error('Cannot approve — tournament has reached maximum confirmed participants');
+      }
+    }
     p.status = 'accepted';
     return await p.save();
   },
@@ -250,10 +259,14 @@ export const TournamentService = {
     return await p.save();
   },
 
-  async getParticipants(tournamentId: string) {
+  async getParticipants(tournamentId: string, includePii = false) {
     const t = await Tournament.findOne(resolveQuery(tournamentId)).lean();
     if (!t) throw new Error('Tournament not found');
-    return await Participant.find({ tournament_id: t._id }).sort({ status: 1, createdAt: 1 }).lean();
+    const projection = includePii ? '' : '-phone -partner_phone';
+    return await Participant.find({ tournament_id: t._id })
+      .select(projection)
+      .sort({ status: 1, createdAt: 1 })
+      .lean();
   },
 
   // ── Draw ───────────────────────────────────────────────────────────────────
@@ -282,8 +295,8 @@ export const TournamentService = {
   },
 
   async getBracket(tournamentId: string) {
-    const t = await Tournament.findById(tournamentId)
-      .populate('bracket.participantA bracket.participantB bracket.winner')
+    const t = await Tournament.findOne(resolveQuery(tournamentId))
+      .populate({ path: 'bracket.participantA bracket.participantB bracket.winner', select: '-phone -partner_phone' })
       .lean();
     if (!t) throw new Error('Tournament not found');
     return t.bracket || [];
@@ -298,7 +311,10 @@ export const TournamentService = {
     const bracket = tournament.bracket as any[];
     const slot    = bracket.find(m => String(m._id) === bracketMatchId);
     if (!slot)                      throw new Error('Bracket match not found');
-    if (slot.status === 'completed') throw new Error('This match is already completed');
+    if (slot.status === 'completed' || slot.status === 'bye') throw new Error('This match is already completed');
+    if (!slot.participantA || !slot.participantB) {
+      throw new Error('Both participants must be assigned before recording a result');
+    }
 
     const wId = String(winnerParticipantId);
     if (String(slot.participantA) !== wId && String(slot.participantB) !== wId) {
@@ -318,7 +334,7 @@ export const TournamentService = {
         if (isSlotA) nextSlot.participantA = slot.winner;
         else         nextSlot.participantB = slot.winner;
 
-        // Notify both players in next slot if it's now fully populated
+        if (tournament.status === 'draw_generated') tournament.status = 'in_progress';
         const allParticipants = await Participant.find({ tournament_id: tournament._id }).lean();
         tournament.markModified('bracket');
         const saved = await tournament.save();
@@ -329,16 +345,24 @@ export const TournamentService = {
         setImmediate(() => notifyNextRoundPlayers(saved, freshNextSlot, allParticipants));
         return saved;
       } else {
-        // Final completed — award ranking points
+        // Final completed — award ranking points using authoritative IDs (user_id → smash_id → mobile)
         tournament.status = 'completed';
         (tournament as any).winner = slot.winner;
         await Participant.findByIdAndUpdate(winnerParticipantId, { status: 'winner' });
 
+        const findUserFilter = (p: any) => {
+          if (p?.user_id) return { _id: p.user_id };
+          if (p?.smash_id) return { smashId: p.smash_id };
+          if (p?.phone) return { mobile: p.phone };
+          return null;
+        };
+
         // Award points to winner
         const winnerP = await Participant.findById(winnerParticipantId).lean();
-        if (winnerP?.phone) {
+        const winnerFilter = findUserFilter(winnerP);
+        if (winnerFilter) {
           await User.findOneAndUpdate(
-            { mobile: winnerP.phone },
+            winnerFilter,
             { $inc: { rankingPoints: TOURNAMENT_POINTS.winner, tournamentsWon: 1 } }
           );
         }
@@ -346,18 +370,28 @@ export const TournamentService = {
         // Award runner-up points
         const loserPId = String(slot.participantA) === winnerParticipantId ? slot.participantB : slot.participantA;
         const loserP   = loserPId ? await Participant.findById(loserPId).lean() : null;
-        if (loserP?.phone) {
+        const loserFilter = findUserFilter(loserP);
+        if (loserFilter) {
           await User.findOneAndUpdate(
-            { mobile: loserP.phone },
+            loserFilter,
             { $inc: { rankingPoints: TOURNAMENT_POINTS.runnerUp } }
           );
         }
 
-        // Increment tournamentsPlayed for all participants
-        const allParticipants = await Participant.find({ tournament_id: tournament._id }).lean();
-        const phones = allParticipants.map(p => p.phone).filter(Boolean);
-        if (phones.length) {
-          await User.updateMany({ mobile: { $in: phones } }, { $inc: { tournamentsPlayed: 1 } });
+        // Increment tournamentsPlayed for all accepted/participating entrants
+        const allParticipants = await Participant.find({
+          tournament_id: tournament._id,
+          status: { $in: ['accepted', 'registered', 'confirmed', 'eliminated', 'winner'] },
+        }).lean();
+        const userIds = allParticipants.map(p => p.user_id).filter(Boolean);
+        const smashIds = allParticipants.filter(p => !p.user_id && p.smash_id).map(p => p.smash_id);
+        const phones = allParticipants.filter(p => !p.user_id && !p.smash_id && p.phone).map(p => p.phone);
+        const orFilters: any[] = [];
+        if (userIds.length)  orFilters.push({ _id: { $in: userIds } });
+        if (smashIds.length) orFilters.push({ smashId: { $in: smashIds } });
+        if (phones.length)   orFilters.push({ mobile: { $in: phones } });
+        if (orFilters.length) {
+          await User.updateMany({ $or: orFilters }, { $inc: { tournamentsPlayed: 1 } });
         }
       }
 
@@ -387,7 +421,9 @@ export const TournamentService = {
     }
 
     const bracket      = (tournament.bracket || []) as any[];
-    const participants = await Participant.find({ tournament_id: tournament._id }).lean();
+    const participants = await Participant.find({ tournament_id: tournament._id })
+      .select('-phone -partner_phone')
+      .lean();
 
     const table: Record<string, any> = {};
     participants.forEach(p => {

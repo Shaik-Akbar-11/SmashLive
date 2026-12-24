@@ -1,30 +1,16 @@
 import express from 'express';
-import jwt from 'jsonwebtoken';
 import { matchController } from '../controllers/match.controller';
 import { protect } from '../middlewares/auth.middleware';
 import { matchOwner, matchAdmin } from '../middlewares/owner.middleware';
-import { User } from '../models/User';
-import { config } from '../config';
 
 const router = express.Router();
 
-// Optional auth — sets req.user if token present, never blocks
-const optionalProtect = async (req: any, _res: any, next: any) => {
-  try {
-    const auth = req.headers.authorization;
-    if (auth?.startsWith('Bearer ')) {
-      const token = auth.split(' ')[1];
-      const decoded: any = jwt.verify(token, config.jwtSecret);
-      req.user = await User.findById(decoded.id).select('-password');
-    }
-  } catch {}
-  next();
-};
-
-// ── Public ────────────────────────────────────────────────────────────────────
+// ── Public reads ──────────────────────────────────────────────────────────────
 router.get('/',    matchController.getAll);
 router.get('/:id', matchController.getById);
-router.post('/',   optionalProtect, matchController.create);
+
+// ── Match creation (auth required) ────────────────────────────────────────────
+router.post('/',   protect, matchController.create);
 
 // ── Scoring (creator + assigned scorer + referee/admin) ───────────────────────
 router.post('/:id/start',          protect, matchOwner, matchController.start);
@@ -55,8 +41,8 @@ router.post('/:id/retire',         protect, matchAdmin, matchController.recordRe
 router.post('/:id/disqualify',     protect, matchAdmin, matchController.recordDisqualification);
 router.patch('/:id/settings',      protect, matchAdmin, matchController.updateSettings);
 
-// ── Audit log ─────────────────────────────────────────────────────────────────
-router.get('/:id/audit',           matchController.getAuditLog);
+// ── Audit log (creator / referee / admin only) ────────────────────────────────
+router.get('/:id/audit',           protect, matchAdmin, matchController.getAuditLog);
 
 // ── Delete ────────────────────────────────────────────────────────────────────
 router.delete('/:id', protect, matchAdmin, async (req: any, res) => {

@@ -18,7 +18,7 @@ export const PlayerService = {
 
   async updatePlayer(id: string, data: any) {
     const player = await Player.findByIdAndUpdate(id, data, {
-      new: true,
+      returnDocument: 'after',
       runValidators: true
     }).lean();
     if (!player) throw new Error('Player not found');

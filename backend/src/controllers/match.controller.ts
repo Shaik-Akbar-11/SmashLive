@@ -8,20 +8,58 @@ import {
   broadcastMatchEvent,
 } from '../sockets/match.socket';
 import { updateRankingsForMatch } from '../services/ranking.service';
+import { Tournament } from '../models/Tournament';
 
-/** Pull caller identity from req.user (set by protect middleware). */
+const PII_KEYS = new Set(['email', 'mobile', 'phone', 'partner_phone', 'tokenVersion', 'password']);
+
+/** Recursively strip PII keys from client-supplied nested objects (e.g. match.players). */
+function stripPii(value: any): any {
+  if (Array.isArray(value)) return value.map(stripPii);
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (!PII_KEYS.has(k)) out[k] = stripPii(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+/** Pull caller identity from req.user (set by protect middleware). Never fall back to email. */
 function caller(req: any): { userId?: string; userName?: string } {
   const u = req.user;
   if (!u) return {};
-  return { userId: String(u._id), userName: u.name || u.email || 'Unknown' };
+  return { userId: String(u._id), userName: u.name || 'Official' };
 }
 
 export const matchController = {
 
   async create(req: Request, res: Response) {
     try {
-      const matchData = { ...req.body };
-      if ((req as any).user?._id) matchData.createdBy = (req as any).user._id;
+      const {
+        name, match_type, category, players, court, tournamentId,
+        total_sets, scheduledAt, toss, short_game, game_points, round,
+      } = req.body || {};
+      const allowedStatus = req.body?.status === 'scheduled' || req.body?.status === 'live'
+        ? req.body.status
+        : undefined;
+      // If linking a tournament, verify caller owns it (or is admin/referee)
+      if (tournamentId) {
+        const userRole = (req as any).user?.role;
+        const userId = String((req as any).user?._id || '');
+        const t = await Tournament.findById(tournamentId).select('creatorId').lean();
+        if (!t) return res.status(404).json({ message: 'Tournament not found' });
+        if (userRole !== 'admin' && userRole !== 'referee' && String((t as any).creatorId) !== userId) {
+          return res.status(403).json({ message: 'Only the tournament creator or an admin can attach matches to this tournament' });
+        }
+      }
+
+      const matchData: any = {
+        name, match_type, category, players: stripPii(players), court, tournamentId,
+        total_sets, scheduledAt, toss, short_game, game_points, round,
+        ...(allowedStatus ? { status: allowedStatus } : {}),
+        createdBy: (req as any).user?._id || null,
+      };
       const match = await MatchService.createMatch(matchData);
       const io = (req as any).app.get('io');
       if (io) {
@@ -82,6 +120,12 @@ export const matchController = {
         req.params.id, side, action, userId, userName,
       );
 
+      if (matchCompleted) {
+        updateRankingsForMatch(String(match._id)).catch((e) => {
+          console.error('[Rankings] Failed updating match rankings:', e?.message || e);
+        });
+      }
+
       const io = (req as any).app.get('io');
       if (io) {
         const payload = {
@@ -94,7 +138,6 @@ export const matchController = {
         broadcastScoreUpdate(io, req.params.id, payload);
         if (matchCompleted) {
           broadcastMatchComplete(io, match);
-          updateRankingsForMatch(String(match._id)).catch(() => {});
         }
       }
       res.json({ match, gameCompleted, matchCompleted });

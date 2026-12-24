@@ -5,17 +5,17 @@ const DEFAULT_GAME_POINTS = 21;
 const DEUCE_WIN_BY        = 2;
 const MAX_SCORE           = 30;
 
-/** True if the score represents a completed game under standard rules. */
-function isGameOver(a: number, b: number, gamePoints = DEFAULT_GAME_POINTS): boolean {
+/** True if the score represents a completed game under standard or short-game rules. */
+function isGameOver(a: number, b: number, gamePoints = DEFAULT_GAME_POINTS, scoreCap = MAX_SCORE): boolean {
   if (a >= gamePoints && a - b >= DEUCE_WIN_BY) return true;
   if (b >= gamePoints && b - a >= DEUCE_WIN_BY) return true;
-  if (a === MAX_SCORE || b === MAX_SCORE) return true;
+  if (a >= scoreCap || b >= scoreCap) return true;
   return false;
 }
 
 /** Game winner (1 or 2) for a finished game, else null. */
-function gameWinner(a: number, b: number, gamePoints = DEFAULT_GAME_POINTS): 1 | 2 | null {
-  if (!isGameOver(a, b, gamePoints)) return null;
+function gameWinner(a: number, b: number, gamePoints = DEFAULT_GAME_POINTS, scoreCap = MAX_SCORE): 1 | 2 | null {
+  if (!isGameOver(a, b, gamePoints, scoreCap)) return null;
   return a > b ? 1 : 2;
 }
 
@@ -162,25 +162,38 @@ export const MatchService = {
 
     const isShort     = (match as any).short_game === true;
     const gamePoints  = (match as any).game_points || (isShort ? 15 : DEFAULT_GAME_POINTS);
-    const SCORE_CAP   = isShort ? Math.max(gamePoints, 15) : MAX_SCORE;
+    const SCORE_CAP   = isShort ? Math.max(gamePoints + 6, 21) : Math.max(MAX_SCORE, gamePoints + 9);
 
     const score   = [...(match.current_score as number[])] as [number, number];
     const setsWon = [...(match.sets_won as number[])] as [number, number];
 
     if (score[0] >= SCORE_CAP || score[1] >= SCORE_CAP) throw new Error('Game is at the score cap');
-    if (isGameOver(score[0], score[1], gamePoints))      throw new Error('This game is already complete — a new game should start');
+    if (isGameOver(score[0], score[1], gamePoints, SCORE_CAP)) throw new Error('This game is already complete — a new game should start');
 
     const prevScore = [...score] as [number, number];
+    const prevEndsFlipped = Boolean((match as any).endsFlipped);
     score[side - 1]++;
 
-    if (!isShort && score[0] === MAX_SCORE && score[1] === MAX_SCORE) {
-      throw new Error(`Score cannot reach ${MAX_SCORE}-${MAX_SCORE} — invalid state`);
+    if (score[0] === SCORE_CAP && score[1] === SCORE_CAP) {
+      throw new Error(`Score cannot reach ${SCORE_CAP}-${SCORE_CAP} — invalid state`);
     }
 
     match.serving = side;
 
+    let gameCompleted  = false;
+    let matchCompleted = false;
+
+    const winner = gameWinner(score[0], score[1], gamePoints, SCORE_CAP);
+
     match.events.push({
-      type: 'point', side, action, score: [...score], game: match.current_game, timestamp: new Date(),
+      type: 'point',
+      side,
+      action,
+      score: [...score],
+      game: match.current_game,
+      gameCompleted: winner !== null,
+      prevEndsFlipped,
+      timestamp: new Date(),
     } as any);
 
     pushAudit(match, {
@@ -192,10 +205,6 @@ export const MatchService = {
       side,
     });
 
-    let gameCompleted  = false;
-    let matchCompleted = false;
-
-    const winner = gameWinner(score[0], score[1], gamePoints);
     if (winner !== null) {
       gameCompleted = true;
       setsWon[winner - 1]++;
@@ -243,35 +252,58 @@ export const MatchService = {
     if (st === 'retired')      throw new Error('Cannot undo a retired match');
     if (st === 'disqualified') throw new Error('Cannot undo a disqualified match');
 
-    const events = match.events as any[];
-    const lastPoint = [...events].reverse().find(e => e.type === 'point');
-    if (!lastPoint) throw new Error('No points to undo');
+    if (st === 'scheduled')    throw new Error('Match has not started yet');
+    if (st === 'paused')       throw new Error('Match is paused — resume before undoing');
 
+    const events = match.events as any[];
+    let lastPointIdx = -1;
+    for (let i = events.length - 1; i >= 0; i--) {
+      if (events[i]?.type === 'point') { lastPointIdx = i; break; }
+    }
+    if (lastPointIdx === -1) throw new Error('No points to undo');
+
+    const lastPoint = events[lastPointIdx];
     const prevScore = [...(match.current_score as number[])];
 
-    const idx = events.map(e => e.timestamp?.toString()).lastIndexOf(lastPoint.timestamp?.toString());
-    if (idx !== -1) events.splice(idx, 1);
+    // Remove the exact last point event by index (never by 1-second timestamp string)
+    events.splice(lastPointIdx, 1);
     match.events = events as any;
 
-    const prevPoint = [...events].reverse().find(e => e.type === 'point');
+    const prevPoint = [...events].reverse().find(e => e?.type === 'point');
 
-    if (!prevPoint) {
+    // If the undone point had completed a game, revert game_scores / sets_won / current_game / endsFlipped
+    if (lastPoint.gameCompleted === true) {
+      const gs = match.game_scores as any[];
+      if (gs.length > 0) gs.pop();
+      match.game_scores = gs as any;
+      match.sets_won = [
+        gs.filter((g: any) => g.winner === 1).length,
+        gs.filter((g: any) => g.winner === 2).length,
+      ] as any;
+      match.current_game = lastPoint.game || Math.max(1, gs.length + 1);
+      if (typeof lastPoint.prevEndsFlipped === 'boolean') {
+        (match as any).endsFlipped = lastPoint.prevEndsFlipped;
+      }
+      // Restore score inside the game that was just reopened
+      const prevInSameGame = [...events].reverse().find(e => e?.type === 'point' && e.game === match.current_game);
+      if (prevInSameGame) {
+        match.current_score = [...prevInSameGame.score] as any;
+        match.serving       = prevInSameGame.side;
+      } else {
+        match.current_score = [0, 0];
+        match.serving       = 1;
+      }
+    } else if (!prevPoint) {
       match.current_score = [0, 0];
       match.sets_won      = [0, 0];
       match.game_scores   = [] as any;
       match.current_game  = 1;
       match.serving       = 1;
+    } else if (prevPoint.gameCompleted === true && prevPoint.game < (lastPoint.game || match.current_game)) {
+      // Undoing the very first point of a new game -> keep completed previous game intact, return to [0, 0]
+      match.current_score = [0, 0];
+      match.serving       = prevPoint.side || 1;
     } else {
-      if (lastPoint.game > prevPoint.game) {
-        const gs = match.game_scores as any[];
-        gs.pop();
-        match.game_scores = gs as any;
-        match.sets_won    = [
-          gs.filter((g: any) => g.winner === 1).length,
-          gs.filter((g: any) => g.winner === 2).length,
-        ] as any;
-        match.current_game = prevPoint.game;
-      }
       match.current_score = [...prevPoint.score] as any;
       match.serving       = prevPoint.side;
     }

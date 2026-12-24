@@ -1,9 +1,22 @@
 import express, { Request, Response, NextFunction } from 'express';
 import { tournamentController } from '../controllers/tournament.controller';
-import { protect } from '../middlewares/auth.middleware';
+import { protect, optionalProtect } from '../middlewares/auth.middleware';
 import { Tournament } from '../models/Tournament';
 
 const router = express.Router();
+
+// Strips privileged participant fields for public/guest registration while preserving verified req.user._id
+const sanitizeRegistration = (req: any, _res: Response, next: NextFunction) => {
+  if (req.body && typeof req.body === 'object') {
+    delete req.body.user_id;
+    delete req.body.seed;
+    delete req.body.status;
+  }
+  if (req.user?._id) {
+    req.body = { ...req.body, user_id: req.user._id };
+  }
+  next();
+};
 
 // ── Creator-only guard ────────────────────────────────────────────────────────
 // Attaches to any route that needs to verify the requester is the tournament creator.
@@ -27,9 +40,9 @@ const requireCreator = async (req: any, res: Response, next: NextFunction) => {
 router.get('/',    tournamentController.getAll);
 router.get('/:id', tournamentController.getById);
 
-// ── Participants (public POST — anyone with link can register) ────────────────
-router.get ('/:id/participants', tournamentController.getParticipants);
-router.post('/:id/participants', tournamentController.register);
+// ── Participants (public POST — authenticated users bind user_id authoritatively) ──
+router.get ('/:id/participants', optionalProtect, tournamentController.getParticipants);
+router.post('/:id/participants', optionalProtect, sanitizeRegistration, tournamentController.register);
 
 // ── Bracket & standings (public) ─────────────────────────────────────────────
 router.get('/:id/bracket',   tournamentController.getBracket);
@@ -76,16 +89,32 @@ router.post('/:id/bracket/:matchId/schedule', protect, requireCreator, async (re
     const pA = await Participant.findById(slot.participantA).lean();
     const pB = await Participant.findById(slot.participantB).lean();
 
+    const playersObj = tournament.category === 'doubles'
+      ? {
+          sideA: [
+            { name: pA?.name || 'TBD', id: pA?.user_id || undefined, smashId: pA?.smash_id || undefined },
+            { name: pA?.partner_name || 'Partner A', smashId: pA?.partner_smash_id || undefined },
+          ],
+          sideB: [
+            { name: pB?.name || 'TBD', id: pB?.user_id || undefined, smashId: pB?.smash_id || undefined },
+            { name: pB?.partner_name || 'Partner B', smashId: pB?.partner_smash_id || undefined },
+          ],
+        }
+      : {
+          p1: { name: pA?.name || 'TBD', id: pA?.user_id || undefined, smashId: pA?.smash_id || undefined },
+          p2: { name: pB?.name || 'TBD', id: pB?.user_id || undefined, smashId: pB?.smash_id || undefined },
+        };
+
     const matchData = {
       name: `${tournament.name} — R${slot.round} M${slot.matchIndex + 1}`,
-      players: { p1: { name: pA?.name || 'TBD' }, p2: { name: pB?.name || 'TBD' } },
-      match_type: tournament.category === 'doubles' ? 'doubles' : 'singles',
-      category: 'competitive',
+      players: playersObj,
+      match_type: tournament.category === 'doubles' ? 'doubles' as const : 'singles' as const,
+      category: 'competitive' as const,
       tournamentId: tournament._id,
       scheduledAt: new Date(scheduledAt),
       court: court || undefined,
       createdBy: req.user._id,
-      status: 'scheduled',
+      status: 'scheduled' as const,
       current_score: [0, 0],
       sets_won: [0, 0],
       game_scores: [],
@@ -95,7 +124,7 @@ router.post('/:id/bracket/:matchId/schedule', protect, requireCreator, async (re
 
     let linkedMatch: any;
     if (slot.matchId) {
-      linkedMatch = await Match.findByIdAndUpdate(slot.matchId, { scheduledAt: new Date(scheduledAt), court }, { new: true });
+      linkedMatch = await Match.findByIdAndUpdate(slot.matchId, { scheduledAt: new Date(scheduledAt), court }, { returnDocument: 'after' });
     } else {
       linkedMatch = await Match.create(matchData);
       slot.matchId = linkedMatch._id;

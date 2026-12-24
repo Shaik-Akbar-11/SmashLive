@@ -44,8 +44,19 @@ export const tournamentController = {
   },
 
   async getParticipants(req: Request, res: Response) {
-    try { ok(res, await TournamentService.getParticipants(req.params.id)); }
-    catch (e) { err(res, e); }
+    try {
+      const user = (req as any).user;
+      let includePii = false;
+      if (user) {
+        if (user.role === 'admin' || user.role === 'referee') {
+          includePii = true;
+        } else {
+          const t = await TournamentService.getTournamentById(req.params.id);
+          includePii = String((t as any).creatorId) === String(user._id);
+        }
+      }
+      ok(res, await TournamentService.getParticipants(req.params.id, includePii));
+    } catch (e) { err(res, e); }
   },
 
   // Draw

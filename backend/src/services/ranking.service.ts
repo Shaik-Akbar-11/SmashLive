@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Match } from '../models/Match';
 import { User } from '../models/User';
 
@@ -51,9 +52,11 @@ export async function updateRankingsForMatch(matchId: string): Promise<void> {
 
   const updateSide = async (ids: string[], won: boolean) => {
     for (const identifier of ids) {
-      const user = await User.findOne({
-        $or: [{ mobile: identifier }, { _id: identifier }],
-      });
+      const orClauses: any[] = [{ mobile: identifier }];
+      if (mongoose.isValidObjectId(identifier)) {
+        orClauses.push({ _id: identifier });
+      }
+      const user = await User.findOne({ $or: orClauses });
       if (!user) continue;
 
       user.matchesPlayed += 1;
@@ -110,7 +113,7 @@ export async function getRankings(scope: 'world' | 'state', state?: string, dist
   if (district) filter.district = district;
 
   const users = await User.find(filter)
-    .select('name smashId state district gender rankingPoints matchesPlayed matchesWon matchesLost currentStreak lastMatchAt email mobile')
+    .select('name smashId state district gender rankingPoints matchesPlayed matchesWon matchesLost currentStreak lastMatchAt')
     .sort({ rankingPoints: -1, matchesWon: -1, matchesPlayed: -1 })
     .lean();
 

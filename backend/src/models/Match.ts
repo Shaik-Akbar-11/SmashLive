@@ -105,12 +105,14 @@ const matchSchema = new mongoose.Schema({
   // ── Sub-document arrays ───────────────────────────────────────────────────
   // Event log (kept for backward compat — scoring events continue here)
   events: [{
-    type:      { type: String },
-    side:      Number,
-    action:    String,
-    score:     [Number],
-    game:      Number,
-    timestamp: { type: Date, default: Date.now },
+    type:            { type: String },
+    side:            Number,
+    action:          String,
+    score:           [Number],
+    game:            Number,
+    gameCompleted:   { type: Boolean, default: false },
+    prevEndsFlipped: { type: Boolean },
+    timestamp:       { type: Date, default: Date.now },
   }],
 
   // Comprehensive audit trail
