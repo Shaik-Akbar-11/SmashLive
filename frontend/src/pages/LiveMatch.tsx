@@ -294,78 +294,82 @@ const LiveMatch = () => {
             </AnimatePresence>
           </div>
 
-          {/* Desktop live table */}
-          <div className="hidden md:block app-card overflow-hidden">
+          {/* Desktop live card grid */}
+          <div className="hidden md:block">
             {liveItems.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/40">
-                      <th className="py-4 px-6 text-xs font-black uppercase tracking-wider text-muted-foreground">Type</th>
-                      <th className="py-4 px-5 text-xs font-black uppercase tracking-wider text-muted-foreground">Event / Match</th>
-                      <th className="py-4 px-5 text-xs font-black uppercase tracking-wider text-muted-foreground">Matchup</th>
-                      <th className="py-4 px-5 text-xs font-black uppercase tracking-wider text-muted-foreground text-center">Score</th>
-                      <th className="py-4 px-6 text-xs font-black uppercase tracking-wider text-muted-foreground text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {liveItems.map(item => {
-                      const canDelete = item.type === 'match' && currentUserId && liveMatches.find(m => (m._id || m.id) === item.id)?.createdBy && String(liveMatches.find(m => (m._id || m.id) === item.id)?.createdBy) === String(currentUserId);
-                      return (
-                        <tr key={item.id} onClick={() => navigate(item.path)} className="hover:bg-muted/50 cursor-pointer transition-colors group">
-                          <td className="py-5 px-6">
-                            <Badge className={cn('text-white border-none text-xs font-black uppercase px-3 h-7', item.type === 'match' ? 'bg-[#0B1F3A] dark:bg-sky-600' : 'bg-sky-500')}>
-                              <span className="h-2 w-2 rounded-full bg-red-400 animate-pulse mr-2" />
-                              {item.type === 'match' ? 'Match' : 'Tournament'}
-                            </Badge>
-                          </td>
-                          <td className="py-5 px-5 font-black text-base text-foreground uppercase italic group-hover:text-sky-500 transition-colors">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
+                {liveItems.map(item => {
+                  const canDelete = item.type === 'match' && currentUserId && liveMatches.find(m => (m._id || m.id) === item.id)?.createdBy && String(liveMatches.find(m => (m._id || m.id) === item.id)?.createdBy) === String(currentUserId);
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => navigate(item.path)}
+                      className="app-card p-6 flex flex-col justify-between gap-5 cursor-pointer hover:border-sky-500/50 hover:shadow-md transition-all group"
+                    >
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge className={cn('text-white border-none text-xs font-black uppercase px-3 h-7 inline-flex items-center', item.type === 'match' ? 'bg-[#0B1F3A] dark:bg-sky-600' : 'bg-sky-500')}>
+                            <span className="h-2 w-2 rounded-full bg-red-400 animate-pulse mr-2" />
+                            {item.type === 'match' ? 'Live Match' : 'Live Circuit'}
+                          </Badge>
+                          {canDelete ? (
+                            <Button
+                              size="icon"
+                              variant="outline"
+                              aria-label="Delete match"
+                              onClick={(e) => handleDeleteMatch(item.id, e)}
+                              disabled={deleting === item.id}
+                              className="h-9 w-9 rounded-xl border-red-200 dark:border-red-500/30 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/15"
+                            >
+                              {deleting === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                            </Button>
+                          ) : (
+                            <Radio className="h-4 w-4 text-red-500 animate-pulse" />
+                          )}
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <p className="text-xs font-black text-sky-600 dark:text-sky-400 uppercase tracking-widest truncate">
                             {item.title}
-                          </td>
-                          <td className="py-5 px-5">
-                            {item.type === 'match' ? (
-                              <span className="text-base font-bold text-foreground uppercase">
-                                {item.p1} <span className="text-muted-foreground font-semibold mx-1.5">vs</span> {item.p2}
-                              </span>
-                            ) : (
-                              <span className="text-sm text-muted-foreground font-medium">Live Circuit</span>
-                            )}
-                          </td>
-                          <td className="py-5 px-5 text-center">
-                            {item.type === 'match' ? (
-                              <span className="inline-flex bg-[#0B1F3A] text-sky-400 font-mono font-black text-lg px-4 py-2 rounded-xl min-w-[76px] justify-center">
+                          </p>
+                          {item.type === 'match' ? (
+                            <div className="flex items-center justify-between gap-4 pt-1">
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <p className="text-lg font-black text-foreground uppercase italic truncate leading-tight">
+                                  {item.p1}
+                                </p>
+                                <p className="text-[11px] font-black text-muted-foreground uppercase tracking-widest">vs</p>
+                                <p className="text-lg font-black text-foreground uppercase italic truncate leading-tight">
+                                  {item.p2}
+                                </p>
+                              </div>
+                              <span className="shrink-0 inline-flex items-center justify-center bg-[#0B1F3A] text-sky-400 font-mono font-black text-2xl px-4 py-3 rounded-2xl min-w-[88px] shadow-sm">
                                 {item.score}
                               </span>
-                            ) : (
-                              <span className="text-sm text-muted-foreground">—</span>
-                            )}
-                          </td>
-                          <td className="py-5 px-6 text-right">
-                            <div className="inline-flex items-center gap-2.5">
-                              {canDelete && (
-                                <Button
-                                  size="icon"
-                                  variant="outline"
-                                  onClick={(e) => handleDeleteMatch(item.id, e)}
-                                  disabled={deleting === item.id}
-                                  className="h-10 w-10 rounded-xl border-red-200 text-red-500 hover:bg-red-50"
-                                >
-                                  {deleting === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                                </Button>
-                              )}
-                              <Button size="sm" className="h-10 px-5 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-black uppercase tracking-wider gap-2">
-                                <Play className="h-4 w-4 fill-current" /> Watch
-                              </Button>
                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                          ) : (
+                            <div className="pt-1 space-y-1">
+                              <h3 className="text-2xl font-black text-foreground uppercase italic leading-tight line-clamp-2 group-hover:text-sky-500 transition-colors">
+                                {item.title}
+                              </h3>
+                              <p className="text-sm font-medium text-muted-foreground">
+                                Tournament currently in progress
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <Button className="w-full h-11 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 text-white text-xs font-black uppercase tracking-wider gap-2">
+                        <Play className="h-4 w-4 fill-current" />
+                        {item.type === 'match' ? 'Watch Live' : 'Open Tournament'}
+                      </Button>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
-              <div className="py-20 text-center space-y-4">
+              <div className="app-card py-20 text-center space-y-4">
                 <Activity className="h-10 w-10 text-muted-foreground/30 mx-auto" />
                 <p className="text-xs font-black text-muted-foreground uppercase tracking-widest italic">No live matches right now</p>
                 <Button
@@ -448,78 +452,94 @@ const LiveMatch = () => {
             </AnimatePresence>
           </div>
 
-          {/* Desktop scheduled table */}
-          <div className="hidden md:block app-card overflow-hidden">
+          {/* Desktop scheduled card grid */}
+          <div className="hidden md:block">
             {filteredScheduled.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/40">
-                      <th className="py-4 px-6 text-xs font-black uppercase tracking-wider text-muted-foreground">Status</th>
-                      <th className="py-4 px-5 text-xs font-black uppercase tracking-wider text-muted-foreground">Match</th>
-                      <th className="py-4 px-5 text-xs font-black uppercase tracking-wider text-muted-foreground">Matchup</th>
-                      <th className="py-4 px-5 text-xs font-black uppercase tracking-wider text-muted-foreground">Schedule</th>
-                      <th className="py-4 px-5 text-xs font-black uppercase tracking-wider text-muted-foreground">Court</th>
-                      <th className="py-4 px-6 text-xs font-black uppercase tracking-wider text-muted-foreground text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {filteredScheduled.map(match => {
-                      const eligible = isEligible(match);
-                      const p1 = match.players?.p1?.name || match.players?.sideA?.[0]?.name || 'Side A';
-                      const p2 = match.players?.p2?.name || match.players?.sideB?.[0]?.name || 'Side B';
-                      const isOwner = currentUserId && match.createdBy && String(match.createdBy) === String(currentUserId);
-                      return (
-                        <tr key={match.id} className="hover:bg-muted/50 transition-colors">
-                          <td className="py-5 px-6">
-                            <div className="flex items-center gap-2">
-                              <Badge className="bg-sky-100 text-sky-700 border-none text-xs font-black uppercase px-2.5 h-6">Scheduled</Badge>
-                              {eligible && <Badge className="bg-emerald-100 text-emerald-700 border-none text-xs font-black uppercase px-2.5 h-6">Ready</Badge>}
-                            </div>
-                          </td>
-                          <td className="py-5 px-5 font-black text-base text-foreground uppercase italic">{match.name}</td>
-                          <td className="py-5 px-5 text-base font-bold text-foreground uppercase">
-                            {p1} <span className="text-muted-foreground font-semibold mx-1.5">vs</span> {p2}
-                          </td>
-                          <td className="py-5 px-5 text-sm font-medium text-muted-foreground">{formatScheduled(match)}</td>
-                          <td className="py-5 px-5 text-sm font-bold text-muted-foreground">{match.court ? `Court ${match.court}` : '—'}</td>
-                          <td className="py-5 px-6 text-right">
-                            <div className="inline-flex items-center gap-2.5">
-                              <Button onClick={() => navigate(`/scoring/${match.id}`)} size="sm" variant="outline" className="h-10 px-4 rounded-xl text-xs font-black uppercase">
-                                View
-                              </Button>
-                              {isOwner && (
-                                <>
-                                  <Button
-                                    onClick={(e) => handleDeleteMatch(match.id, e)}
-                                    disabled={deleting === match.id}
-                                    size="icon"
-                                    variant="outline"
-                                    className="h-10 w-10 rounded-xl border-red-200 text-red-500 hover:bg-red-50"
-                                  >
-                                    {deleting === match.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                                  </Button>
-                                  <Button
-                                    onClick={() => handleStartMatch(match.id)}
-                                    disabled={starting === match.id}
-                                    size="sm"
-                                    className="h-10 px-4 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-black uppercase gap-1.5"
-                                  >
-                                    {starting === match.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4 fill-current" />}
-                                    {eligible ? 'Start Now' : 'Start Early'}
-                                  </Button>
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
+                {filteredScheduled.map(match => {
+                  const eligible = isEligible(match);
+                  const p1 = match.players?.p1?.name || match.players?.sideA?.[0]?.name || 'Side A';
+                  const p2 = match.players?.p2?.name || match.players?.sideB?.[0]?.name || 'Side B';
+                  const isOwner = currentUserId && match.createdBy && String(match.createdBy) === String(currentUserId);
+                  return (
+                    <div
+                      key={match.id}
+                      className="app-card p-6 flex flex-col justify-between gap-5 hover:border-sky-500/50 hover:shadow-md transition-all"
+                    >
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Badge className="bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-none text-xs font-black uppercase px-2.5 h-6">
+                              Scheduled
+                            </Badge>
+                            {eligible && (
+                              <Badge className="bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-none text-xs font-black uppercase px-2.5 h-6">
+                                Ready
+                              </Badge>
+                            )}
+                          </div>
+                          {isOwner && (
+                            <Button
+                              onClick={(e) => handleDeleteMatch(match.id, e)}
+                              disabled={deleting === match.id}
+                              size="icon"
+                              variant="outline"
+                              aria-label="Delete scheduled match"
+                              className="h-9 w-9 rounded-xl border-red-200 dark:border-red-500/30 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/15"
+                            >
+                              {deleting === match.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                            </Button>
+                          )}
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <p className="text-xs font-black text-sky-600 dark:text-sky-400 uppercase tracking-widest truncate">
+                            {match.name}
+                          </p>
+                          <p className="text-lg font-black text-foreground uppercase italic leading-tight">
+                            {p1} <span className="text-muted-foreground font-semibold not-italic text-sm mx-1">vs</span> {p2}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-bold text-muted-foreground pt-1">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Calendar className="h-3.5 w-3.5 text-sky-500" />
+                            {formatScheduled(match)}
+                          </span>
+                          {match.court && (
+                            <span className="inline-flex items-center gap-1.5">
+                              <Clock className="h-3.5 w-3.5 text-sky-500" />
+                              Court {match.court}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 pt-3 border-t border-border">
+                        <Button
+                          onClick={() => navigate(`/scoring/${match.id}`)}
+                          variant="outline"
+                          className="flex-1 h-10 rounded-xl text-xs font-black uppercase tracking-wider"
+                        >
+                          View
+                        </Button>
+                        {isOwner && (
+                          <Button
+                            onClick={() => handleStartMatch(match.id)}
+                            disabled={starting === match.id}
+                            className="flex-1 h-10 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 text-white text-xs font-black uppercase tracking-wider gap-1.5"
+                          >
+                            {starting === match.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4 fill-current" />}
+                            {eligible ? 'Start Now' : 'Start Early'}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
-              <div className="py-20 text-center">
+              <div className="app-card py-20 text-center">
                 <Calendar className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
                 <p className="text-xs font-black text-muted-foreground uppercase tracking-widest italic">No scheduled matches</p>
               </div>
