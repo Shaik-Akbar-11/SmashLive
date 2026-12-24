@@ -201,91 +201,105 @@ const Smashed = () => {
             </AnimatePresence>
           </div>
 
-          {/* Desktop archive table */}
-          <div className="hidden md:block app-card overflow-hidden">
+          {/* Desktop archive card grid */}
+          <div className="hidden md:block">
             {filteredItems.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/40">
-                      <th className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Type</th>
-                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Title</th>
-                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Matchup</th>
-                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Location</th>
-                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Status</th>
-                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Result / Score</th>
-                      <th className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {filteredItems.map((item) => {
-                      const gameScores = item.game_scores || [];
-                      const scoreText = item.type === 'match'
-                        ? (item.status === 'completed' && gameScores.length > 0
-                            ? gameScores.map((g: any) => `${g.scoreA}-${g.scoreB}`).join(', ')
-                            : item.current_score ? `${item.current_score[0]}-${item.current_score[1]}` : 'Scheduled')
-                        : (item.status?.replace(/_/g, ' ') || 'Active');
-                      return (
-                        <tr
-                          key={item.id}
-                          onClick={() => navigate(item.type === 'tournament' ? `/tournament/${item.id}` : `/match/${item.id}`)}
-                          className="hover:bg-muted/50 cursor-pointer transition-colors group"
-                        >
-                          <td className="py-3.5 px-6">
-                            <div className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[9px] font-black uppercase',
-                              item.type === 'tournament' ? 'bg-[#0B1F3A] text-sky-400' : 'bg-sky-500 text-white')}>
-                              {item.type === 'tournament' ? <Trophy className="h-3 w-3" /> : <Activity className="h-3 w-3" />}
-                              {item.type}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-4 font-black text-xs text-foreground uppercase italic group-hover:text-sky-500 transition-colors">
-                            {item.name}
-                          </td>
-                          <td className="py-3.5 px-4 text-xs font-bold text-foreground uppercase">
-                            {item.type === 'match' && item.players
-                              ? `${item.players?.p1?.name || item.players?.sideA?.[0]?.name || 'Side A'} vs ${item.players?.p2?.name || item.players?.sideB?.[0]?.name || 'Side B'}`
-                              : '—'}
-                          </td>
-                          <td className="py-3.5 px-4 text-xs text-muted-foreground">
-                            {item.venue || item.city || item.toss?.venue || item.toss?.city || '—'}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <Badge className={cn('border-none font-black text-[9px] uppercase',
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
+                {filteredItems.map((item) => {
+                  const gameScores = item.game_scores || [];
+                  const scoreText = item.type === 'match'
+                    ? (item.status === 'completed' && gameScores.length > 0
+                        ? gameScores.map((g: any) => `${g.scoreA}-${g.scoreB}`).join(', ')
+                        : item.current_score ? `${item.current_score[0]}-${item.current_score[1]}` : 'Scheduled')
+                    : (item.status?.replace(/_/g, ' ') || 'Active');
+                  const p1 = item.players?.p1?.name || item.players?.sideA?.[0]?.name || 'Side A';
+                  const p2 = item.players?.p2?.name || item.players?.sideB?.[0]?.name || 'Side B';
+                  const location = item.venue || item.city || item.toss?.venue || item.toss?.city || '—';
+
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => navigate(item.type === 'tournament' ? `/tournament/${item.id}` : `/match/${item.id}`)}
+                      className="app-card p-6 flex flex-col justify-between gap-5 cursor-pointer hover:border-sky-500/50 hover:shadow-md transition-all group"
+                    >
+                      <div className="space-y-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className={cn(
+                            'h-11 w-11 rounded-2xl flex items-center justify-center shrink-0',
+                            item.type === 'tournament'
+                              ? 'bg-[#0B1F3A] text-sky-400'
+                              : 'bg-sky-500 text-white'
+                          )}>
+                            {item.type === 'tournament' ? <Trophy className="h-5 w-5" /> : <Activity className="h-5 w-5" />}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Badge className={cn(
+                              'border-none font-black text-[11px] uppercase px-2.5 h-6',
                               item.status === 'completed' ? 'bg-slate-700 text-white' :
                               item.status === 'live'      ? 'bg-red-500 text-white' :
-                              'bg-sky-100 text-sky-600')}>
+                              'bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                            )}>
                               {item.status === 'completed' ? 'Ended' : item.status === 'live' ? 'Live' : item.status?.replace(/_/g, ' ') || 'Scheduled'}
                             </Badge>
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-xs font-black text-foreground">{scoreText}</td>
-                          <td className="py-3.5 px-6 text-right" onClick={(e) => e.stopPropagation()}>
-                            <div className="inline-flex items-center gap-2">
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={() => deleteItem(item.id, item.type)}
-                                className="h-8 w-8 text-muted-foreground hover:text-red-500"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => navigate(item.type === 'tournament' ? `/tournament/${item.id}` : `/match/${item.id}`)}
-                                className="h-8 rounded-lg text-[10px] font-black uppercase"
-                              >
-                                View <ChevronRight className="ml-1 h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                            <Button
+                              size="icon"
+                              variant="outline"
+                              aria-label={`Delete ${item.type}`}
+                              onClick={(e) => { e.stopPropagation(); deleteItem(item.id, item.type); }}
+                              className="h-9 w-9 rounded-xl border-red-200 dark:border-red-500/30 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/15"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-black uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                              {item.type}
+                            </span>
+                            <span className="text-[11px] font-bold text-muted-foreground uppercase">
+                              ID: {String(item.id).slice(-6).toUpperCase()}
+                            </span>
+                          </div>
+                          <h2 className="text-xl font-black text-foreground uppercase italic leading-tight line-clamp-2 group-hover:text-sky-500 transition-colors">
+                            {item.name}
+                          </h2>
+                          {item.type === 'match' && item.players && (
+                            <p className="text-sm font-bold text-foreground uppercase truncate">
+                              {p1} <span className="text-muted-foreground font-semibold mx-1">vs</span> {p2}
+                            </p>
+                          )}
+                          <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 pt-0.5">
+                            <MapPin className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+                            <span className="truncate">{location}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 pt-3 border-t border-border">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-sm font-black text-foreground bg-muted px-3 py-1.5 rounded-xl truncate">
+                          <Zap className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+                          <span className="truncate">{scoreText}</span>
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(item.type === 'tournament' ? `/tournament/${item.id}` : `/match/${item.id}`);
+                          }}
+                          className="h-9 rounded-xl text-xs font-black uppercase tracking-wider shrink-0"
+                        >
+                          View <ChevronRight className="ml-1 h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
-              <div className="py-20 text-center">
+              <div className="app-card py-20 text-center">
                 <p className="text-xs font-black text-muted-foreground uppercase italic">No records in this scope</p>
               </div>
             )}

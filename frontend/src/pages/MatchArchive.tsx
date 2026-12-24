@@ -6,7 +6,6 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MatchAPI } from '@/services/api';
 import { useNavigate } from 'react-router-dom';
 
@@ -76,67 +75,57 @@ const MatchArchive = () => {
 
         {loading ? (
           <div className="py-20 flex justify-center"><Loader2 className="animate-spin text-sky-500 h-8 w-8" /></div>
+        ) : filtered.length === 0 ? (
+          <div className="app-card py-16 text-center text-muted-foreground font-bold">
+            No completed matches found
+          </div>
         ) : (
-          <div className="bg-white border border-slate-200 rounded-[3rem] overflow-hidden shadow-sm">
-            <Table>
-              <TableHeader className="bg-slate-50">
-                <TableRow className="hover:bg-transparent border-slate-100">
-                  <TableHead className="font-black text-[10px] uppercase tracking-widest py-8 px-10">Matchup</TableHead>
-                  <TableHead className="text-center font-black text-[10px] uppercase tracking-widest">Score</TableHead>
-                  <TableHead className="text-center font-black text-[10px] uppercase tracking-widest">Type</TableHead>
-                  <TableHead className="text-right font-black text-[10px] uppercase tracking-widest pr-12">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-center py-16 text-slate-400 font-bold">
-                      No completed matches found
-                    </TableCell>
-                  </TableRow>
-                ) : filtered.map((m) => (
-                  <TableRow key={m._id} className="border-slate-100 hover:bg-sky-50/50 transition-all h-24">
-                    <TableCell className="px-10">
-                      <div className="flex items-center gap-4">
-                        <div className="h-10 w-10 rounded-xl bg-[#0B1F3A] flex items-center justify-center text-sky-500">
-                          <Zap className="h-5 w-5 fill-current" />
-                        </div>
-                        <div>
-                          <p className="font-black text-[#0B1F3A] text-lg leading-tight">{getMatchup(m)}</p>
-                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">
-                            {new Date(m.createdAt).toLocaleDateString()}
-                          </p>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <span className="font-mono font-black text-sky-600 text-xl tracking-tighter">{getScore(m)}</span>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <div className="flex flex-col items-center gap-1">
-                        <Badge variant="outline" className="font-black text-[10px] border-slate-200 uppercase px-3 py-1">
-                          {m.match_type || 'singles'} · {m.category || 'friendly'}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {filtered.map((m) => (
+              <div
+                key={m._id}
+                onClick={() => navigate(`/match/${m._id}`)}
+                className="app-card p-6 flex flex-col justify-between gap-4 cursor-pointer hover:border-sky-500/50 hover:shadow-md transition-all"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="h-10 w-10 rounded-xl bg-[#0B1F3A] flex items-center justify-center text-sky-500 shrink-0">
+                      <Zap className="h-5 w-5 fill-current" />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 justify-end">
+                      <Badge variant="outline" className="font-black text-[10px] border-border uppercase px-2.5 py-0.5">
+                        {m.match_type || 'singles'} · {m.category || 'friendly'}
+                      </Badge>
+                      {m.status === 'abandoned' && (
+                        <Badge className="bg-orange-100 text-orange-600 border-none font-black text-[10px] uppercase px-2 py-0.5">
+                          Abandoned
                         </Badge>
-                        {m.status === 'abandoned' && (
-                          <Badge className="bg-orange-100 text-orange-600 border-none font-black text-[9px] uppercase px-2 py-0.5">
-                            Abandoned
-                          </Badge>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right pr-12">
-                      <Button
-                        onClick={() => navigate(`/scoring/${m._id}`)}
-                        variant="ghost"
-                        className="h-12 w-12 rounded-2xl hover:bg-[#0B1F3A] hover:text-white transition-all"
-                      >
-                        <Play className="h-5 w-5 fill-current" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="font-black text-foreground text-lg leading-tight uppercase italic">
+                      {getMatchup(m)}
+                    </p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mt-1">
+                      {new Date(m.createdAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between pt-3 border-t border-border">
+                  <span className="font-mono font-black text-sky-600 dark:text-sky-400 text-lg tracking-tight">
+                    {getScore(m)}
+                  </span>
+                  <Button
+                    size="sm"
+                    onClick={(e) => { e.stopPropagation(); navigate(`/match/${m._id}`); }}
+                    className="h-9 px-4 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-black uppercase gap-1.5"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" /> View
+                  </Button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </main>
