@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { cn } from '@/lib/utils';
+import { cn, safeJsonParse } from '@/lib/utils';
 import { showSuccess, showError } from '@/utils/toast';
 import { MatchAPI } from '@/services/api';
 import { getSocket } from '@/hooks/use-socket';
@@ -81,7 +81,7 @@ const ScoringPage = () => {
   const socketRef = useRef<any>(null);
 
   // ── Identity ──────────────────────────────────────────────────────────────
-  const myProfile = JSON.parse(localStorage.getItem('userProfile') || '{}');
+  const myProfile = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
   const myId      = myProfile?._id || myProfile?.id || '';
   const myName    = myProfile?.name || '';
   const myRole    = myProfile?.role || 'player';
@@ -158,6 +158,12 @@ const ScoringPage = () => {
         if (d.serving      !== undefined) u.serving      = d.serving;
         if (d.status       !== undefined) u.status       = d.status;
         if (d.winner       !== undefined) u.winner       = d.winner;
+        if (typeof d.scoreVersion === 'number') {
+          if (typeof prev.scoreVersion === 'number' && d.scoreVersion < prev.scoreVersion) {
+            return prev;
+          }
+          u.scoreVersion = d.scoreVersion;
+        }
         return { ...prev, ...u };
       });
       if (d.matchCompleted)     showSuccess('Match Complete!');
@@ -200,8 +206,14 @@ const ScoringPage = () => {
     setScoring(true);
 
     if (!isLocalMatch) {
+      const idempotencyKey = `${matchId}-${side}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const expectedVersion =
+        typeof matchData?.scoreVersion === 'number' ? matchData.scoreVersion : undefined;
       try {
-        const res = await MatchAPI.scorePoint(matchId, side, action.toLowerCase());
+        const res = await MatchAPI.scorePoint(matchId, side, action.toLowerCase(), {
+          idempotencyKey,
+          expectedVersion,
+        });
         setMatchData(res.match);
         localStorage.setItem(matchId, JSON.stringify(res.match));
         if (res.matchCompleted)     showSuccess('Match Complete!');
@@ -209,7 +221,22 @@ const ScoringPage = () => {
         setScoring(false);
         return;
       } catch (err: unknown) {
-        showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Scoring failed' : 'Scoring failed');
+        const msg = err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+          ? err.message
+          : 'Scoring failed';
+        showError(msg);
+        // Re-sync authoritative match state on conflict or error instead of silently diverging
+        try {
+          const fresh = await MatchAPI.getById(matchId);
+          if (fresh) {
+            setMatchData(fresh);
+            localStorage.setItem(matchId, JSON.stringify(fresh));
+          }
+        } catch {
+          // keep current view if offline
+        }
+        setScoring(false);
+        return;
       }
     }
 
@@ -247,6 +274,15 @@ const ScoringPage = () => {
         return;
       } catch (err: unknown) {
         showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Undo failed' : 'Undo failed');
+        try {
+          const fresh = await MatchAPI.getById(matchId);
+          if (fresh) {
+            setMatchData(fresh);
+            localStorage.setItem(matchId, JSON.stringify(fresh));
+          }
+        } catch {
+          // keep current view if offline
+        }
         setScoring(false);
         return;
       }
@@ -305,7 +341,13 @@ const ScoringPage = () => {
         setMatchData(res);
         localStorage.setItem(matchId, JSON.stringify(res));
         return;
-      } catch {}
+      } catch (err: unknown) {
+        const msg = err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+          ? err.message
+          : 'Could not start match';
+        showError(msg);
+        return;
+      }
     }
     const updated = { ...matchData, status: 'live' };
     setMatchData(updated);
@@ -596,7 +638,7 @@ const ScoringPage = () => {
                 >
                   <div className="flex justify-between items-center px-2">
                     <span className="text-[10px] font-black text-sky-400 uppercase tracking-widest">
-                      {activeOverlay === 1 ? p1Name : p2Name} · Point Type
+                      {getSideName(activeOverlay)} · Point Type
                     </span>
                     <button type="button" onClick={() => setActiveOverlay(null)} aria-label="Cancel point" className="p-1 text-white/60 hover:text-white">
                       <X className="h-4 w-4" />
