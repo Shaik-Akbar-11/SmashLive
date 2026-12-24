@@ -158,6 +158,16 @@ const matchSchema = new mongoose.Schema({
 
   // Tournament / match reference label
   round:       { type: String },
+
+  // Normalized user IDs for indexed player history / H2H lookups
+  playerIds:   { type: [mongoose.Schema.Types.ObjectId], ref: 'User', default: [], index: true },
+
+  // Idempotency guard so ranking points are applied at most once per match
+  rankingsApplied: { type: Boolean, default: false },
 }, { timestamps: true });
+
+matchSchema.index({ status: 1, scheduledAt: 1 });
+matchSchema.index({ status: 1, updatedAt: -1 });
+matchSchema.index({ tournamentId: 1, createdAt: -1 });
 
 export const Match = mongoose.model('Match', matchSchema);

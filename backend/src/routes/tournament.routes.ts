@@ -79,7 +79,11 @@ router.post('/:id/bracket/:matchId/schedule', protect, requireCreator, async (re
       return res.status(400).json({ message: 'Cannot schedule — participants not yet determined' });
     }
 
-    slot.scheduledAt = new Date(scheduledAt);
+    const parsedDate = new Date(scheduledAt);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return res.status(400).json({ message: 'Invalid scheduledAt date' });
+    }
+    slot.scheduledAt = parsedDate;
     if (court) slot.court = court;
 
     // Create or update a linked Match document so it appears in the matches feed

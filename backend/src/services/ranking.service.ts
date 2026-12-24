@@ -31,18 +31,31 @@ function extractPlayers(match: any): { sideA: string[]; sideB: string[] } {
  * Walkovers and retirements count normally (winner gets points).
  * Abandoned matches and disqualifications do not count.
  */
-export async function updateRankingsForMatch(matchId: string): Promise<void> {
-  const match = await Match.findById(matchId).lean();
-  if (!match) return;
+export async function updateRankingsForMatch(matchId: string, skipIdempotency = false): Promise<void> {
+  if (!mongoose.isValidObjectId(matchId)) return;
 
-  const outcome = (match as any).outcome as string | null;
+  let match: any;
+  if (!skipIdempotency && typeof (Match as any).findOneAndUpdate === 'function') {
+    // Atomic claim ensures concurrent completions/retries never double-apply ranking points
+    match = await Match.findOneAndUpdate(
+      {
+        _id: matchId,
+        status: { $in: ['completed', 'walkover', 'retired'] },
+        winner: { $in: [1, 2] },
+        rankingsApplied: { $ne: true },
+      },
+      { $set: { rankingsApplied: true } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!match) return;
+  } else {
+    match = await Match.findById(matchId).lean();
+    if (!match) return;
+    if (!skipIdempotency && match.rankingsApplied) return;
+  }
 
-  // Statuses that award no ranking points
-  const noRankingStatuses = ['abandoned'];
-  if (noRankingStatuses.includes(match.status as string)) return;
-
-  // Must have a winner and be in a concluded status
-  const concludedStatuses = ['completed', 'walkover', 'retired', 'disqualified'];
+  // Statuses that award no ranking points (abandoned & disqualified)
+  const concludedStatuses = ['completed', 'walkover', 'retired'];
   if (!concludedStatuses.includes(match.status as string)) return;
   if (!match.winner) return;
 
@@ -56,22 +69,29 @@ export async function updateRankingsForMatch(matchId: string): Promise<void> {
       if (mongoose.isValidObjectId(identifier)) {
         orClauses.push({ _id: identifier });
       }
-      const user = await User.findOne({ $or: orClauses });
+      const user = await User.findOne({ $or: orClauses }).select('_id currentStreak').lean();
       if (!user) continue;
 
-      user.matchesPlayed += 1;
-      user.lastMatchAt    = new Date();
+      const curStreak = Number((user as any).currentStreak) || 0;
+      const nextStreak = won
+        ? (curStreak >= 0 ? curStreak + 1 : 1)
+        : (curStreak <= 0 ? curStreak - 1 : -1);
 
-      if (won) {
-        user.matchesWon      += 1;
-        user.rankingPoints   += POINTS.win;
-        user.currentStreak    = user.currentStreak >= 0 ? user.currentStreak + 1 : 1;
-      } else {
-        user.matchesLost     += 1;
-        user.currentStreak    = user.currentStreak <= 0 ? user.currentStreak - 1 : -1;
-      }
-
-      await user.save();
+      await User.updateOne(
+        { _id: user._id },
+        {
+          $inc: {
+            matchesPlayed: 1,
+            ...(won
+              ? { matchesWon: 1, rankingPoints: POINTS.win }
+              : { matchesLost: 1 }),
+          },
+          $set: {
+            lastMatchAt: new Date(),
+            currentStreak: nextStreak,
+          },
+        }
+      );
     }
   };
 
@@ -82,24 +102,67 @@ export async function updateRankingsForMatch(matchId: string): Promise<void> {
 }
 
 /**
- * Recompute all rankings from scratch (full recalculation from match history).
- * Useful for admin reset or data correction.
+ * Recompute all rankings non-destructively from concluded match history.
+ * Aggregates in memory first and applies via a single bulkWrite pass.
  */
 export async function recalculateAllRankings(): Promise<void> {
-  // Reset all users
-  await User.updateMany({}, {
-    rankingPoints: 0, matchesPlayed: 0, matchesWon: 0,
-    matchesLost: 0, currentStreak: 0, lastMatchAt: undefined,
-  });
+  const users = await User.find({}).select('_id mobile').lean();
+  const byId = new Map<string, { rankingPoints: number; matchesPlayed: number; matchesWon: number; matchesLost: number; currentStreak: number; lastMatchAt?: Date }>();
+  const mobileToId = new Map<string, string>();
+  for (const u of users) {
+    const uid = String(u._id);
+    byId.set(uid, { rankingPoints: 0, matchesPlayed: 0, matchesWon: 0, matchesLost: 0, currentStreak: 0 });
+    if ((u as any).mobile) mobileToId.set(String((u as any).mobile), uid);
+  }
 
-  // Process all completed competitive matches oldest-first (excludes abandoned)
   const matches = await Match.find({
-    status: { $in: ['completed', 'walkover', 'retired', 'disqualified'] },
-    winner: { $exists: true, $ne: null },
+    status: { $in: ['completed', 'walkover', 'retired'] },
+    winner: { $in: [1, 2] },
   }).sort({ updatedAt: 1 }).lean();
 
+  const resolveUid = (identifier: string): string | null => {
+    if (byId.has(identifier)) return identifier;
+    return mobileToId.get(identifier) || null;
+  };
+
+  const appliedIds: any[] = [];
   for (const match of matches) {
-    await updateRankingsForMatch(String(match._id));
+    const { sideA, sideB } = extractPlayers(match);
+    const winners = match.winner === 1 ? sideA : sideB;
+    const losers  = match.winner === 1 ? sideB : sideA;
+    const when = (match as any).updatedAt ? new Date((match as any).updatedAt) : new Date();
+
+    for (const id of winners) {
+      const uid = resolveUid(String(id));
+      if (!uid) continue;
+      const s = byId.get(uid)!;
+      s.matchesPlayed += 1;
+      s.matchesWon += 1;
+      s.rankingPoints += POINTS.win;
+      s.currentStreak = s.currentStreak >= 0 ? s.currentStreak + 1 : 1;
+      s.lastMatchAt = when;
+    }
+    for (const id of losers) {
+      const uid = resolveUid(String(id));
+      if (!uid) continue;
+      const s = byId.get(uid)!;
+      s.matchesPlayed += 1;
+      s.matchesLost += 1;
+      s.currentStreak = s.currentStreak <= 0 ? s.currentStreak - 1 : -1;
+      s.lastMatchAt = when;
+    }
+    appliedIds.push(match._id);
+  }
+
+  const ops = Array.from(byId.entries()).map(([uid, s]) => ({
+    updateOne: {
+      filter: { _id: uid },
+      update: { $set: s },
+    },
+  }));
+  if (ops.length) await User.bulkWrite(ops);
+  if (appliedIds.length) {
+    await Match.updateMany({ _id: { $in: appliedIds } }, { $set: { rankingsApplied: true } });
   }
 }
 

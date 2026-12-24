@@ -289,12 +289,15 @@ describe('addPenalty', () => {
 // 6. Scorer transfer
 // ════════════════════════════════════════════════════════════════════════════
 describe('transferScorer', () => {
+  const NEW_SCORER_ID = '507f1f77bcf86cd799439011';
+  const SECOND_SCORER_ID = '507f1f77bcf86cd799439012';
+
   it('updates scorerId and scorerName', async () => {
     const m = makeMatch({ scorerId: 'oldUser', scorerName: 'Old Scorer' });
     mockFindById.mockResolvedValue(m);
 
-    const result = await MatchService.transferScorer('match1', 'newUser', 'New Scorer', 'admin1', 'Admin');
-    expect((result as any).scorerId).toBe('newUser');
+    const result = await MatchService.transferScorer('match1', NEW_SCORER_ID, 'New Scorer', 'admin1', 'Admin');
+    expect((result as any).scorerId).toBe(NEW_SCORER_ID);
     expect((result as any).scorerName).toBe('New Scorer');
   });
 
@@ -302,7 +305,7 @@ describe('transferScorer', () => {
     const m = makeMatch({ scorer_history: [] });
     mockFindById.mockResolvedValue(m);
 
-    await MatchService.transferScorer('match1', 'user2', 'Jane', 'creator', 'Creator');
+    await MatchService.transferScorer('match1', SECOND_SCORER_ID, 'Jane', 'creator', 'Creator');
     expect(m.scorer_history.length).toBe(1);
     expect(m.scorer_history[0].userName).toBe('Jane');
     expect(m.scorer_history[0].assignedByName).toBe('Creator');
@@ -312,8 +315,34 @@ describe('transferScorer', () => {
     const m = makeMatch();
     mockFindById.mockResolvedValue(m);
 
-    await MatchService.transferScorer('match1', 'u2', 'User2');
+    await MatchService.transferScorer('match1', SECOND_SCORER_ID, 'User2');
     expect(m.audit_log.some((a: any) => a.actionType === 'scorer_change')).toBe(true);
+  });
+
+  it('rejects non-ObjectId scorerId', async () => {
+    await expect(MatchService.transferScorer('match1', 'not-an-id', 'Bad'))
+      .rejects.toThrow('Invalid scorer ID');
+  });
+
+  it('completes game when penalty point hits game point', async () => {
+    const m = makeMatch({ status: 'live', current_score: [20, 10], sets_won: [0, 0], game_scores: [] });
+    mockFindById.mockResolvedValue(m);
+
+    const { match } = await MatchService.addPenalty('match1', { type: 'point_penalty', side: 2, pointAwarded: true }, 'u1', 'Umpire');
+    expect(match.sets_won).toEqual([1, 0]);
+    expect(match.current_game).toBe(2);
+    expect(match.current_score).toEqual([0, 0]);
+  });
+
+  it('blocks transitions out of terminal states', async () => {
+    mockFindById.mockResolvedValue(makeMatch({ status: 'abandoned' }));
+    await expect(MatchService.startMatch('match1')).rejects.toThrow(/abandoned/i);
+
+    mockFindById.mockResolvedValue(makeMatch({ status: 'retired' }));
+    await expect(MatchService.declareWalkover('match1', 1)).rejects.toThrow(/retired/i);
+
+    mockFindById.mockResolvedValue(makeMatch({ status: 'completed' }));
+    await expect(MatchService.updateSettings('match1', { game_points: 15 })).rejects.toThrow(/concluded/i);
   });
 });
 

@@ -187,12 +187,12 @@ export const matchController = {
 
   async addPenalty(req: Request, res: Response) {
     try {
-      const { type, side, player, reason, official, officialId, pointAwarded } = req.body;
+      const { type, side, player, reason, pointAwarded } = req.body;
       if (!type || !side) return res.status(400).json({ message: 'type and side are required' });
       const { userId, userName } = caller(req);
       const { match, penalty } = await MatchService.addPenalty(
         req.params.id,
-        { type, side: Number(side) as 1 | 2, player, reason, official, officialId, pointAwarded },
+        { type, side: Number(side) as 1 | 2, player, reason, pointAwarded },
         userId, userName,
       );
       const io = (req as any).app.get('io');
@@ -201,7 +201,12 @@ export const matchController = {
         broadcastScoreUpdate(io, req.params.id, {
           matchId: String(match._id), current_score: match.current_score,
           sets_won: match.sets_won, status: match.status, serving: match.serving,
+          current_game: match.current_game, game_scores: match.game_scores, winner: match.winner,
         });
+      }
+      if (match.status === 'completed') {
+        if (io) broadcastMatchComplete(io, match);
+        updateRankingsForMatch(String(match._id)).catch((e) => console.error('[Rankings] penalty update failed:', e?.message));
       }
       res.json({ match, penalty });
     } catch (err: any) {
@@ -326,10 +331,8 @@ export const matchController = {
       const { userId, userName } = caller(req);
       const match = await MatchService.declareWalkover(req.params.id, Number(winningSide) as 1 | 2, reason, userId, userName);
       const io = (req as any).app.get('io');
-      if (io) {
-        broadcastMatchEvent(io, req.params.id, 'match:walkover', match);
-        updateRankingsForMatch(String(match._id)).catch(() => {});
-      }
+      if (io) broadcastMatchEvent(io, req.params.id, 'match:walkover', match);
+      updateRankingsForMatch(String(match._id)).catch((e) => console.error('[Rankings] walkover update failed:', e?.message));
       res.json(match);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
@@ -343,10 +346,8 @@ export const matchController = {
       const { userId, userName } = caller(req);
       const match = await MatchService.recordRetirement(req.params.id, Number(retiringSide) as 1 | 2, reason, userId, userName);
       const io = (req as any).app.get('io');
-      if (io) {
-        broadcastMatchEvent(io, req.params.id, 'match:retired', match);
-        updateRankingsForMatch(String(match._id)).catch(() => {});
-      }
+      if (io) broadcastMatchEvent(io, req.params.id, 'match:retired', match);
+      updateRankingsForMatch(String(match._id)).catch((e) => console.error('[Rankings] retire update failed:', e?.message));
       res.json(match);
     } catch (err: any) {
       res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });

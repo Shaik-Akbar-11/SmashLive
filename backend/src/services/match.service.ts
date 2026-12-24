@@ -1,9 +1,12 @@
+import mongoose from 'mongoose';
 import { Match } from '../models/Match';
 
 // ── Badminton scoring constants ──────────────────────────────────────────────
 const DEFAULT_GAME_POINTS = 21;
 const DEUCE_WIN_BY        = 2;
 const MAX_SCORE           = 30;
+const TERMINAL_STATUSES   = new Set(['completed', 'abandoned', 'walkover', 'retired', 'disqualified']);
+const VALID_TOTAL_SETS    = new Set([1, 3, 5]);
 
 /** True if the score represents a completed game under standard or short-game rules. */
 function isGameOver(a: number, b: number, gamePoints = DEFAULT_GAME_POINTS, scoreCap = MAX_SCORE): boolean {
@@ -134,8 +137,10 @@ export const MatchService = {
   async startMatch(id: string, userId?: string, userName?: string) {
     const match = await Match.findById(id);
     if (!match) throw new Error('Match not found');
-    if ((match.status as string) === 'completed') throw new Error('Match is already completed');
-    if (match.status === 'live') throw new Error('Match is already live');
+    const st = match.status as string;
+    if (st === 'completed') throw new Error('Match is already completed');
+    if (st === 'live') throw new Error('Match is already live');
+    if (TERMINAL_STATUSES.has(st)) throw new Error(`Cannot start match — match is ${st}`);
 
     match.status = 'live';
     match.last_update = new Date();
@@ -326,7 +331,15 @@ export const MatchService = {
     if (!match) throw new Error('Match not found');
     if (!isActiveStatus(match.status as string)) throw new Error('Can only correct score of an active match');
 
-    if (scoreA < 0 || scoreB < 0) throw new Error('Scores must be non-negative');
+    if (!Number.isInteger(scoreA) || !Number.isInteger(scoreB) || scoreA < 0 || scoreB < 0) {
+      throw new Error('Scores must be non-negative integers');
+    }
+    const isShort    = (match as any).short_game === true;
+    const gamePoints = (match as any).game_points || (isShort ? 15 : DEFAULT_GAME_POINTS);
+    const SCORE_CAP  = isShort ? Math.max(gamePoints + 6, 21) : Math.max(MAX_SCORE, gamePoints + 9);
+    if (scoreA > SCORE_CAP || scoreB > SCORE_CAP) {
+      throw new Error(`Scores cannot exceed ${SCORE_CAP}`);
+    }
 
     const prevScore = [...(match.current_score as number[])];
     match.current_score = [scoreA, scoreB];
@@ -372,8 +385,8 @@ export const MatchService = {
       side:         data.side,
       player:       data.player,
       reason:       data.reason,
-      official:     data.official,
-      officialId:   data.officialId || null,
+      official:     userName || data.official || 'Official',
+      officialId:   userId || null,
       pointAwarded: data.pointAwarded === true,
       game:         match.current_game,
       timestamp:    new Date(),
@@ -381,17 +394,50 @@ export const MatchService = {
 
     (match as any).penalties.push(penalty);
 
-    // If a penalty point is mandated, award to the other side
+    // If a penalty point is mandated, award to the other side and run game/match completion checks
     if (data.pointAwarded) {
-      const awardedTo = data.side === 1 ? 2 : 1;
+      const awardedTo: 1 | 2 = data.side === 1 ? 2 : 1;
+      const isShort    = (match as any).short_game === true;
+      const gamePoints = (match as any).game_points || (isShort ? 15 : DEFAULT_GAME_POINTS);
+      const SCORE_CAP  = isShort ? Math.max(gamePoints + 6, 21) : Math.max(MAX_SCORE, gamePoints + 9);
       const score = [...(match.current_score as number[])] as [number, number];
-      score[awardedTo - 1]++;
-      match.current_score = score;
+      const setsWon = [...(match.sets_won as number[])] as [number, number];
+      const prevEndsFlipped = Boolean((match as any).endsFlipped);
 
+      score[awardedTo - 1]++;
+      match.serving = awardedTo;
+
+      const winner = gameWinner(score[0], score[1], gamePoints, SCORE_CAP);
       match.events.push({
         type: 'penalty_point', side: awardedTo, action: `penalty:${data.type}`,
-        score: [...score], game: match.current_game, timestamp: new Date(),
+        score: [...score], game: match.current_game,
+        gameCompleted: winner !== null,
+        prevEndsFlipped,
+        timestamp: new Date(),
       } as any);
+
+      if (winner !== null) {
+        setsWon[winner - 1]++;
+        (match.game_scores as any[]).push({ scoreA: score[0], scoreB: score[1], winner });
+        const totalSets  = (match as any).total_sets || 3;
+        const gamesToWin = Math.ceil(totalSets / 2);
+        if (setsWon[winner - 1] >= gamesToWin) {
+          match.status = 'completed';
+          match.winner = winner;
+          (match as any).outcome = 'normal';
+          match.sets_won = setsWon;
+          match.current_score = [...score];
+        } else {
+          match.current_game = (match.current_game || 1) + 1;
+          match.sets_won = setsWon;
+          match.current_score = [0, 0];
+          if ((match as any).total_sets === match.current_game) {
+            (match as any).endsFlipped = !(match as any).endsFlipped;
+          }
+        }
+      } else {
+        match.current_score = score;
+      }
     }
 
     pushAudit(match, {
@@ -411,8 +457,14 @@ export const MatchService = {
   // ── Scorer management ──────────────────────────────────────────────────────
 
   async transferScorer(id: string, newScorerId: string, newScorerName: string, userId?: string, userName?: string) {
+    if (newScorerId && !mongoose.isValidObjectId(newScorerId)) {
+      throw new Error('Invalid scorer ID');
+    }
     const match = await Match.findById(id);
     if (!match) throw new Error('Match not found');
+    if (TERMINAL_STATUSES.has(match.status as string)) {
+      throw new Error(`Cannot transfer scorer — match is ${match.status}`);
+    }
 
     const prevScorerId   = (match as any).scorerId;
     const prevScorerName = (match as any).scorerName;
@@ -548,7 +600,10 @@ export const MatchService = {
   async endMatch(id: string, userId?: string, userName?: string) {
     const match = await Match.findById(id);
     if (!match) throw new Error('Match not found');
-    if ((match.status as string) === 'completed') throw new Error('Match is already completed');
+    const st = match.status as string;
+    if (st === 'completed') throw new Error('Match is already completed');
+    if (TERMINAL_STATUSES.has(st)) throw new Error(`Cannot end match — match is ${st}`);
+    if (st === 'scheduled') throw new Error('Match has not started');
 
     const setsWon = match.sets_won as number[];
     if (setsWon[0] === 0 && setsWon[1] === 0) throw new Error('Cannot end a match with no games won');
@@ -568,9 +623,11 @@ export const MatchService = {
   async abandonMatch(id: string, reason?: string, userId?: string, userName?: string) {
     const match = await Match.findById(id);
     if (!match) throw new Error('Match not found');
-    if ((match.status as string) === 'completed') throw new Error('Match is already completed');
-    if ((match.status as string) === 'abandoned') throw new Error('Match is already abandoned');
-    if ((match.status as string) === 'scheduled') throw new Error('Match has not started');
+    const st = match.status as string;
+    if (st === 'completed') throw new Error('Match is already completed');
+    if (st === 'abandoned') throw new Error('Match is already abandoned');
+    if (st === 'scheduled') throw new Error('Match has not started');
+    if (TERMINAL_STATUSES.has(st)) throw new Error(`Cannot abandon match — match is ${st}`);
 
     match.status      = 'abandoned' as any;
     (match as any).outcome = 'abandoned';
@@ -584,7 +641,7 @@ export const MatchService = {
     if (winningSide !== 1 && winningSide !== 2) throw new Error('Invalid winning side');
     const match = await Match.findById(id);
     if (!match) throw new Error('Match not found');
-    if (['completed', 'abandoned', 'walkover'].includes(match.status as string)) {
+    if (TERMINAL_STATUSES.has(match.status as string)) {
       throw new Error(`Cannot declare walkover — match is ${match.status}`);
     }
 
@@ -629,7 +686,9 @@ export const MatchService = {
     if (disqualifiedSide !== 1 && disqualifiedSide !== 2) throw new Error('Invalid side');
     const match = await Match.findById(id);
     if (!match) throw new Error('Match not found');
-    if (['completed', 'walkover'].includes(match.status as string)) throw new Error('Match already concluded');
+    if (TERMINAL_STATUSES.has(match.status as string)) {
+      throw new Error('Match already concluded');
+    }
 
     const winningSide: 1 | 2 = disqualifiedSide === 1 ? 2 : 1;
     match.status      = 'disqualified' as any;
@@ -658,20 +717,30 @@ export const MatchService = {
   }, userId?: string, userName?: string) {
     const match = await Match.findById(id);
     if (!match) throw new Error('Match not found');
+    if (TERMINAL_STATUSES.has(match.status as string)) {
+      throw new Error(`Cannot change settings of a concluded match (${match.status})`);
+    }
     if (isActiveStatus(match.status as string)) throw new Error('Cannot change settings of a live match — pause first');
 
     const prev: any = {};
     const next: any = {};
 
     if (settings.total_sets !== undefined) {
+      if (!VALID_TOTAL_SETS.has(Number(settings.total_sets))) {
+        throw new Error('total_sets must be 1, 3, or 5');
+      }
       prev.total_sets = (match as any).total_sets;
-      (match as any).total_sets = settings.total_sets;
-      next.total_sets = settings.total_sets;
+      (match as any).total_sets = Number(settings.total_sets);
+      next.total_sets = Number(settings.total_sets);
     }
     if (settings.game_points !== undefined) {
+      const gp = Number(settings.game_points);
+      if (!Number.isInteger(gp) || gp < 11 || gp > 30) {
+        throw new Error('game_points must be an integer between 11 and 30');
+      }
       prev.game_points = (match as any).game_points;
-      (match as any).game_points = settings.game_points;
-      next.game_points = settings.game_points;
+      (match as any).game_points = gp;
+      next.game_points = gp;
     }
     if (settings.court !== undefined) {
       prev.court = match.court;

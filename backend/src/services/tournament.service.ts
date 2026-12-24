@@ -1,4 +1,27 @@
+import crypto from 'crypto';
 import mongoose from 'mongoose';
+
+/** Cryptographically unbiased Fisher-Yates shuffle. */
+function shuffleSecure<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(0, i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/** Build MongoDB match filters covering both primary player and doubles partner. */
+function participantUserFilters(p: any): any[] {
+  const filters: any[] = [];
+  if (p?.user_id) filters.push({ _id: p.user_id });
+  else if (p?.smash_id) filters.push({ smashId: p.smash_id });
+  else if (p?.phone) filters.push({ mobile: p.phone });
+
+  if (p?.partner_smash_id) filters.push({ smashId: p.partner_smash_id });
+  else if (p?.partner_phone) filters.push({ mobile: p.partner_phone });
+  return filters;
+}
 import { Tournament } from '../models/Tournament';
 import { Participant } from '../models/Participant';
 import { Match } from '../models/Match';
@@ -178,7 +201,7 @@ export const TournamentService = {
     // Protect lifecycle & ownership fields from direct edit
     const safe = { ...data };
     ['status', 'winner', 'winnerId', 'bracket', 'creatorId', 'createdBy'].forEach(k => delete safe[k]);
-    const t = await Tournament.findByIdAndUpdate(id, safe, { returnDocument: 'after', runValidators: true }).lean();
+    const t = await Tournament.findOneAndUpdate(resolveQuery(id), safe, { returnDocument: 'after', runValidators: true }).lean();
     if (!t) throw new Error('Tournament not found');
     return t;
   },
@@ -189,6 +212,11 @@ export const TournamentService = {
       ? await Tournament.findByIdAndDelete(id)
       : await Tournament.findOneAndDelete(q);
     if (!t) throw new Error('Tournament not found');
+    // Clean up orphaned participants & unstarted scheduled matches for this tournament
+    await Promise.all([
+      Participant.deleteMany({ tournament_id: t._id }),
+      Match.deleteMany({ tournamentId: t._id, status: 'scheduled' }),
+    ]);
     return { message: 'Deleted' };
   },
 
@@ -284,7 +312,7 @@ export const TournamentService = {
     }).lean();
     if (participants.length < 2) throw new Error('Need at least 2 accepted participants to generate a draw');
 
-    const shuffled = [...participants].sort(() => Math.random() - 0.5);
+    const shuffled = shuffleSecure(participants);
     const bracket  = tournament.format === 'round_robin'
       ? buildRoundRobin(shuffled)
       : buildKnockout(shuffled);
@@ -357,39 +385,33 @@ export const TournamentService = {
           return null;
         };
 
-        // Award points to winner
+        // Award points to winner (including doubles partner when present)
         const winnerP = await Participant.findById(winnerParticipantId).lean();
-        const winnerFilter = findUserFilter(winnerP);
-        if (winnerFilter) {
-          await User.findOneAndUpdate(
-            winnerFilter,
+        const winnerFilters = participantUserFilters(winnerP);
+        if (winnerFilters.length) {
+          await User.updateMany(
+            { $or: winnerFilters },
             { $inc: { rankingPoints: TOURNAMENT_POINTS.winner, tournamentsWon: 1 } }
           );
         }
 
-        // Award runner-up points
+        // Award runner-up points (including doubles partner when present)
         const loserPId = String(slot.participantA) === winnerParticipantId ? slot.participantB : slot.participantA;
         const loserP   = loserPId ? await Participant.findById(loserPId).lean() : null;
-        const loserFilter = findUserFilter(loserP);
-        if (loserFilter) {
-          await User.findOneAndUpdate(
-            loserFilter,
+        const loserFilters = participantUserFilters(loserP);
+        if (loserFilters.length) {
+          await User.updateMany(
+            { $or: loserFilters },
             { $inc: { rankingPoints: TOURNAMENT_POINTS.runnerUp } }
           );
         }
 
-        // Increment tournamentsPlayed for all accepted/participating entrants
+        // Increment tournamentsPlayed for all accepted/participating entrants (including partners)
         const allParticipants = await Participant.find({
           tournament_id: tournament._id,
           status: { $in: ['accepted', 'registered', 'confirmed', 'eliminated', 'winner'] },
         }).lean();
-        const userIds = allParticipants.map(p => p.user_id).filter(Boolean);
-        const smashIds = allParticipants.filter(p => !p.user_id && p.smash_id).map(p => p.smash_id);
-        const phones = allParticipants.filter(p => !p.user_id && !p.smash_id && p.phone).map(p => p.phone);
-        const orFilters: any[] = [];
-        if (userIds.length)  orFilters.push({ _id: { $in: userIds } });
-        if (smashIds.length) orFilters.push({ smashId: { $in: smashIds } });
-        if (phones.length)   orFilters.push({ mobile: { $in: phones } });
+        const orFilters = allParticipants.flatMap(participantUserFilters);
         if (orFilters.length) {
           await User.updateMany({ $or: orFilters }, { $inc: { tournamentsPlayed: 1 } });
         }
@@ -397,6 +419,45 @@ export const TournamentService = {
 
       const loserId = String(slot.participantA) === wId ? slot.participantB : slot.participantA;
       if (loserId) await Participant.findByIdAndUpdate(loserId, { status: 'eliminated' });
+    } else if (tournament.format === 'round_robin') {
+      // Complete round robin when every scheduled slot has been resolved
+      const allResolved = bracket.length > 0 && bracket.every(m => m.status === 'completed' || m.status === 'bye');
+      if (allResolved) {
+        const winsById: Record<string, number> = {};
+        bracket.forEach(m => {
+          if (m.winner) {
+            const key = String(m.winner);
+            winsById[key] = (winsById[key] || 0) + 1;
+          }
+        });
+        const sortedIds = Object.entries(winsById).sort((a, b) => b[1] - a[1]);
+        if (sortedIds.length > 0) {
+          const championId = sortedIds[0][0];
+          tournament.status = 'completed';
+          (tournament as any).winner = new mongoose.Types.ObjectId(championId);
+          await Participant.findByIdAndUpdate(championId, { status: 'winner' });
+          const winnerP = await Participant.findById(championId).lean();
+          const wf = participantUserFilters(winnerP);
+          if (wf.length) {
+            await User.updateMany({ $or: wf }, { $inc: { rankingPoints: TOURNAMENT_POINTS.winner, tournamentsWon: 1 } });
+          }
+          if (sortedIds.length > 1) {
+            const runnerP = await Participant.findById(sortedIds[1][0]).lean();
+            const rf = participantUserFilters(runnerP);
+            if (rf.length) {
+              await User.updateMany({ $or: rf }, { $inc: { rankingPoints: TOURNAMENT_POINTS.runnerUp } });
+            }
+          }
+          const allParticipants = await Participant.find({
+            tournament_id: tournament._id,
+            status: { $in: ['accepted', 'registered', 'confirmed', 'eliminated', 'winner'] },
+          }).lean();
+          const pf = allParticipants.flatMap(participantUserFilters);
+          if (pf.length) {
+            await User.updateMany({ $or: pf }, { $inc: { tournamentsPlayed: 1 } });
+          }
+        }
+      }
     }
 
     if (tournament.status === 'draw_generated') tournament.status = 'in_progress';
@@ -493,7 +554,8 @@ export const TournamentService = {
     slot.winner = new mongoose.Types.ObjectId(winnerParticipantId);
     slot.status = 'bye';
 
-    // Advance winner to next round + notify
+    // Advance winner to next round (or crown champion if forfeited in the Final)
+    let isFinalBye = false;
     if (tournament.format === 'knockout') {
       const nextRound = slot.round + 1;
       const nextIdx   = Math.floor(slot.matchIndex / 2);
@@ -502,12 +564,27 @@ export const TournamentService = {
       if (nextSlot) {
         if (isSlotA) nextSlot.participantA = slot.winner;
         else         nextSlot.participantB = slot.winner;
+      } else {
+        isFinalBye = true;
+        tournament.status = 'completed';
+        (tournament as any).winner = slot.winner;
+        await Participant.findByIdAndUpdate(winnerParticipantId, { status: 'winner' });
+        const winnerDoc = await Participant.findById(winnerParticipantId).lean();
+        const wf = participantUserFilters(winnerDoc);
+        if (wf.length) {
+          await User.updateMany({ $or: wf }, { $inc: { rankingPoints: TOURNAMENT_POINTS.winner, tournamentsWon: 1 } });
+        }
+        const loserDoc = await Participant.findById(forfeitParticipantId).lean();
+        const lf = participantUserFilters(loserDoc);
+        if (lf.length) {
+          await User.updateMany({ $or: lf }, { $inc: { rankingPoints: TOURNAMENT_POINTS.runnerUp } });
+        }
       }
     }
 
     await Participant.findByIdAndUpdate(forfeitParticipantId, { status: 'eliminated' });
 
-    if (tournament.status === 'draw_generated') tournament.status = 'in_progress';
+    if (!isFinalBye && tournament.status === 'draw_generated') tournament.status = 'in_progress';
     tournament.markModified('bracket');
     const saved = await tournament.save();
 
