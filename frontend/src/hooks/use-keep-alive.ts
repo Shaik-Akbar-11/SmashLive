@@ -11,8 +11,9 @@ export function startKeepAlive() {
   started = true;
   // Ping immediately on app load
   fetch(`${API_URL}/health`).catch(() => {});
-  // Then every 10 minutes
+  // Ping every 10 minutes only while tab is visible (saves battery/network in background tabs)
   setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;
     fetch(`${API_URL}/health`).catch(() => {});
   }, 10 * 60 * 1000);
 }

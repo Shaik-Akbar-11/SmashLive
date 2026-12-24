@@ -3,7 +3,19 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 
 export default defineConfig(() => ({
-  build: { target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
+  build: {
+    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          motion: ['framer-motion'],
+          socket: ['socket.io-client'],
+          icons: ['lucide-react'],
+        },
+      },
+    },
+  },
   server: {
     host: "::",
     port: 8080,
