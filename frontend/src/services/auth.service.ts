@@ -87,6 +87,18 @@ export const AuthService = {
     return data as UserProfile;
   },
 
+  /** POST /api/auth/verify-otp — unified passwordless sign-in or sign-up */
+  async verifyOtpUnified(email: string, otp: string): Promise<UserProfile & { isNewUser?: boolean }> {
+    const res = await authFetch(`${API_URL}/auth/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: normalizeEmail(email), otp }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Invalid or expired OTP.');
+    return data as UserProfile & { isNewUser?: boolean };
+  },
+
   /** POST /api/auth/login — verifies OTP then returns profile + JWT */
   async loginWithOtp(email: string, otp: string): Promise<UserProfile> {
     const res = await authFetch(`${API_URL}/auth/login`, {
@@ -123,6 +135,28 @@ export const AuthService = {
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Update failed');
     return json;
+  },
+
+  async exportAccountData(): Promise<any> {
+    const token = this.getToken();
+    if (!token) throw new Error('Not logged in');
+    const res = await authFetch(`${API_URL}/auth/export`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new Error('Failed to export account data');
+    return await res.json();
+  },
+
+  async deleteAccount(): Promise<void> {
+    const token = this.getToken();
+    if (!token) throw new Error('Not logged in');
+    const res = await authFetch(`${API_URL}/auth/me`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.message || 'Failed to delete account');
+    this.logout();
   },
 
   setLocalSession(profile: UserProfile) {

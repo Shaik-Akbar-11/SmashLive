@@ -4,10 +4,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ChevronLeft, Save, Zap, Loader2, Camera } from 'lucide-react';
+import { ChevronLeft, Save, Zap, Loader2, Camera, Download, Trash2, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { showSuccess, showError } from '@/utils/toast';
 import { AuthService } from '@/services/auth.service';
+import { safeJsonParse } from '@/lib/utils';
 import { INDIAN_STATES, STATE_DISTRICTS } from '@/data/locations';
 import EntitySearch from '@/components/ui/EntitySearch';
 
@@ -17,7 +18,9 @@ const CATEGORIES = ["Men's Singles", "Women's Singles", "Men's Doubles", "Women'
 const EditProfile = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
   const [avatar, setAvatar] = useState('');
+  const [isPublic, setIsPublic] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({
     name:              '',
@@ -32,8 +35,9 @@ const EditProfile = () => {
   });
 
   useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem('userProfile') || '{}');
+    const saved = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
     setAvatar(saved.avatar || '');
+    setIsPublic(saved.isPublic !== false);
     setForm({
       name:              saved.name              || '',
       gender:            saved.gender            || '',
@@ -63,11 +67,12 @@ const EditProfile = () => {
       club:              form.club,
       university:        form.university,
       avatar:            avatar,
+      isPublic,
     };
 
     try {
       const updated = await AuthService.updateProfile(update);
-      const current = JSON.parse(localStorage.getItem('userProfile') || '{}');
+      const current = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
       AuthService.setLocalSession({ ...current, ...update, ...(updated || {}) });
       showSuccess('Profile updated!');
       navigate('/player/me');
@@ -227,6 +232,84 @@ const EditProfile = () => {
           className="w-full h-16 bg-[#0B1F3A] hover:bg-sky-500 text-white font-black text-lg rounded-[22px] shadow-xl transition-all gap-2">
           {loading ? <Loader2 className="animate-spin" /> : <><Zap className="h-5 w-5 fill-current" /> Save Profile</>}
         </Button>
+
+        {/* Account & Privacy controls */}
+        <div className="app-card p-6 space-y-4">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck className="h-5 w-5 text-sky-500" />
+            <h2 className="text-sm font-black uppercase tracking-wider text-foreground">
+              Account &amp; Privacy
+            </h2>
+          </div>
+
+          <label className="flex items-center justify-between gap-4 cursor-pointer rounded-xl border border-border bg-muted/40 p-4">
+            <div>
+              <p className="text-sm font-bold text-foreground">Public Player Profile</p>
+              <p className="text-xs text-muted-foreground">
+                Email, phone, and age are always private. Toggle whether you appear in the public directory.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={isPublic}
+              onChange={(e) => setIsPublic(e.target.checked)}
+              className="h-5 w-5 accent-sky-500 shrink-0"
+            />
+          </label>
+
+          <div className="flex flex-col sm:flex-row gap-3 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={privacyBusy}
+              onClick={async () => {
+                setPrivacyBusy(true);
+                try {
+                  const data = await AuthService.exportAccountData();
+                  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'smashlive-account-export.json';
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  showSuccess('Account data exported!');
+                } catch (err: any) {
+                  showError(err?.message || 'Could not export data');
+                } finally {
+                  setPrivacyBusy(false);
+                }
+              }}
+              className="flex-1 h-11 rounded-xl font-black text-xs uppercase tracking-wider gap-2"
+            >
+              <Download className="h-4 w-4 text-sky-500" /> Export My Data
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              disabled={privacyBusy}
+              onClick={async () => {
+                if (!confirm('Permanently delete your account and remove your personal data? This cannot be undone.')) return;
+                setPrivacyBusy(true);
+                try {
+                  await AuthService.deleteAccount();
+                  showSuccess('Account deleted.');
+                  navigate('/', { replace: true });
+                } catch (err: any) {
+                  showError(err?.message || 'Failed to delete account');
+                } finally {
+                  setPrivacyBusy(false);
+                }
+              }}
+              className="flex-1 h-11 rounded-xl font-black text-xs uppercase tracking-wider gap-2 border-red-200 dark:border-red-500/30 text-red-600 hover:bg-red-50 dark:hover:bg-red-500/15"
+            >
+              <Trash2 className="h-4 w-4" /> Delete Account
+            </Button>
+          </div>
+        </div>
       </main>
     </div>
   );

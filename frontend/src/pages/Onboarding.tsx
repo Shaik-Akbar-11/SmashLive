@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { showSuccess, showError } from '@/utils/toast';
 import { AuthService } from '@/services/auth.service';
 import { INDIAN_STATES, STATE_DISTRICTS } from '@/data/locations';
-import { cn } from '@/lib/utils';
+import { cn, safeJsonParse } from '@/lib/utils';
 
 const LEVELS = [
   { id: 'beginner',      label: 'Beginner',      desc: 'Just starting out' },
@@ -27,16 +27,17 @@ const Onboarding = () => {
   const [step, setStep]       = useState(0);
   const [loading, setLoading] = useState(false);
 
-  const [state,    setState]    = useState('');
-  const [district, setDistrict] = useState('');
-  const [age,      setAge]      = useState('');
-  const [level,    setLevel]    = useState('');
-  const [category, setCategory] = useState('');
+  const profile = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
 
-  const profile = JSON.parse(localStorage.getItem('userProfile') || '{}');
+  const [name,     setName]     = useState<string>(profile?.name || '');
+  const [state,    setState]    = useState<string>(profile?.state || '');
+  const [district, setDistrict] = useState<string>(profile?.district || '');
+  const [age,      setAge]      = useState<string>(profile?.age ? String(profile.age) : '');
+  const [level,    setLevel]    = useState<string>(profile?.playingLevel || '');
+  const [category, setCategory] = useState<string>(profile?.preferredCategory || '');
 
   const canNext = [
-    state && district,
+    Boolean(name.trim()) && Boolean(state) && Boolean(district),
     !!level,
     !!category,
   ][step];
@@ -49,6 +50,7 @@ const Onboarding = () => {
   const handleFinish = async () => {
     setLoading(true);
     const update = {
+      name: name.trim(),
       state, district,
       age: age ? parseInt(age) : undefined,
       playingLevel: level,
@@ -60,8 +62,8 @@ const Onboarding = () => {
       const updated = await AuthService.updateProfile(update);
       if (!updated) throw new Error('Profile update returned empty.');
       // Preserve the existing token — PATCH /auth/profile does not return a new one
-      const current = JSON.parse(localStorage.getItem('userProfile') || '{}');
-      AuthService.setLocalSession({ ...current, ...updated, onboardingComplete: true });
+      const current = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
+      AuthService.setLocalSession({ ...current, ...updated, token: AuthService.getToken() || '', onboardingComplete: true });
       showSuccess('Profile complete! Welcome to SmashLive.');
       navigate('/dashboard', { replace: true });
     } catch (e: unknown) {
@@ -129,6 +131,16 @@ const Onboarding = () => {
             {step === 0 && (
               <motion.div key="location" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
                 className="space-y-5">
+                <div className="space-y-2">
+                  <Label htmlFor="onboarding-name" className="text-[10px] font-black uppercase text-slate-400 ml-1">Full Name</Label>
+                  <Input
+                    id="onboarding-name"
+                    value={name}
+                    onChange={e => setName(e.target.value)}
+                    placeholder="Enter your full name"
+                    className="h-14 rounded-2xl bg-slate-50 border-slate-100 font-bold"
+                  />
+                </div>
                 <div className="space-y-2">
                   <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Home State</Label>
                   <div className="relative">

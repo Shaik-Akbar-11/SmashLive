@@ -1,7 +1,7 @@
 {
   "name": "SmashLive",
   "short_name": "SmashLive",
-  "description": "Everything badminton. Faster. Simpler. Smarter. Live scoring, tournaments, rankings, and player stats.",
+  "description": "Every Match. Every Player. Every Smash. Real-time badminton scoring, tournaments, rankings, and player stats.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0B1F3A",
