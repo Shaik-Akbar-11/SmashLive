@@ -4,6 +4,28 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 const normalizeEmail = (email: string): string =>
   String(email).trim().toLowerCase();
 
+// Auth calls get 35s — Render free tier cold-starts take up to ~30s.
+const AUTH_TIMEOUT = 35_000;
+
+/** fetch with an explicit timeout that surfaces a friendly error. */
+async function authFetch(url: string, options: RequestInit = {}): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AUTH_TIMEOUT);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('The server is taking too long to respond. It may be starting up — please try again in a moment.');
+    }
+    if (err instanceof Error && (err.message === 'Failed to fetch' || err.message.includes('fetch'))) {
+      throw new Error('Unable to reach the server. It may be starting up — please wait a moment and try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface UserProfile {
   _id: string;
   name: string;
@@ -20,23 +42,21 @@ export interface UserProfile {
 export const AuthService = {
   normalizeEmail,
 
-  /** GET /api/auth/check-email — returns whether an account exists */
+  /** GET /api/auth/check-email — returns true/false, or throws on network/server failure */
   async checkEmail(email: string): Promise<boolean> {
-    try {
-      const res = await fetch(
-        `${API_URL}/auth/check-email?email=${encodeURIComponent(normalizeEmail(email))}`,
-      );
-      if (!res.ok) return false;
-      const data = await res.json();
-      return !!data.exists;
-    } catch {
-      return false;
+    const res = await authFetch(
+      `${API_URL}/auth/check-email?email=${encodeURIComponent(normalizeEmail(email))}`,
+    );
+    if (!res.ok) {
+      throw new Error('Unable to verify account right now. Please try again.');
     }
+    const data = await res.json();
+    return !!data.exists;
   },
 
   /** POST /api/auth/send-otp */
   async sendOtp(email: string): Promise<void> {
-    const res = await fetch(`${API_URL}/auth/send-otp`, {
+    const res = await authFetch(`${API_URL}/auth/send-otp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: normalizeEmail(email) }),
@@ -54,7 +74,7 @@ export const AuthService = {
     email: string;
     otp: string;
   }): Promise<UserProfile> {
-    const res = await fetch(`${API_URL}/auth/register`, {
+    const res = await authFetch(`${API_URL}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -69,7 +89,7 @@ export const AuthService = {
 
   /** POST /api/auth/login — verifies OTP then returns profile + JWT */
   async loginWithOtp(email: string, otp: string): Promise<UserProfile> {
-    const res = await fetch(`${API_URL}/auth/login`, {
+    const res = await authFetch(`${API_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: normalizeEmail(email), otp }),
@@ -82,21 +102,20 @@ export const AuthService = {
   async getProfile(): Promise<UserProfile | null> {
     const token = this.getToken();
     if (!token) return null;
-    try {
-      const res = await fetch(`${API_URL}/auth/profile`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) return null;
-      return await res.json();
-    } catch {
-      return null;
-    }
+    const res = await authFetch(`${API_URL}/auth/profile`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    // Only confirmed auth rejections mean the token is invalid.
+    // Throw on 5xx / transient server failures so AppInner keeps the session.
+    if (res.status === 401 || res.status === 403) return null;
+    if (!res.ok) throw new Error(`Profile request failed (${res.status})`);
+    return await res.json();
   },
 
   async updateProfile(data: object): Promise<UserProfile | null> {
     const token = this.getToken();
     if (!token) return null;
-    const res = await fetch(`${API_URL}/auth/profile`, {
+    const res = await authFetch(`${API_URL}/auth/profile`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(data),
@@ -108,16 +127,48 @@ export const AuthService = {
 
   setLocalSession(profile: UserProfile) {
     if (!profile) return;
-    localStorage.setItem('isLoggedIn', 'true');
-    localStorage.setItem('authToken', profile.token);
-    localStorage.setItem('userProfile', JSON.stringify(profile));
+    const { token, ...profileWithoutToken } = profile;
+    try {
+      localStorage.setItem('isLoggedIn', 'true');
+      if (token) localStorage.setItem('authToken', token);
+      localStorage.setItem('userProfile', JSON.stringify(profileWithoutToken));
+    } catch {
+      // Avoid uncaught QuotaExceededError on devices with tight storage limits
+    }
     window.dispatchEvent(new Event('storage'));
   },
 
+  /** POST /api/auth/logout — revokes the active session on the backend, then clears local state */
+  async logoutAsync(): Promise<void> {
+    const token = this.getToken();
+    if (token) {
+      try {
+        await authFetch(`${API_URL}/auth/logout`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch {
+        // Always complete local logout even if network is temporarily down
+      }
+    }
+    this.logout();
+  },
+
   logout() {
-    localStorage.removeItem('isLoggedIn');
-    localStorage.removeItem('authToken');
-    localStorage.removeItem('userProfile');
+    try {
+      localStorage.removeItem('isLoggedIn');
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('userProfile');
+      localStorage.removeItem('smashlive_notifications');
+      // Clear any user-scoped notifications & cached live matches on shared devices
+      Object.keys(localStorage).forEach((k) => {
+        if (k.startsWith('smashlive_notifications:') || k.startsWith('cache_matches')) {
+          localStorage.removeItem(k);
+        }
+      });
+    } catch {
+      // ignore storage errors
+    }
     window.dispatchEvent(new Event('storage'));
   },
 

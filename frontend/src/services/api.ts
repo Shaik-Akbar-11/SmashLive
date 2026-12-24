@@ -2,6 +2,8 @@
  * Central API service — all data through MongoDB backend.
  */
 
+import { safeJsonParse } from '@/lib/utils';
+
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
 const getToken = () => localStorage.getItem('authToken');
@@ -12,35 +14,58 @@ const headers = (extra: Record<string, string> = {}) => ({
   ...extra,
 });
 
+// Auth endpoints get 35s (Render free tier cold-starts take up to ~30s).
+// All other requests get 15s.
+const TIMEOUT_AUTH = 35_000;
+const TIMEOUT_DEFAULT = 15_000;
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const isAuthPath = path.startsWith('/auth/');
+  const timeoutMs  = isAuthPath ? TIMEOUT_AUTH : TIMEOUT_DEFAULT;
+
   const controller = new AbortController();
-  const timeout    = setTimeout(() => controller.abort(), 8000);
+  const timeout    = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${API_URL}${path}`, {
       ...options,
       signal: controller.signal,
       headers: { ...headers(), ...(options.headers as Record<string, string> || {}) },
     });
-    const data = await res.json();
-    if (!res.ok) {
-      // Only clear the session when the server explicitly says the token is
-      // invalid/expired — never on network errors, timeouts, or 5xx.
-      if (res.status === 401) {
-        // Verify this is actually an auth failure, not an unrelated error
-        const isAuthEndpoint = path.startsWith('/auth/');
-        if (!isAuthEndpoint) {
-          // Silently clear stale auth and let ProtectedRoute redirect
-          localStorage.removeItem('authToken');
-          localStorage.removeItem('isLoggedIn');
-          localStorage.removeItem('userProfile');
-          window.dispatchEvent(new Event('storage'));
-        }
+    const text = await res.text();
+    let data: any = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
       }
-      throw new Error(data.message || `Request failed: ${path}`);
+    }
+    if (!res.ok) {
+      // Only clear the session when the server explicitly confirms the token
+      // is invalid — never on network errors, timeouts, or 5xx responses.
+      if (res.status === 401 && !isAuthPath) {
+        localStorage.removeItem('authToken');
+        localStorage.removeItem('isLoggedIn');
+        localStorage.removeItem('userProfile');
+        window.dispatchEvent(new Event('storage'));
+      }
+      throw new Error(data?.message || `Request failed (${res.status}): ${path}`);
     }
     return data as T;
-  } catch (err: any) {
-    if (err.name === 'AbortError') throw new Error('Request timed out');
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error(
+        isAuthPath
+          ? 'The server is taking too long to respond. It may be starting up — please try again in a moment.'
+          : 'Request timed out. Please check your connection and try again.'
+      );
+    }
+    // Network-level failure (no connection, DNS, CORS preflight refused)
+    if (err instanceof Error && (err.message === 'Failed to fetch' || err.message.includes('fetch'))) {
+      throw new Error(
+        'Unable to reach the server. It may be starting up — please wait a moment and try again.'
+      );
+    }
     throw err;
   } finally {
     clearTimeout(timeout);
@@ -112,14 +137,12 @@ export const MatchAPI = {
     request<any[]>(`/matches${status ? `?status=${status}` : ''}`),
 
   getById: async (id: string) => {
-    try {
-      return await request<any>(`/matches/${id}`);
-    } catch {
-      // Local match (created offline)
-      const local = localStorage.getItem(id);
-      if (local) return JSON.parse(local);
-      throw new Error('Match not found');
+    if (String(id).startsWith('local_')) {
+      const local = safeJsonParse<any>(localStorage.getItem(id), null);
+      if (local) return local;
+      throw new Error('Local match not found');
     }
+    return await request<any>(`/matches/${id}`);
   },
 
   create: (data: object) =>

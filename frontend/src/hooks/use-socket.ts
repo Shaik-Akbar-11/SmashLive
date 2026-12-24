@@ -1,17 +1,19 @@
 import { useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 
-const SOCKET_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5001/api').replace('/api', '');
+const SOCKET_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5001/api').replace(/\/api\/?$/, '');
 
 let globalSocket: Socket | null = null;
 
 function getSocket(): Socket {
-  if (!globalSocket || globalSocket.disconnected) {
+  if (!globalSocket) {
     globalSocket = io(SOCKET_URL, {
-      transports: ['websocket'],
-      reconnectionAttempts: 5,
-      reconnectionDelay: 2000,
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1500,
     });
+  } else if (globalSocket.disconnected) {
+    globalSocket.connect();
   }
   return globalSocket;
 }

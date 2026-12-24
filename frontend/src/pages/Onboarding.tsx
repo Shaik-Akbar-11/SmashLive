@@ -64,8 +64,8 @@ const Onboarding = () => {
       AuthService.setLocalSession({ ...current, ...updated, onboardingComplete: true });
       showSuccess('Profile complete! Welcome to SmashLive.');
       navigate('/dashboard', { replace: true });
-    } catch (e: any) {
-      showError(e?.message || 'Could not save profile. Please try again.');
+    } catch (e: unknown) {
+      showError(e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' ? e.message || 'Could not save profile. Please try again.' : 'Could not save profile. Please try again.');
     } finally {
       setLoading(false);
     }

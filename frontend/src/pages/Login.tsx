@@ -1,6 +1,6 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Zap, Loader2 } from 'lucide-react';
+import { Zap, Loader2, ServerCrash } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,15 +13,30 @@ import { INDIAN_STATES, STATE_DISTRICTS } from '@/data/locations';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5001/api').replace('/api', '');
+
+/** Returns true if the error message indicates the backend is cold-starting. */
+function isColdStart(msg: string): boolean {
+  const m = msg.toLowerCase();
+  return m.includes('starting up') || m.includes('taking too long') || m.includes('unable to reach') || m.includes('timed out');
+}
+
 const Login = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
   const [step, setStep] = useState<'details' | 'otp'>('details');
   const [isLoading, setIsLoading] = useState(false);
+  const [coldStart, setColdStart] = useState(false);
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
   const [regData, setRegData] = useState({ name: '', gender: '', state: '', district: '' });
+
+  // Ping the backend as soon as the login page mounts so Render wakes up
+  // before the user finishes filling in the form.
+  useEffect(() => {
+    fetch(`${API_BASE}/health`).catch(() => {});
+  }, []);
 
   // ── Step 1: Send OTP via backend ────────────────────────────────────────
   const handleSendOtp = async () => {
@@ -36,6 +51,7 @@ const Login = () => {
       return;
     }
 
+    if (isLoading) return;
     setIsLoading(true);
     try {
       // For login: verify the account exists BEFORE sending the OTP
@@ -49,10 +65,10 @@ const Login = () => {
       }
 
       await AuthService.sendOtp(email.trim());
+      setColdStart(false);
 
-      // Local dev bypass: skip the OTP screen and log in immediately.
-      // VITE_BYPASS_OTP is set in frontend/.env which is git-ignored.
-      if (import.meta.env.VITE_BYPASS_OTP === 'true') {
+      // Local dev bypass: dead-code eliminated in production builds.
+      if (import.meta.env.DEV && import.meta.env.VITE_BYPASS_OTP === 'true') {
         const bypassCode = '000000';
         if (activeTab === 'register') {
           const profile = await AuthService.registerAthlete({ ...regData, email: email.trim(), otp: bypassCode });
@@ -69,8 +85,8 @@ const Login = () => {
 
       setStep('otp');
       showSuccess('OTP sent to ' + email.trim().toLowerCase());
-    } catch (err: any) {
-      showError(err.message || 'Unable to send OTP. Please try again.');
+    } catch (err: unknown) {
+      showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Unable to send OTP. Please try again.' : 'Unable to send OTP. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -101,10 +117,12 @@ const Login = () => {
         showSuccess(`Welcome back, ${profile.name}!`);
         navigate('/dashboard', { replace: true });
       }
-    } catch (err: any) {
-      const msg = err.message || 'Invalid or expired OTP.';
-      // Make the error clear if user isn't registered
-      if (msg.includes('No account found')) {
+    } catch (err: unknown) {
+      const msg = err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Invalid or expired OTP.' : 'Invalid or expired OTP.';
+      if (isColdStart(msg)) {
+        setColdStart(true);
+        showError('Server is starting up. Please wait a moment and try again.');
+      } else if (msg.includes('No account found')) {
         showError('You are not registered. Please switch to the Register tab.');
       } else {
         showError(msg);
@@ -133,9 +151,16 @@ const Login = () => {
     setIsLoading(true);
     try {
       await AuthService.sendOtp(email.trim());
+      setColdStart(false);
       showSuccess('OTP resent to ' + email.trim().toLowerCase());
-    } catch (err: any) {
-      showError(err.message || 'Unable to send OTP. Please try again.');
+    } catch (err: unknown) {
+      const msg = err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Unable to send OTP. Please try again.' : 'Unable to send OTP. Please try again.';
+      if (isColdStart(msg)) {
+        setColdStart(true);
+        showError('Server is starting up. Please wait a moment and try again.');
+      } else {
+        showError(msg);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -248,14 +273,23 @@ const Login = () => {
                   />
                 </div>
 
+                {/* Cold-start notice */}
+                {coldStart && (
+                  <div className="flex items-start gap-3 p-3 bg-amber-50 border border-amber-200 rounded-xl">
+                    <ServerCrash className="h-4 w-4 text-amber-500 mt-0.5 shrink-0" />
+                    <p className="text-[10px] font-bold text-amber-700 leading-snug">
+                      The server is starting up after being idle. This takes up to 30 seconds on the first request. Please try again shortly.
+                    </p>
+                  </div>
+                )}
+
                 <Button
                   onClick={handleSendOtp}
                   disabled={isLoading}
                   className="w-full h-14 rounded-xl bg-[#0B1F3A] text-white font-black uppercase tracking-widest shadow-lg active:scale-95 transition-all"
                 >
-                  {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Send OTP'}
-                </Button>
-              </motion.div>
+                  {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : coldStart ? 'Try Again' : 'Send OTP'}
+                </Button>              </motion.div>
             )}
 
             {/* ── OTP step ── */}

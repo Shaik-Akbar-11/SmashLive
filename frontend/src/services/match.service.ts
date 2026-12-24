@@ -1,7 +1,7 @@
 import { MatchAPI } from './api';
 
 export const MatchService = {
-  async createMatch(matchData: any) {
+  async createMatch(matchData: Parameters<typeof MatchAPI.create>[0]) {
     return MatchAPI.create(matchData);
   },
 
@@ -10,7 +10,7 @@ export const MatchService = {
   },
 
   // Realtime is handled via Socket.IO on the backend
-  subscribeToMatch(_matchId: string, _callback: (payload: any) => void) {
+  subscribeToMatch(_matchId: string, _callback: (payload: unknown) => void) {
     return { unsubscribe: () => {} };
   },
 };

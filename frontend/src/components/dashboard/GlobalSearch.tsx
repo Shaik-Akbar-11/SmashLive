@@ -73,7 +73,7 @@ function normalise(raw: {
       type: 'entity',
       title: e.name,
       subtitle: [e.type, e.city, e.state].filter(Boolean).join(' · '),
-      badge: e.type.charAt(0).toUpperCase() + e.type.slice(1),
+      badge: (e.type || 'entity').charAt(0).toUpperCase() + (e.type || 'entity').slice(1),
       route: e.type === 'university' || e.type === 'club'
         ? `/players?org=${encodeURIComponent(e.name)}`
         : `/players?venue=${encodeURIComponent(e.name)}`,
@@ -127,7 +127,7 @@ const badgeColor = (badge?: string) => {
 };
 
 // ── Component ─────────────────────────────────────────────────────────────────
-const GlobalSearch: React.FC = () => {
+const GlobalSearch: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const navigate = useNavigate();
   const [query,   setQuery]   = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -147,7 +147,10 @@ const GlobalSearch: React.FC = () => {
       }
     };
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      clearTimeout(debounce.current);
+    };
   }, []);
 
   const doSearch = useCallback(async (q: string) => {
@@ -202,12 +205,15 @@ const GlobalSearch: React.FC = () => {
     <div ref={containerRef} className="relative w-full">
       {/* Input */}
       <div className={cn(
-        'flex items-center gap-3 bg-white border rounded-2xl px-4 h-14 shadow-sm transition-all',
-        open ? 'border-sky-500 ring-2 ring-sky-500/20' : 'border-slate-100'
+        'flex items-center gap-3 bg-white border-[1.5px] px-4 shadow-sm transition-all',
+        compact ? 'h-11 rounded-xl' : 'h-14 rounded-2xl',
+        open
+          ? 'border-sky-500 dark:border-sky-400 ring-4 ring-sky-500/20 shadow-md'
+          : 'border-slate-300 dark:border-slate-600 hover:border-slate-400 dark:hover:border-slate-500'
       )}>
         {loading
           ? <Loader2 className="h-4 w-4 text-sky-500 animate-spin shrink-0" />
-          : <Search className="h-4 w-4 text-slate-300 shrink-0" />
+          : <Search className={cn('h-4 w-4 shrink-0 transition-colors', open ? 'text-sky-500' : 'text-slate-500 dark:text-slate-400')} />
         }
         <input
           ref={inputRef}
@@ -215,12 +221,15 @@ const GlobalSearch: React.FC = () => {
           onChange={handleChange}
           onFocus={() => setOpen(true)}
           placeholder="Search SmashLive..."
-          className="flex-1 bg-transparent text-sm font-bold text-[#0B1F3A] placeholder:text-slate-300 placeholder:font-normal outline-none"
+          className={cn(
+            'flex-1 min-w-0 bg-transparent font-semibold text-[#0B1F3A] placeholder:text-slate-500 dark:placeholder:text-slate-400 placeholder:font-medium outline-none',
+            compact ? 'text-[15px]' : 'text-sm md:text-base'
+          )}
           autoComplete="off"
           aria-label="Search SmashLive"
         />
         {query && (
-          <button onClick={clear} className="shrink-0 text-slate-300 hover:text-slate-500 transition-colors">
+          <button onClick={clear} aria-label="Clear search" className="shrink-0 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors">
             <X className="h-4 w-4" />
           </button>
         )}
@@ -234,12 +243,12 @@ const GlobalSearch: React.FC = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 6 }}
             transition={{ duration: 0.12 }}
-            className="absolute z-50 top-full left-0 right-0 mt-2 bg-white border border-slate-100 rounded-2xl shadow-2xl overflow-hidden max-h-[70vh] overflow-y-auto"
+            className="absolute z-[120] top-full left-0 right-0 mt-2 bg-white border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden max-h-[70vh] overflow-y-auto"
           >
             {/* Quick links (no query) */}
             {showQuick && (
               <div className="p-3 space-y-1">
-                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest px-2 pb-1">Quick Access</p>
+                <p className="text-xs font-black text-slate-500 uppercase tracking-widest px-2 pb-1">Quick Access</p>
                 {QUICK_LINKS.map(link => (
                   <button
                     key={link.route + link.label}
@@ -261,8 +270,8 @@ const GlobalSearch: React.FC = () => {
                   return (
                     <div key={type}>
                       <div className="flex items-center gap-2 px-2 pb-1">
-                        <Icon className="h-3 w-3 text-slate-400" />
-                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
+                        <Icon className="h-3.5 w-3.5 text-slate-500" />
+                        <p className="text-xs font-black text-slate-500 uppercase tracking-widest">
                           {GROUP_LABELS[type]}
                         </p>
                       </div>
@@ -274,10 +283,10 @@ const GlobalSearch: React.FC = () => {
                         >
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-black text-[#0B1F3A] truncate leading-tight">{r.title}</p>
-                            <p className="text-[10px] text-slate-400 font-medium truncate mt-0.5">{r.subtitle}</p>
+                            <p className="text-xs text-slate-500 font-medium truncate mt-0.5">{r.subtitle}</p>
                           </div>
                           {r.badge && (
-                            <span className={cn('shrink-0 text-[8px] font-black uppercase px-2 py-0.5 rounded-full', badgeColor(r.badge))}>
+                            <span className={cn('shrink-0 text-[10px] font-black uppercase px-2 py-0.5 rounded-full', badgeColor(r.badge))}>
                               {r.badge}
                             </span>
                           )}
@@ -292,14 +301,14 @@ const GlobalSearch: React.FC = () => {
             {/* Empty state */}
             {showEmpty && (
               <div className="py-10 text-center">
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">No results for "{query}"</p>
+                <p className="text-xs font-black text-slate-500 uppercase tracking-widest">No results for "{query}"</p>
               </div>
             )}
 
             {/* Error state */}
             {error && (
               <div className="py-8 text-center">
-                <p className="text-[10px] font-black text-red-400 uppercase tracking-widest">Search unavailable. Try again.</p>
+                <p className="text-xs font-black text-red-500 uppercase tracking-widest">Search unavailable. Try again.</p>
               </div>
             )}
           </motion.div>

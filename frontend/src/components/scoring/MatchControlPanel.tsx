@@ -126,8 +126,8 @@ export function MatchControlPanel({
       const result = await fn();
       onMatchUpdate(result.match || result);
       if (successMsg) showSuccess(successMsg);
-    } catch (err: any) {
-      showError(err.message || 'Action failed');
+    } catch (err: unknown) {
+      showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Action failed' : 'Action failed');
     } finally {
       setBusy(false);
     }
@@ -161,7 +161,7 @@ export function MatchControlPanel({
   const events: any[]     = matchData?.events || [];
   const gameEvents        = events.filter(e => e.game === (matchData?.current_game || 1) && e.type === 'point');
 
-  const ScoringTab = () => (
+  const renderScoringTab = () => (
     <div className="space-y-5">
       {/* Quick +1 */}
       {isLive && canControl && (
@@ -282,7 +282,7 @@ export function MatchControlPanel({
 
   const penalties: any[] = matchData?.penalties || [];
 
-  const PenaltiesTab = () => (
+  const renderPenaltiesTab = () => (
     <div className="space-y-5">
       {isActive && canControl && (
         <div>
@@ -376,7 +376,7 @@ export function MatchControlPanel({
   const [newScorerNameInput, setNewScorerNameInput] = useState('');
   const scorerHistory: any[] = matchData?.scorer_history || [];
 
-  const ScorerTab = () => (
+  const renderScorerTab = () => (
     <div className="space-y-5">
       <div className="bg-sky-50 border border-sky-100 rounded-2xl p-4 space-y-1">
         <p className="text-[9px] font-black uppercase tracking-widest text-sky-600">Current Scorer</p>
@@ -442,7 +442,7 @@ export function MatchControlPanel({
   const [dqSide,     setDqSide]      = useState<1 | 2>(1);
   const [walkSide,   setWalkSide]    = useState<1 | 2>(1);
 
-  const MatchTab = () => (
+  const renderMatchTab = () => (
     <div className="space-y-5">
       {/* Normal end */}
       {isActive && isAdmin && (
@@ -568,7 +568,7 @@ export function MatchControlPanel({
   const [courtReason, setCourtReason] = useState('');
   const [endsReason,  setEndsReason]  = useState('');
 
-  const CourtTab = () => (
+  const renderCourtTab = () => (
     <div className="space-y-5">
       <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 space-y-2">
         <p className="text-[9px] font-black uppercase tracking-widest text-slate-500">Current Court</p>
@@ -659,7 +659,7 @@ export function MatchControlPanel({
     { value: 'other',      label: 'Other',            icon: Clock },
   ];
 
-  const BreakTab = () => (
+  const renderBreakTab = () => (
     <div className="space-y-5">
       {activeBreak && (
         <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4 space-y-2">
@@ -754,7 +754,7 @@ export function MatchControlPanel({
   // ── Tab: Info ─────────────────────────────────────────────────────────────
   const auditLog: any[] = (matchData?.audit_log || []);
 
-  const InfoTab = () => (
+  const renderInfoTab = () => (
     <div className="space-y-5">
       {/* Match info */}
       <div>
@@ -808,17 +808,17 @@ export function MatchControlPanel({
 
   // ── Render ────────────────────────────────────────────────────────────────
   const tabContent: Record<TabId, React.ReactElement> = {
-    scoring:   <ScoringTab />,
-    penalties: <PenaltiesTab />,
-    scorer:    <ScorerTab />,
-    match:     <MatchTab />,
-    court:     <CourtTab />,
-    break:     <BreakTab />,
-    info:      <InfoTab />,
+    scoring:   renderScoringTab(),
+    penalties: renderPenaltiesTab(),
+    scorer:    renderScorerTab(),
+    match:     renderMatchTab(),
+    court:     renderCourtTab(),
+    break:     renderBreakTab(),
+    info:      renderInfoTab(),
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-[120] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="bg-white w-full sm:max-w-lg sm:rounded-3xl rounded-t-3xl flex flex-col max-h-[92vh] shadow-2xl">
 
         {/* Header */}
@@ -858,7 +858,7 @@ export function MatchControlPanel({
 
       {/* Confirm dialog */}
       {confirm && (
-        <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 p-4">
           <div className="bg-white rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-2xl">
             <div className="flex items-center gap-3">
               <div className={cn('h-10 w-10 rounded-2xl flex items-center justify-center',

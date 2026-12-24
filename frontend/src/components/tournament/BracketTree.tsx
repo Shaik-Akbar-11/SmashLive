@@ -36,7 +36,8 @@ function roundLabel(round: number, totalRounds: number): string {
 
 function getName(p: any): string {
   if (!p) return 'TBD';
-  return p.name || p.partner_name ? `${p.name}` : 'TBD';
+  if (p.name && p.partner_name) return `${p.name} / ${p.partner_name}`;
+  return p.name || p.partner_name || 'TBD';
 }
 
 const MatchCard = ({

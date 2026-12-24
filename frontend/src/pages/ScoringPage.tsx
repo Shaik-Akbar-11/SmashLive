@@ -5,17 +5,15 @@ import { Badge } from '@/components/ui/badge';
 import {
   Zap, Target, X, ChevronLeft, Loader2, AlertCircle,
   Trophy, StopCircle, Flag, Settings2, PauseCircle, PlayCircle,
-  Award, Heart,
+  Award, Heart, Shield, Rocket,
 } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { showSuccess, showError } from '@/utils/toast';
 import { MatchAPI } from '@/services/api';
+import { getSocket } from '@/hooks/use-socket';
 import { MatchControlPanel } from '@/components/scoring/MatchControlPanel';
-
-const API_URL    = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-const SOCKET_URL = API_URL.replace('/api', '');
 
 // ── Local badminton scoring (offline fallback) ────────────────────────────────
 function localScorePoint(match: any, side: 1 | 2) {
@@ -89,7 +87,7 @@ const ScoringPage = () => {
   const myRole    = myProfile?.role || 'player';
 
   const isCreator = (match: any) => {
-    if (!match?.createdBy) return true;
+    if (!match?.createdBy || !myId) return false;
     return String(match.createdBy) === String(myId) || String(match.createdBy?._id) === String(myId);
   };
 
@@ -133,55 +131,61 @@ const ScoringPage = () => {
     };
     load();
 
-    import('socket.io-client').then(({ io }) => {
-      const socket = io(SOCKET_URL, { transports: ['websocket'] });
-      socketRef.current = socket;
-      socket.emit('match:join', matchId);
+    const socket = getSocket();
+    socketRef.current = socket;
 
-      socket.on('match:state',          (d: any) => setMatchData(d));
-      socket.on('match:completed',      (d: any) => setMatchData(d));
-      socket.on('match:abandoned',      (d: any) => setMatchData(d));
-      socket.on('match:walkover',       (d: any) => setMatchData(d));
-      socket.on('match:retired',        (d: any) => setMatchData(d));
-      socket.on('match:disqualified',   (d: any) => setMatchData(d));
-      socket.on('match:paused',         (d: any) => setMatchData(d));
-      socket.on('match:resumed',        (d: any) => setMatchData(d));
-      socket.on('match:scorer_changed', (d: any) => setMatchData(d));
-      socket.on('match:court_changed',  (d: any) => setMatchData(d));
-      socket.on('match:ends_changed',   (d: any) => setMatchData(d));
-      socket.on('match:penalty',        (d: any) => d?.match && setMatchData(d.match));
-      socket.on('match:score_corrected',(d: any) => setMatchData(d));
-      socket.on('match:settings_changed',(d: any) => setMatchData(d));
-
-      socket.on('score:update', (d: any) => {
-        setMatchData((prev: any) => {
-          if (!prev) return d;
-          const u: any = {};
-          if (d.current_score !== undefined) u.current_score = d.current_score;
-          if (d.sets_won !== undefined && Array.isArray(d.sets_won) &&
-              d.sets_won.length >= 2 && d.sets_won[0] <= 5 && d.sets_won[1] <= 5) {
-            u.sets_won = d.sets_won;
-          }
-          if (d.current_game !== undefined) u.current_game = d.current_game;
-          if (d.game_scores  !== undefined) u.game_scores  = d.game_scores;
-          if (d.serving      !== undefined) u.serving      = d.serving;
-          if (d.status       !== undefined) u.status       = d.status;
-          if (d.winner       !== undefined) u.winner       = d.winner;
-          return { ...prev, ...u };
-        });
-        if (d.matchCompleted)     showSuccess('Match Complete!');
-        else if (d.gameCompleted) showSuccess('Game Complete!');
-      });
-    }).catch(() => {});
-
-    return () => {
-      if (socketRef.current) {
-        socketRef.current.emit('match:leave', matchId);
-        socketRef.current.disconnect();
-        socketRef.current = null;
+    const joinMatchRoom = () => socket.emit('match:join', matchId);
+    const onConnect = () => {
+      joinMatchRoom();
+      if (!isLocalMatch) {
+        MatchAPI.getById(matchId).then(setMatchData).catch(() => {});
       }
     };
-  }, [matchId, navigate]);
+    const onFullState = (d: any) => setMatchData(d);
+    const onPenalty = (d: any) => d?.match && setMatchData(d.match);
+    const onScoreUpdate = (d: any) => {
+      if (d?.matchId && String(d.matchId) !== matchId) return;
+      setMatchData((prev: any) => {
+        if (!prev) return d;
+        const u: any = {};
+        if (d.current_score !== undefined) u.current_score = d.current_score;
+        if (d.sets_won !== undefined && Array.isArray(d.sets_won) &&
+            d.sets_won.length >= 2 && d.sets_won[0] <= 5 && d.sets_won[1] <= 5) {
+          u.sets_won = d.sets_won;
+        }
+        if (d.current_game !== undefined) u.current_game = d.current_game;
+        if (d.game_scores  !== undefined) u.game_scores  = d.game_scores;
+        if (d.serving      !== undefined) u.serving      = d.serving;
+        if (d.status       !== undefined) u.status       = d.status;
+        if (d.winner       !== undefined) u.winner       = d.winner;
+        return { ...prev, ...u };
+      });
+      if (d.matchCompleted)     showSuccess('Match Complete!');
+      else if (d.gameCompleted) showSuccess('Game Complete!');
+    };
+
+    const fullEvents = [
+      'match:state', 'match:completed', 'match:abandoned', 'match:walkover',
+      'match:retired', 'match:disqualified', 'match:paused', 'match:resumed',
+      'match:scorer_changed', 'match:court_changed', 'match:ends_changed',
+      'match:score_corrected', 'match:settings_changed',
+    ];
+
+    joinMatchRoom();
+    socket.on('connect', onConnect);
+    fullEvents.forEach(ev => socket.on(ev, onFullState));
+    socket.on('match:penalty', onPenalty);
+    socket.on('score:update', onScoreUpdate);
+
+    return () => {
+      socket.emit('match:leave', matchId);
+      socket.off('connect', onConnect);
+      fullEvents.forEach(ev => socket.off(ev, onFullState));
+      socket.off('match:penalty', onPenalty);
+      socket.off('score:update', onScoreUpdate);
+      socketRef.current = null;
+    };
+  }, [matchId, navigate, isLocalMatch]);
 
   // ── Scoring handlers ──────────────────────────────────────────────────────
 
@@ -197,15 +201,15 @@ const ScoringPage = () => {
 
     if (!isLocalMatch) {
       try {
-        const res = await MatchAPI.scorePoint(matchId, side, action);
+        const res = await MatchAPI.scorePoint(matchId, side, action.toLowerCase());
         setMatchData(res.match);
         localStorage.setItem(matchId, JSON.stringify(res.match));
         if (res.matchCompleted)     showSuccess('Match Complete!');
         else if (res.gameCompleted) showSuccess('Game Complete!');
         setScoring(false);
         return;
-      } catch (err: any) {
-        showError(err.message || 'Scoring failed');
+      } catch (err: unknown) {
+        showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Scoring failed' : 'Scoring failed');
       }
     }
 
@@ -241,8 +245,8 @@ const ScoringPage = () => {
         showSuccess('Point undone');
         setScoring(false);
         return;
-      } catch (err: any) {
-        showError(err.message || 'Undo failed');
+      } catch (err: unknown) {
+        showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Undo failed' : 'Undo failed');
         setScoring(false);
         return;
       }
@@ -317,8 +321,8 @@ const ScoringPage = () => {
         localStorage.setItem(matchId, JSON.stringify(res));
         showSuccess('Match ended!');
         return;
-      } catch (err: any) {
-        showError(err.message || 'Could not end match');
+      } catch (err: unknown) {
+        showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Could not end match' : 'Could not end match');
         return;
       }
     }
@@ -339,8 +343,8 @@ const ScoringPage = () => {
         localStorage.setItem(matchId, JSON.stringify(res));
         showSuccess('Match abandoned');
         return;
-      } catch (err: any) {
-        showError(err.message || 'Could not abandon match');
+      } catch (err: unknown) {
+        showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Could not abandon match' : 'Could not abandon match');
         return;
       }
     }
@@ -418,7 +422,7 @@ const ScoringPage = () => {
   return (
     <div className="min-h-screen w-full bg-slate-50 pb-28 flex flex-col">
       <Navbar />
-      <main className="flex-1 p-4 space-y-5 max-w-lg mx-auto w-full">
+      <main className="flex-1 px-4 sm:px-6 lg:px-8 xl:px-10 py-5 space-y-5 max-w-lg md:max-w-4xl mx-auto w-full">
 
         {/* Top bar */}
         <div className="flex items-center justify-between">
@@ -461,7 +465,7 @@ const ScoringPage = () => {
                     const res = await MatchAPI.endBreak(matchId!);
                     setMatchData(res);
                     showSuccess('Match resumed');
-                  } catch (err: any) { showError(err.message); }
+                  } catch (err: unknown) { showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message : 'Could not resume match'); }
                 }}
                 className="h-8 px-3 rounded-xl bg-amber-500 text-white text-[9px] font-black uppercase flex items-center gap-1.5">
                 <PlayCircle className="h-3.5 w-3.5" /> Resume
@@ -570,52 +574,70 @@ const ScoringPage = () => {
 
         {/* Scoring buttons */}
         {isLive && canControl && (
-          <div className="grid grid-cols-2 gap-4">
-            {([1, 2] as (1 | 2)[]).map(side => (
-              <div key={side} className="relative h-28">
-                <Button onClick={() => setActiveOverlay(side)} disabled={scoring}
-                  className={cn('w-full h-full rounded-[2.5rem] text-white font-black text-3xl shadow-2xl transition-transform active:scale-95',
-                    side === 1 ? 'bg-sky-500' : 'bg-[#0B1F3A]')}>
-                  {scoring ? <Loader2 className="animate-spin h-8 w-8" /> : '+1'}
-                </Button>
-                <AnimatePresence>
-                  {activeOverlay === side && (
-                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}
-                      className="absolute inset-0 z-50 bg-[#0B1F3A] rounded-[2.5rem] p-3 flex flex-col gap-2 border-2 border-sky-500/50">
-                      <div className="flex justify-between items-center px-3">
-                        <span className="text-[8px] font-black text-sky-400 uppercase">Point Type</span>
-                        <X onClick={() => setActiveOverlay(null)} className="h-4 w-4 text-white/40 cursor-pointer" />
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 flex-1">
-                        {[
-                          { label: 'Smash', icon: Zap },
-                          { label: 'Net',   icon: Target },
-                          { label: 'Error', icon: AlertCircle, red: true },
-                        ].map(({ label, icon: Icon, red }) => (
-                          <button key={label} onClick={() => handlePoint(side, label)}
-                            className={cn('rounded-2xl flex flex-col items-center justify-center gap-1',
-                              red ? 'bg-red-500/10' : 'bg-white/5')}>
-                            <Icon className={cn('h-5 w-5', red ? 'text-red-500' : 'text-sky-400')} />
-                            <span className="text-[7px] font-black text-white uppercase">{label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            ))}
+          <div className="relative">
+            <div className="grid grid-cols-2 gap-4">
+              {([1, 2] as (1 | 2)[]).map(side => (
+                <div key={side} className="h-28">
+                  <Button onClick={() => setActiveOverlay(side)} disabled={scoring}
+                    className={cn('w-full h-full rounded-[2.5rem] text-white font-black text-3xl shadow-2xl transition-transform active:scale-95',
+                      side === 1 ? 'bg-sky-500 hover:bg-sky-600' : 'bg-[#0B1F3A] dark:bg-indigo-600 hover:bg-slate-800')}>
+                    {scoring ? <Loader2 className="animate-spin h-8 w-8" /> : '+1'}
+                  </Button>
+                </div>
+              ))}
+            </div>
+            <AnimatePresence>
+              {activeOverlay !== null && (
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 8 }}
+                  className="absolute inset-0 z-50 bg-[#0B1F3A] rounded-[2.5rem] p-3.5 flex flex-col gap-2 border-2 border-sky-500/60 shadow-2xl"
+                >
+                  <div className="flex justify-between items-center px-2">
+                    <span className="text-[10px] font-black text-sky-400 uppercase tracking-widest">
+                      {activeOverlay === 1 ? p1Name : p2Name} · Point Type
+                    </span>
+                    <button type="button" onClick={() => setActiveOverlay(null)} aria-label="Cancel point" className="p-1 text-white/60 hover:text-white">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-5 gap-2 flex-1">
+                    {[
+                      { label: 'Smash',   action: 'smash',   icon: Zap },
+                      { label: 'Net',     action: 'net',     icon: Target },
+                      { label: 'Defense', action: 'defense', icon: Shield },
+                      { label: 'Ace',     action: 'ace',     icon: Rocket },
+                      { label: 'Error',   action: 'error',   icon: AlertCircle, red: true },
+                    ].map(({ label, action, icon: Icon, red }) => (
+                      <button
+                        key={action}
+                        type="button"
+                        onClick={() => handlePoint(activeOverlay, action)}
+                        className={cn(
+                          'rounded-2xl flex flex-col items-center justify-center gap-1 min-h-[48px] px-1 transition-colors active:scale-95',
+                          red ? 'bg-red-500/15 hover:bg-red-500/25' : 'bg-white/10 hover:bg-sky-500/25'
+                        )}
+                      >
+                        <Icon className={cn('h-4 w-4 sm:h-5 sm:w-5', red ? 'text-red-400' : 'text-sky-400')} />
+                        <span className="text-[9px] sm:text-[10px] font-black text-white uppercase tracking-wide">{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         )}
 
         {/* Completed outcome banner */}
         {isDone && (
           <div className={cn('border-2 rounded-3xl p-6 text-center space-y-3',
-            isAbandoned ? 'bg-orange-50 border-orange-200' :
-            isWalkover  ? 'bg-purple-50 border-purple-200' :
-            isRetired   ? 'bg-amber-50 border-amber-200' :
-            isDQ        ? 'bg-red-50 border-red-200' :
-            'bg-yellow-50 border-yellow-300')}>
+            isAbandoned ? 'bg-orange-50 dark:bg-orange-500/10 border-orange-200 dark:border-orange-500/30' :
+            isWalkover  ? 'bg-purple-50 dark:bg-purple-500/10 border-purple-200 dark:border-purple-500/30' :
+            isRetired   ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30' :
+            isDQ        ? 'bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30' :
+            'bg-yellow-50 dark:bg-yellow-500/10 border-yellow-300 dark:border-yellow-500/30')}>
             <div className={cn('inline-flex items-center gap-2 text-white px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest mb-2',
               isAbandoned ? 'bg-orange-500' : isWalkover ? 'bg-purple-600' : isRetired ? 'bg-amber-500' : isDQ ? 'bg-red-600' : 'bg-slate-700')}>
               {isAbandoned ? <><Flag className="h-3 w-3" /> Abandoned</> :

@@ -2,7 +2,7 @@
  * Pings the backend every 10 minutes to prevent Render free tier from sleeping.
  * Render sleeps after 15 minutes — 10 min interval keeps it always awake.
  */
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5001/api').replace('/api', '');
+const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5001/api').replace(/\/api\/?$/, '');
 
 let started = false;
 
