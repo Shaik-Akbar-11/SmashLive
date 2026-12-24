@@ -120,3 +120,29 @@ app.use(errorHandler);
 httpServer.listen(config.port, () => {
   console.log(`🚀 SmashLive Backend running on port ${config.port}`);
 });
+
+// Graceful shutdown for zero-downtime Render deploys
+const shutdown = (signal: string) => {
+  console.log(`[Server] ${signal} received — shutting down gracefully...`);
+  io.close();
+  httpServer.close(async () => {
+    try {
+      await mongoose.connection.close();
+      console.log('[Server] MongoDB connection closed.');
+    } catch {
+      // ignore close errors during exit
+    }
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10_000).unref();
+};
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('unhandledRejection', (reason) => {
+  console.error('[Server] Unhandled promise rejection:', reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[Server] Uncaught exception:', err);
+  shutdown('uncaughtException');
+});

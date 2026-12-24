@@ -216,18 +216,19 @@ export function computeCareerAndBadges(params: {
       }
     }
 
-    // If no events were tagged, fall back safely so we don't inflate accumulator/iron-wall
+    // Require meaningful tagged-event coverage so a single tagged point doesn't distort consistency badges
     const myEffectivePoints = Math.max(myPtsMatch, myMatchTaggedEvents);
-    const hasMatchEvents = events.length > 0;
+    const minTaggedRequired = Math.min(10, Math.max(4, Math.floor(myPtsMatch * 0.4)));
+    const hasReliableTags = myMatchTaggedEvents >= minTaggedRequired;
 
-    if (isNormal && hasMatchEvents && myEffectivePoints >= 20) {
+    if (isNormal && hasReliableTags && myEffectivePoints >= 20) {
       const errRate = (myMatchErrors / Math.max(1, myMatchTaggedEvents)) * 100;
       if (errRate <= 15) accumulatorMatches++;
     }
-    if (isNormal && hasMatchEvents && myEffectivePoints >= 15 && myMatchErrors <= 2) {
+    if (isNormal && hasReliableTags && myEffectivePoints >= 15 && myMatchErrors <= 2) {
       ironWallMatches++;
     }
-    if (isNormal && won && hasMatchEvents && oppMatchErrors >= 8 && myMatchErrors <= 4) {
+    if (isNormal && won && events.length > 0 && oppMatchErrors >= 8 && myMatchErrors <= 4) {
       attritionDefenseWins++;
     }
   }
