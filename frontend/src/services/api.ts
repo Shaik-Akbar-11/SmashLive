@@ -8,12 +8,6 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
 const getToken = () => localStorage.getItem('authToken');
 
-const headers = (extra: Record<string, string> = {}) => ({
-  'Content-Type': 'application/json',
-  ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
-  ...extra,
-});
-
 // Auth endpoints get 35s (Render free tier cold-starts take up to ~30s).
 // All other requests get 15s.
 const TIMEOUT_AUTH = 35_000;
@@ -22,6 +16,7 @@ const TIMEOUT_DEFAULT = 15_000;
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const isAuthPath = path.startsWith('/auth/');
   const timeoutMs  = isAuthPath ? TIMEOUT_AUTH : TIMEOUT_DEFAULT;
+  const sentToken  = getToken();
 
   const controller = new AbortController();
   const timeout    = setTimeout(() => controller.abort(), timeoutMs);
@@ -29,7 +24,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const res = await fetch(`${API_URL}${path}`, {
       ...options,
       signal: controller.signal,
-      headers: { ...headers(), ...(options.headers as Record<string, string> || {}) },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(sentToken ? { Authorization: `Bearer ${sentToken}` } : {}),
+        ...(options.headers as Record<string, string> || {}),
+      },
     });
     const text = await res.text();
     let data: any = null;
@@ -41,9 +40,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       }
     }
     if (!res.ok) {
-      // Only clear the session when the server explicitly confirms the token
-      // is invalid — never on network errors, timeouts, or 5xx responses.
-      if (res.status === 401 && !isAuthPath) {
+      // Only clear the session if THIS request sent the currently active token
+      // and the server explicitly returned 401. Prevents stale in-flight requests
+      // or unauthenticated calls from wiping a valid session.
+      if (res.status === 401 && !isAuthPath && sentToken && sentToken === getToken()) {
         localStorage.removeItem('authToken');
         localStorage.removeItem('isLoggedIn');
         localStorage.removeItem('userProfile');

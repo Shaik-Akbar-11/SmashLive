@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useNotifications } from "@/hooks/use-notifications";
 import { startKeepAlive } from "@/hooks/use-keep-alive";
@@ -48,6 +48,7 @@ const AppInner = () => {
   useNotifications();
   useTheme(); // ensures theme is reactive within the app tree
   const location = useLocation();
+  const navigate = useNavigate();
 
   // Dynamic page title based on route
   useEffect(() => {
@@ -111,18 +112,33 @@ const AppInner = () => {
       try {
         const profile = await AuthService.getProfile();
         if (profile === null) {
-          // Server said the token is bad — log out cleanly
+          // Server returned 401 confirming the token is invalid/revoked
           AuthService.logout();
-          window.location.href = '/login';
+          const publicPaths = ['/', '/login', '/tournaments', '/players', '/rankings', '/news', '/live-match/active'];
+          const isPublic =
+            publicPaths.includes(window.location.pathname) ||
+            window.location.pathname.startsWith('/tournament/') ||
+            window.location.pathname.startsWith('/broadcast/') ||
+            window.location.pathname.startsWith('/match/') ||
+            window.location.pathname.startsWith('/register/') ||
+            (window.location.pathname.startsWith('/player/') && window.location.pathname !== '/player/me' && window.location.pathname !== '/player/edit');
+          if (!isPublic) {
+            navigate('/login', { replace: true });
+          }
+        } else {
+          // Keep cached profile fresh without overwriting the token
+          const currentToken = AuthService.getToken();
+          if (currentToken) {
+            AuthService.setLocalSession({ ...profile, token: currentToken });
+          }
         }
-        // profile returned successfully — session is valid, do nothing
       } catch {
         // Network error / timeout / backend down — keep the user logged in
         // and use the cached profile from localStorage
       }
     };
     validate();
-  }, []);
+  }, [navigate]);
 
   return (
     <AppShell>

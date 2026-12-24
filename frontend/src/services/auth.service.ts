@@ -105,9 +105,9 @@ export const AuthService = {
     const res = await authFetch(`${API_URL}/auth/profile`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    // Only confirmed auth rejections mean the token is invalid.
-    // Throw on 5xx / transient server failures so AppInner keeps the session.
-    if (res.status === 401 || res.status === 403) return null;
+    // Only confirmed 401 means the token itself is invalid/expired/revoked.
+    // Throw on 403/5xx/transient errors so AppInner keeps the session alive.
+    if (res.status === 401) return null;
     if (!res.ok) throw new Error(`Profile request failed (${res.status})`);
     return await res.json();
   },
@@ -131,6 +131,11 @@ export const AuthService = {
     try {
       localStorage.setItem('isLoggedIn', 'true');
       if (token) localStorage.setItem('authToken', token);
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      // Write profile separately so a large base64 avatar never blocks saving authToken
       localStorage.setItem('userProfile', JSON.stringify(profileWithoutToken));
     } catch {
       // Avoid uncaught QuotaExceededError on devices with tight storage limits
@@ -173,7 +178,24 @@ export const AuthService = {
   },
 
   getToken(): string | null {
-    return localStorage.getItem('authToken');
+    try {
+      const token = localStorage.getItem('authToken');
+      if (token) return token;
+      // Seamless migration for older sessions that stored token only inside userProfile
+      const raw = localStorage.getItem('userProfile');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.token && typeof parsed.token === 'string') {
+          localStorage.setItem('authToken', parsed.token);
+          const { token: _legacy, ...rest } = parsed;
+          localStorage.setItem('userProfile', JSON.stringify(rest));
+          return parsed.token;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return null;
   },
 
   isLoggedIn(): boolean {
