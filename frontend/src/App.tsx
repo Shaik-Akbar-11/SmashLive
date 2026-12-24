@@ -33,12 +33,13 @@ import MyCircuits from "./pages/MyCircuits";
 import MatchScorecard from "./pages/MatchScorecard";
 import Players from "./pages/Players";
 import NotFound from "./pages/NotFound";
-import BottomNav from "./components/layout/BottomNav";
+import AppShell from "./components/layout/AppShell";
+import { safeJsonParse } from "@/lib/utils";
 
 const queryClient = new QueryClient();
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
-  const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
+  const isLoggedIn = AuthService.isLoggedIn() && Boolean(AuthService.getToken());
   if (!isLoggedIn) return <Navigate to="/login" replace />;
   return <>{children}</>;
 };
@@ -62,6 +63,7 @@ const AppInner = () => {
       '/tournaments/create': 'Create Tournament | SmashLive',
       '/players':            'Players | SmashLive',
       '/player/me':          'My Profile | SmashLive',
+      '/player/edit':        'Edit Profile | SmashLive',
       '/rankings':           'Rankings | SmashLive',
       '/news':               'News | SmashLive',
       '/broadcast/create':   'Create Broadcast | SmashLive',
@@ -86,7 +88,7 @@ const AppInner = () => {
     startKeepAlive();
     // Clean up stale local match cache (older than 24h)
     const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
-    const cached = JSON.parse(localStorage.getItem('cache_matches_live') || '[]');
+    const cached = safeJsonParse<any[]>(localStorage.getItem('cache_matches_live'), []);
     const fresh = cached.filter((m: any) =>
       new Date(m.createdAt || 0).getTime() > oneDayAgo && m.status === 'live' && !m.winner
     );
@@ -123,7 +125,7 @@ const AppInner = () => {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <AppShell>
       <Routes>
         <Route path="/"                    element={<Index />} />
         <Route path="/login"               element={<Login />} />
@@ -152,8 +154,7 @@ const AppInner = () => {
         <Route path="/register/:slug"      element={<RegisterParticipant />} />
         <Route path="*"                    element={<NotFound />} />
       </Routes>
-      <BottomNav />
-    </div>
+    </AppShell>
   );
 };
 

@@ -1,94 +1,28 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, X, Trophy, Zap, Clock } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import Logo from './Logo';
 import { ThemeToggle } from './ThemeToggle';
+import { NotificationBell } from './NotificationBell';
+import { isStandaloneRoute } from './navConfig';
+import GlobalSearch from '@/components/dashboard/GlobalSearch';
 
-interface Notification {
-  id: string;
-  message: string;
-  time: Date;
-  read: boolean;
-  type: 'match_reminder' | 'match_started' | 'match_completed' | 'score' | 'tournament_next_match';
-  link?: string;
-}
-
-const STORAGE_KEY = 'smashlive_notifications';
-
-const loadStored = (): Notification[] => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw).map((n: any) => ({ ...n, time: new Date(n.time) }));
-  } catch { return []; }
-};
-
-const saveStored = (notifs: Notification[]) => {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(notifs)); } catch {}
-};
+const DESKTOP_PUBLIC_LINKS = [
+  { label: 'Live Matches', path: '/live-match/active' },
+  { label: 'Tournaments', path: '/tournaments' },
+  { label: 'Rankings', path: '/rankings' },
+  { label: 'Players', path: '/players' },
+  { label: 'News', path: '/news' },
+];
 
 const Navbar = () => {
-  const [isScrolled, setIsScrolled]     = useState(false);
-  const [isLoggedIn, setIsLoggedIn]     = useState(false);
-  const [userName, setUserName]         = useState("Athlete");
-  const [userImage, setUserImage]       = useState("");
-  const [showNotifs, setShowNotifs]     = useState(false);
-  const [notifications, setNotifications] = useState<Notification[]>(loadStored);
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [userName, setUserName] = useState('Athlete');
+  const [userImage, setUserImage] = useState('');
   const location = useLocation();
-  const navigate = useNavigate();
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  const unread = notifications.filter(n => !n.read).length;
-
-  const updateNotifs = (next: Notification[]) => {
-    setNotifications(next);
-    saveStored(next);
-  };
-
-  const addNotification = (msg: string, type: Notification['type'], link?: string) => {
-    setNotifications(prev => {
-      const next = [{
-        id: String(Date.now()),
-        message: msg,
-        time: new Date(),
-        read: false,
-        type,
-        link,
-      }, ...prev].slice(0, 20);
-      saveStored(next);
-      return next;
-    });
-  };
-
-  const markAllRead = () => {
-    setNotifications(prev => {
-      const next = prev.map(n => ({ ...n, read: true }));
-      saveStored(next);
-      return next;
-    });
-  };
-
-  // Listen for in-app notification events from use-notifications
-  useEffect(() => {
-    const handler = (e: any) => {
-      addNotification(e.detail.message, e.detail.type || 'match_started', e.detail.link);
-    };
-    window.addEventListener('smashlive:notification', handler);
-    return () => window.removeEventListener('smashlive:notification', handler);
-  }, []);
-
-  // Close panel when clicking outside
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        setShowNotifs(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
+  const isStandalone = isStandaloneRoute(location.pathname);
 
   const checkAuth = () => {
     const authStatus = localStorage.getItem('isLoggedIn') === 'true';
@@ -97,9 +31,15 @@ const Navbar = () => {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        setUserName(parsed.name || "Athlete");
-        setUserImage(parsed.avatar || parsed.image || "");
-      } catch (e) { console.error("Profile error"); }
+        setUserName(parsed.name || 'Athlete');
+        setUserImage(parsed.avatar || parsed.image || '');
+      } catch {
+        setUserName('Athlete');
+        setUserImage('');
+      }
+    } else {
+      setUserName('Athlete');
+      setUserImage('');
     }
   };
 
@@ -114,102 +54,78 @@ const Navbar = () => {
     };
   }, [location.pathname]);
 
-  const iconForType = (type: Notification['type']) => {
-    if (type === 'match_reminder') return <Clock className="h-3.5 w-3.5 text-amber-500" />;
-    if (type === 'match_completed') return <Trophy className="h-3.5 w-3.5 text-yellow-500" />;
-    if (type === 'tournament_next_match') return <Trophy className="h-3.5 w-3.5 text-sky-500" />;
-    return <Zap className="h-3.5 w-3.5 text-sky-500" />;
-  };
-
-  const timeAgo = (d: Date) => {
-    const mins = Math.floor((Date.now() - d.getTime()) / 60000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
-    return `${Math.floor(mins / 60)}h ago`;
-  };
-
   return (
-    <nav className={cn(
-      "sticky top-0 z-[100] w-full h-[56px] flex items-center transition-all px-4 border-b",
-      isScrolled
-        ? "bg-background/95 backdrop-blur-md border-border shadow-sm"
-        : "bg-background border-transparent"
-    )}>
-      <div className="w-full flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-2 group">
-          <Logo className="h-8 w-8" />
-          <span className="text-[18px] font-black tracking-tighter text-foreground uppercase">
+    <nav
+      className={cn(
+        'sticky top-0 z-[100] w-full h-[56px] md:h-[72px] flex items-center transition-all px-4 md:px-6 lg:px-8 border-b',
+        !isStandalone && 'md:hidden',
+        isScrolled
+          ? 'bg-background/95 backdrop-blur-md border-border shadow-sm'
+          : 'bg-background border-border/60'
+      )}
+    >
+      <div className="w-full flex items-center justify-between gap-3 lg:gap-6">
+        <Link to="/" className="flex items-center gap-2.5 group shrink-0">
+          <Logo className="h-8 w-8 md:h-9 md:w-9" />
+          <span className="text-[18px] md:text-[21px] font-black tracking-tighter text-foreground uppercase">
             Smash<span className="text-sky-500">Live</span>
           </span>
         </Link>
 
-        <div className="flex items-center gap-1">
-          {/* Theme toggle */}
+        {/* Desktop navigation links + search on standalone public landing header */}
+        {isStandalone && (
+          <>
+            <div className="hidden md:flex items-center gap-1 lg:gap-2 shrink-0">
+              {DESKTOP_PUBLIC_LINKS.map((link) => (
+                <Link
+                  key={link.path}
+                  to={link.path}
+                  className="px-3 lg:px-4 py-2 rounded-lg text-[15px] font-bold text-foreground/75 hover:text-foreground hover:bg-muted transition-colors whitespace-nowrap"
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+
+            <div className="hidden xl:block flex-1 max-w-md min-w-[240px]">
+              <GlobalSearch compact />
+            </div>
+          </>
+        )}
+
+        <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
           <ThemeToggle />
-
-          {/* Notification bell */}
-          <div className="relative" ref={panelRef}>
-            <button
-              onClick={() => { setShowNotifs(v => !v); if (!showNotifs) markAllRead(); }}
-              className="relative p-2 text-foreground/60 hover:bg-muted rounded-full transition-all"
-            >
-              <Bell className="h-5 w-5" />
-              {unread > 0 && (
-                <span className="absolute top-1.5 right-1.5 h-2 w-2 bg-red-500 rounded-full border-2 border-background" />
-              )}
-            </button>
-
-            {/* Notification panel */}
-            {showNotifs && (
-              <div className="absolute right-0 top-10 w-80 bg-card rounded-2xl shadow-2xl border border-border z-50 overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-                  <span className="text-[10px] font-black text-foreground uppercase tracking-widest">Notifications</span>
-                  <button onClick={() => setShowNotifs(false)}>
-                    <X className="h-4 w-4 text-muted-foreground" />
-                  </button>
-                </div>
-
-                {notifications.length === 0 ? (
-                  <div className="py-8 text-center">
-                    <Bell className="h-6 w-6 text-muted-foreground/30 mx-auto mb-2" />
-                    <p className="text-[10px] font-black text-muted-foreground uppercase italic">No notifications yet</p>
-                  </div>
-                ) : (
-                  <div className="max-h-72 overflow-y-auto">
-                    {notifications.map(n => (
-                      <div
-                        key={n.id}
-                        onClick={() => { if (n.link) { setShowNotifs(false); navigate(n.link); } }}
-                        className={cn(
-                          'flex items-start gap-3 px-4 py-3 border-b border-border last:border-0 transition-colors',
-                          !n.read && 'bg-sky-50/50 dark:bg-sky-900/20',
-                          n.link ? 'cursor-pointer hover:bg-muted' : 'cursor-default'
-                        )}
-                      >
-                        <div className="mt-0.5 shrink-0">{iconForType(n.type)}</div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-[11px] font-bold text-foreground leading-tight">{n.message}</p>
-                          <p className="text-[9px] font-black text-muted-foreground uppercase mt-1">{timeAgo(n.time)}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          <NotificationBell />
 
           {isLoggedIn ? (
-            <Link to="/player/me">
-              <Avatar className="h-8 w-8 border-2 border-border shadow-sm">
-                <AvatarImage src={userImage} />
-                <AvatarFallback className="text-[10px] font-black bg-muted text-foreground">
-                  {userName.split(' ').map(n => n[0]).join('').toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-            </Link>
+            <div className="flex items-center gap-2">
+              {isStandalone && (
+                <Link
+                  to="/dashboard"
+                  className="hidden md:inline-flex items-center text-sm font-black uppercase tracking-wider bg-[#0B1F3A] dark:bg-sky-500 text-white px-5 py-2.5 rounded-xl hover:bg-sky-600 transition-colors whitespace-nowrap"
+                >
+                  Open Dashboard
+                </Link>
+              )}
+              <Link to="/player/me">
+                <Avatar className="h-9 w-9 border-2 border-border shadow-sm">
+                  <AvatarImage src={userImage} />
+                  <AvatarFallback className="text-xs font-black bg-muted text-foreground">
+                    {userName
+                      .split(' ')
+                      .filter(Boolean)
+                      .map((n) => n[0])
+                      .join('')
+                      .toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+              </Link>
+            </div>
           ) : (
-            <Link to="/login" className="text-[12px] font-black text-foreground uppercase tracking-wider bg-muted px-4 py-2 rounded-lg hover:bg-muted/80 transition-colors">
+            <Link
+              to="/login"
+              className="text-xs md:text-sm font-black text-white uppercase tracking-wider bg-[#0B1F3A] dark:bg-sky-500 px-4 md:px-5 py-2 md:py-2.5 rounded-xl hover:bg-sky-600 transition-colors whitespace-nowrap"
+            >
               Login
             </Link>
           )}
