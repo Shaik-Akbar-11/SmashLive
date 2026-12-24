@@ -62,11 +62,33 @@ const otpCreate = async (data: any) => {
   return doc;
 };
 
+const otpFindOneAndUpdate = async (q: any, update: any, _opts?: any) => {
+  const doc = otpsStore.find(o => {
+    if (q._id      !== undefined && String(o._id) !== String(q._id)) return false;
+    if (q.email    !== undefined && o.email    !== q.email)          return false;
+    if (q.verified !== undefined && o.verified !== q.verified)       return false;
+    if (q.expiresAt?.$gt && o.expiresAt <= q.expiresAt.$gt)          return false;
+    if (q.attempts?.$lt  !== undefined && o.attempts >= q.attempts.$lt) return false;
+    return true;
+  });
+  if (!doc) return null;
+  if (update?.$inc) {
+    for (const [k, v] of Object.entries(update.$inc)) {
+      doc[k] = (Number(doc[k]) || 0) + Number(v);
+    }
+  }
+  if (update?.$set) {
+    Object.assign(doc, update.$set);
+  }
+  return doc;
+};
+
 jest.mock('../models/Otp', () => ({
   Otp: {
-    findOne:    jest.fn(otpFindOne),
-    deleteMany: jest.fn(otpDeleteMany),
-    create:     jest.fn(otpCreate),
+    findOne:         jest.fn(otpFindOne),
+    findOneAndUpdate: jest.fn(otpFindOneAndUpdate),
+    deleteMany:      jest.fn(otpDeleteMany),
+    create:          jest.fn(otpCreate),
   },
 }));
 

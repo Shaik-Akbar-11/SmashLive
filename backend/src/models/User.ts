@@ -27,6 +27,7 @@ export interface IUser extends Document {
   avatar?: string;
   followers: mongoose.Types.ObjectId[];
   following: mongoose.Types.ObjectId[];
+  tokenVersion?: number;
 }
 
 const userSchema = new mongoose.Schema<IUser>({
@@ -52,6 +53,7 @@ const userSchema = new mongoose.Schema<IUser>({
   avatar:             { type: String, default: '' },
   followers:          [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   following:          [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+  tokenVersion:       { type: Number, default: 0 },
   rankingPoints:      { type: Number, default: 0, index: true },
   matchesPlayed:      { type: Number, default: 0 },
   matchesWon:         { type: Number, default: 0 },

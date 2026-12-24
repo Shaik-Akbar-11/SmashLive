@@ -72,8 +72,13 @@ export const sendOtp = async (rawEmail: string): Promise<void> => {
   });
 
   // Provider failure surfaces as "Unable to send OTP. Please try again."
-  // Technical details are logged inside the provider — never the OTP itself
-  await emailProvider.sendOtpEmail(email, otp);
+  // Clean up the newly created OTP record if sending fails so the user isn't locked out by cooldown.
+  try {
+    await emailProvider.sendOtpEmail(email, otp);
+  } catch (err) {
+    await Otp.deleteMany({ email });
+    throw err;
+  }
 };
 
 /**
@@ -94,33 +99,46 @@ export const verifyOtp = async (rawEmail: string, otp: string): Promise<boolean>
 
   const email = normalizeEmail(rawEmail);
 
-  const record = await Otp.findOne({
-    email,
-    verified:  false,
-    expiresAt: { $gt: new Date() },
-  });
+  // Atomic attempt increment enforces strict MAX_ATTEMPTS lockout under concurrent bursts
+  const record = await Otp.findOneAndUpdate(
+    {
+      email,
+      verified:  false,
+      expiresAt: { $gt: new Date() },
+      attempts:  { $lt: MAX_ATTEMPTS },
+    },
+    { $inc: { attempts: 1 } },
+    { returnDocument: 'after' }
+  );
 
   if (!record) {
+    // Distinguish lockout from missing/expired OTP
+    const existing = await Otp.findOne({
+      email,
+      verified:  false,
+      expiresAt: { $gt: new Date() },
+    });
+    if (existing && existing.attempts >= MAX_ATTEMPTS) {
+      await Otp.deleteMany({ email });
+      throw new Error('Too many attempts. Please try again later.');
+    }
     throw new Error('Invalid or expired OTP.');
   }
-
-  if (record.attempts >= MAX_ATTEMPTS) {
-    await Otp.deleteMany({ email });
-    throw new Error('Too many attempts. Please try again later.');
-  }
-
-  // Increment attempt counter before checking (prevents timing-based enumeration)
-  record.attempts += 1;
-  await record.save();
 
   const isMatch = await record.verifyOtp(otp);
   if (!isMatch) {
     throw new Error('Invalid or expired OTP.');
   }
 
-  // Mark as used — single use, cannot be replayed
-  record.verified = true;
-  await record.save();
+  // Atomic single-use consumption prevents OTP replay across parallel requests
+  const consumed = await Otp.findOneAndUpdate(
+    { _id: record._id, verified: false },
+    { $set: { verified: true } },
+    { returnDocument: 'after' }
+  );
+  if (!consumed) {
+    throw new Error('Invalid or expired OTP.');
+  }
 
   return true;
 };

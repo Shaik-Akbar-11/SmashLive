@@ -2,20 +2,31 @@ import express from 'express';
 import { authController } from '../controllers/auth.controller';
 import { protect } from '../middlewares/auth.middleware';
 import { validate } from '../middlewares/validate.middleware';
+import { otpSendLimiter, authAttemptLimiter } from '../middlewares/rateLimit.middleware';
 import { sendOtpSchema, registerSchema, loginSchema } from '../validations/auth.validation';
 import { User } from '../models/User';
 
 const router = express.Router();
 
-router.post('/send-otp', validate(sendOtpSchema), authController.sendOtp);
-router.post('/register', validate(registerSchema), authController.register);
-router.post('/login',    validate(loginSchema),    authController.login);
+router.post('/send-otp', otpSendLimiter,     validate(sendOtpSchema), authController.sendOtp);
+router.post('/register', authAttemptLimiter, validate(registerSchema), authController.register);
+router.post('/login',    authAttemptLimiter, validate(loginSchema),    authController.login);
 router.get('/profile',   protect,                  authController.profile);
+
+// POST /api/auth/logout — revokes active sessions by incrementing tokenVersion
+router.post('/logout', protect, async (req: any, res) => {
+  try {
+    await User.findByIdAndUpdate(req.user._id, { $inc: { tokenVersion: 1 } });
+    res.json({ message: 'Logged out successfully' });
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+});
 
 // GET /api/auth/check-email?email=x
 // Returns whether an account exists for this email.
 // Same response time for known/unknown (no extra DB-lookup timing leak beyond what login already does).
-router.get('/check-email', async (req, res) => {
+router.get('/check-email', authAttemptLimiter, async (req, res) => {
   try {
     const email = (req.query.email as string || '').trim().toLowerCase();
     if (!email) return res.status(400).json({ message: 'email is required' });
@@ -37,8 +48,27 @@ router.patch('/profile', protect, async (req: any, res) => {
     const update: any = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
 
-    const user = await User.findByIdAndUpdate(req.user._id, update, { new: true })
-      .select('-__v')
+    if (update.name !== undefined) {
+      if (typeof update.name !== 'string' || !update.name.trim() || update.name.trim().length > 80) {
+        return res.status(400).json({ message: 'Name must be between 1 and 80 characters' });
+      }
+      update.name = update.name.trim();
+    }
+    if (update.age !== undefined && update.age !== null) {
+      const ageNum = Number(update.age);
+      if (!Number.isInteger(ageNum) || ageNum < 5 || ageNum > 120) {
+        return res.status(400).json({ message: 'Age must be a valid number between 5 and 120' });
+      }
+      update.age = ageNum;
+    }
+    if (update.playingLevel !== undefined && update.playingLevel !== '' &&
+        !['beginner', 'intermediate', 'advanced', 'professional'].includes(update.playingLevel)) {
+      return res.status(400).json({ message: 'Invalid playing level' });
+    }
+    if (update.playingLevel === '') delete update.playingLevel;
+
+    const user = await User.findByIdAndUpdate(req.user._id, update, { returnDocument: 'after', runValidators: true })
+      .select('-__v -tokenVersion')
       .lean();
     if (!user) return res.status(404).json({ message: 'User not found' });
     res.json(user);

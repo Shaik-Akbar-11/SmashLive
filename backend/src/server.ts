@@ -15,6 +15,7 @@ import analyticsRoutes from './routes/analytics.routes';
 import entityRoutes from './routes/entity.routes';
 import searchRoutes from './routes/search.routes';
 import { notFound, errorHandler } from './middlewares/error.middleware';
+import { apiLimiter, searchLimiter } from './middlewares/rateLimit.middleware';
 import { initMatchSockets } from './sockets/match.socket';
 import { config, validateConfig } from './config';
 import { setEmailProvider } from './services/otp.service';
@@ -54,13 +55,16 @@ setReminderEmailProvider(provider);
 const app = express();
 const httpServer = createServer(app);
 
+const isProd = process.env.NODE_ENV === 'production';
 const allowedOrigins = [
   // Production Vercel frontend — always allowed
   'https://smash-live.vercel.app',
-  // Local development
-  'http://localhost:5173',
-  'http://localhost:8080',
-  'http://localhost:3000',
+  // Local development origins only outside production
+  ...(!isProd ? [
+    'http://localhost:5173',
+    'http://localhost:8080',
+    'http://localhost:3000',
+  ] : []),
   // Optional override via Render env var (additional origin, e.g. custom domain)
   process.env.FRONTEND_URL || '',
 ].filter(Boolean);
@@ -69,9 +73,10 @@ const io = new Server(httpServer, {
   cors: { origin: allowedOrigins, credentials: true },
 });
 
+app.set('trust proxy', 1);
 app.use(helmet());
 app.use(cors({ origin: allowedOrigins, credentials: true }));
-app.use(express.json());
+app.use(express.json({ limit: '100kb' }));
 
 connectDB();
 
@@ -81,16 +86,18 @@ startMatchReminderJob(io);
 // Auto-close tournament registrations when deadline passes
 startRegistrationDeadlineJob();
 
-// GET /health
+// GET /health — returns 503 if database is disconnected (safe for Render health checks)
 app.get('/health', (_req, res) => {
-  res.json({
-    status: 'ok',
-    db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-    emailProvider: process.env.BREVO_API_KEY ? 'brevo' : 'console',
-    emailFrom: process.env.EMAIL_FROM || 'not set',
+  const dbReady = mongoose.connection.readyState === 1;
+  res.status(dbReady ? 200 : 503).json({
+    status: dbReady ? 'ok' : 'degraded',
+    db: dbReady ? 'connected' : 'disconnected',
   });
 });
 app.get('/', (_req, res) => res.json({ status: 'SmashLive API running' }));
+
+// Global rate limiting fallback
+app.use('/api', apiLimiter);
 
 // API Routes
 app.use('/api/auth',        authRoutes);
@@ -100,7 +107,7 @@ app.use('/api/matches',     matchRoutes);
 app.use('/api/users',       userRoutes);
 app.use('/api/analytics',   analyticsRoutes);
 app.use('/api/entities',    entityRoutes);
-app.use('/api/search',      searchRoutes);
+app.use('/api/search',      searchLimiter, searchRoutes);
 
 app.set('io', io);
 

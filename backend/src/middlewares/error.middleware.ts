@@ -7,9 +7,13 @@ export const notFound = (req: Request, res: Response) => {
 };
 
 export const errorHandler = (err: any, req: Request, res: Response, next: NextFunction) => {
-  const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
+  const errStatus = typeof err.statusCode === 'number' ? err.statusCode
+    : typeof err.status === 'number' ? err.status
+    : null;
+  const statusCode = errStatus || (res.statusCode === 200 ? 500 : res.statusCode);
+  const isProd = process.env.NODE_ENV === 'production';
   res.status(statusCode).json({
-    message: err.message || 'Internal Server Error',
-    stack: process.env.NODE_ENV === 'production' ? undefined : err.stack
+    message: isProd && statusCode >= 500 ? 'Internal Server Error' : (err.message || 'Internal Server Error'),
+    stack: isProd ? undefined : err.stack,
   });
 };

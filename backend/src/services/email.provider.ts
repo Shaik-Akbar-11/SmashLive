@@ -27,24 +27,39 @@ export class BrevoEmailProvider implements EmailProvider {
   }
 
   async sendEmail(email: string, subject: string, html: string): Promise<void> {
-    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'api-key': this.apiKey,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: JSON.stringify({
-        sender: { name: this.fromName, email: this.from },
-        to: [{ email }],
-        subject,
-        htmlContent: html,
-      }),
-    });
+    let res: Response;
+    try {
+      res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': this.apiKey,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: this.fromName, email: this.from },
+          to: [{ email }],
+          subject,
+          htmlContent: html,
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (err: unknown) {
+      const name = err instanceof Error ? err.name : 'Error';
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[Email] Brevo network/timeout error (${name}): ${msg}`);
+      if (name === 'TimeoutError' || name === 'AbortError') {
+        throw new Error('Email service timed out. Please try again in a moment.');
+      }
+      throw new Error('Email service is temporarily unreachable. Please try again shortly.');
+    }
 
     if (!res.ok) {
       const body = await res.text().catch(() => '(unreadable)');
       console.error(`[Email] Brevo error ${res.status}: ${body}`);
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('Email service authentication failed. Please contact support.');
+      }
       throw new Error('Unable to send email. Please try again.');
     }
   }

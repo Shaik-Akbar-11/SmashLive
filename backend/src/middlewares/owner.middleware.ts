@@ -21,8 +21,10 @@ export const matchOwner = async (req: any, res: Response, next: NextFunction) =>
     // Admins and referees always pass
     if (role === 'admin' || role === 'referee') return next();
 
-    // No creator set — legacy match, allow
-    if (!(match as any).createdBy) return next();
+    // No creator set — fail closed (admin/referee only)
+    if (!(match as any).createdBy) {
+      return res.status(403).json({ message: 'Only a referee or admin can control legacy matches without an owner' });
+    }
 
     // Creator passes
     if (String((match as any).createdBy) === userId) return next();
@@ -49,7 +51,9 @@ export const matchAdmin = async (req: any, res: Response, next: NextFunction) =>
     const role   = req.user.role;
 
     if (role === 'admin' || role === 'referee') return next();
-    if (!(match as any).createdBy) return next();
+    if (!(match as any).createdBy) {
+      return res.status(403).json({ message: 'Only a referee or admin can manage legacy matches without an owner' });
+    }
     if (String((match as any).createdBy) === userId) return next();
 
     return res.status(403).json({ message: 'Only the match creator, referee, or admin can perform this action' });

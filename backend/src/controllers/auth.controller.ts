@@ -15,11 +15,20 @@ export const authController = {
       // Identical response regardless of whether email exists
       res.json({ message: 'If that email is valid, an OTP has been sent.' });
     } catch (error: any) {
-      // Canonical user-facing messages only
-      const msg = error.message === 'Please wait before requesting another OTP.'
-        ? error.message
+      const msg = error?.message || '';
+      console.error('[Auth] sendOtp failed:', error?.name || 'Error', msg);
+      // Preserve explicit safe user-facing messages (never log or return OTP/secrets)
+      const safeMessages = [
+        'Please wait before requesting another OTP.',
+        'Email service timed out. Please try again in a moment.',
+        'Email service is temporarily unreachable. Please try again shortly.',
+        'Email service authentication failed. Please contact support.',
+      ];
+      const publicMsg = safeMessages.includes(msg)
+        ? msg
         : 'Unable to send OTP. Please try again.';
-      res.status(400).json({ message: msg });
+      const status = msg.includes('timed out') || msg.includes('unreachable') ? 503 : 400;
+      res.status(status).json({ message: publicMsg });
     }
   },
 

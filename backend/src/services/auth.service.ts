@@ -3,9 +3,9 @@ import { User } from '../models/User';
 import { config } from '../config';
 import { normalizeEmail } from './otp.service';
 
-const generateToken = (id: string) => {
+const generateToken = (id: string, tokenVersion = 0) => {
   return jwt.sign(
-    { id },
+    { id, tv: tokenVersion },
     config.jwtSecret,
     { expiresIn: config.jwtExpire as `${number}${'s'|'m'|'h'|'d'|'w'|'y'}` | number }
   );
@@ -104,7 +104,7 @@ export const AuthService = {
   },
 
   async getProfile(userId: string) {
-    const user = await User.findById(userId).select('-__v').lean();
+    const user = await User.findById(userId).select('-__v -tokenVersion').lean();
     if (!user) throw new Error('User not found');
     return user;
   },
@@ -121,6 +121,6 @@ function buildProfile(user: InstanceType<typeof User>) {
     role:               user.role,
     smashId:            user.smashId,
     onboardingComplete: user.onboardingComplete,
-    token:              generateToken(user._id.toString()),
+    token:              generateToken(user._id.toString(), (user as any).tokenVersion ?? 0),
   };
 }
