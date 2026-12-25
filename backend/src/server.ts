@@ -31,7 +31,7 @@ validateConfig();
 let provider: EmailProvider;
 
 const brevoApiKey = process.env.BREVO_API_KEY || '';
-const emailFrom   = process.env.EMAIL_FROM    || 'smashliveofficial@gmail.com';
+const emailFrom   = process.env.EMAIL_FROM    || 'smashliveoff@gmail.com';
 
 if (brevoApiKey) {
   provider = new BrevoEmailProvider(brevoApiKey, emailFrom, 'SmashLive', 10);
