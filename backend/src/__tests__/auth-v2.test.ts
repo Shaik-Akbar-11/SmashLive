@@ -281,9 +281,12 @@ describe('Email + password registration, verification & login', () => {
       })
     ).rejects.toThrow('verify your email');
 
-    // Verify email with single-use token
-    await AuthService.verifyEmailToken(sentLinks[0]);
+    // Verify email with single-use token — also establishes a persistent session immediately
+    const verified = await AuthService.verifyEmailToken(sentLinks[0]);
     expect(users[0].emailVerified).toBe(true);
+    expect(verified.accessToken).toBeTruthy();
+    expect(verified.refreshToken).toBeTruthy();
+    expect(verified.user?.emailVerified).toBe(true);
 
     // Reusing verification token fails
     await expect(AuthService.verifyEmailToken(sentLinks[0])).rejects.toThrow('Invalid or expired');
@@ -343,7 +346,7 @@ describe('Google Sign-In & secure account linking', () => {
     expect((res.user as any).googleSub).toBeUndefined();
   });
 
-  it('does NOT blindly merge Google login into an existing email account', async () => {
+  it('auto-links Google login to an existing legacy OTP account without forcing password creation', async () => {
     users.push(
       wrapUser({
         _id: '99',
@@ -351,8 +354,11 @@ describe('Google Sign-In & secure account linking', () => {
         email: 'same@example.com',
         emailVerified: true,
         role: 'player',
+        smashId: 'SMA260099',
         authProviders: ['otp'],
         rankingPoints: 450,
+        matchesPlayed: 12,
+        onboardingComplete: false,
       })
     );
     mockGoogleVerify.mockResolvedValueOnce({
@@ -360,14 +366,105 @@ describe('Google Sign-In & secure account linking', () => {
       email: 'same@example.com',
       emailVerified: true,
       name: 'Same Email',
+      picture: 'https://example.com/a.png',
+    });
+
+    const res = await AuthService.authenticateWithGoogle('fake-valid-token-string-123456789');
+    expect(users).toHaveLength(1);
+    expect(res.isNewUser).toBe(false);
+    expect(res.linkedExisting).toBe(true);
+    expect(String(res.user._id)).toBe('99');
+    expect(res.user.smashId).toBe('SMA260099');
+    expect(res.user.rankingPoints).toBe(450);
+    expect(res.user.onboardingComplete).toBe(true);
+    expect(res.user.hasGoogle).toBe(true);
+    expect(res.accessToken).toBeTruthy();
+    expect(users[0].googleSub).toBe('google-sub-999');
+  });
+
+  it('auto-links Google login to an existing verified password account and preserves password', async () => {
+    users.push(
+      wrapUser({
+        _id: '101',
+        name: 'Pw Player',
+        email: 'pw@example.com',
+        emailVerified: true,
+        passwordHash: '$argon2id$existing-valid-hash',
+        role: 'referee',
+        authProviders: ['password'],
+        rankingPoints: 700,
+      })
+    );
+    mockGoogleVerify.mockResolvedValueOnce({
+      sub: 'google-sub-101',
+      email: 'pw@example.com',
+      emailVerified: true,
+      name: 'Pw Player',
+      picture: '',
+    });
+
+    const res = await AuthService.authenticateWithGoogle('fake-valid-token-string-123456789');
+    expect(users).toHaveLength(1);
+    expect(res.linkedExisting).toBe(true);
+    expect(res.user.role).toBe('referee');
+    expect(res.user.hasPassword).toBe(true);
+    expect(res.user.hasGoogle).toBe(true);
+    expect(users[0].passwordHash).toBe('$argon2id$existing-valid-hash');
+  });
+
+  it('defends against pre-account takeover when Google owner signs into an unverified password account', async () => {
+    users.push(
+      wrapUser({
+        _id: '102',
+        name: 'Pre Registered',
+        email: 'victim@example.com',
+        emailVerified: false,
+        passwordHash: '$argon2id$attacker-hash',
+        tokenVersion: 0,
+        authProviders: ['password'],
+      })
+    );
+    mockGoogleVerify.mockResolvedValueOnce({
+      sub: 'google-sub-victim',
+      email: 'victim@example.com',
+      emailVerified: true,
+      name: 'Real Owner',
+      picture: '',
+    });
+
+    const res = await AuthService.authenticateWithGoogle('fake-valid-token-string-123456789');
+    expect(users).toHaveLength(1);
+    expect(res.linkedExisting).toBe(true);
+    expect(res.user.emailVerified).toBe(true);
+    expect(res.user.hasGoogle).toBe(true);
+    expect(res.user.hasPassword).toBe(false);
+    expect(users[0].passwordHash).toBeUndefined();
+    expect(users[0].tokenVersion).toBe(1);
+  });
+
+  it('rejects Google sign-in if email is already linked to a different Google subject', async () => {
+    users.push(
+      wrapUser({
+        _id: '103',
+        name: 'Linked User',
+        email: 'bound@example.com',
+        emailVerified: true,
+        googleSub: 'original-sub-111',
+        authProviders: ['google'],
+      })
+    );
+    mockGoogleVerify.mockResolvedValueOnce({
+      sub: 'different-sub-222',
+      email: 'bound@example.com',
+      emailVerified: true,
+      name: 'Impostor',
       picture: '',
     });
 
     await expect(
       AuthService.authenticateWithGoogle('fake-valid-token-string-123456789')
-    ).rejects.toThrow('An account already exists');
-    expect(users).toHaveLength(1);
-    expect(users[0].googleSub).toBeUndefined();
+    ).rejects.toThrow('already linked to a different Google account');
+    expect(users[0].googleSub).toBe('original-sub-111');
   });
 
   it('prevents unlinking Google when it is the only authentication method', async () => {

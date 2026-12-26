@@ -217,39 +217,18 @@ export async function getRankings(
     User.countDocuments(filter),
   ]);
 
-  // Project only fields needed for win/loss tally (never load events/audit_log)
-  const allCompleted = await Match.find({
-    status: { $in: ['completed', 'walkover', 'retired', 'disqualified'] },
-    winner: { $exists: true, $ne: null },
-  })
-    .select('_id players winner status')
-    .lean();
-
-  const rows = users.map((u, i) => {
-    const uid     = String(u._id).toLowerCase();
-    const nameL   = (u.name || '').toLowerCase();
-
-    const myMatches = allCompleted.filter(m => {
-      const str = JSON.stringify(m.players || '').toLowerCase();
-      return str.includes(uid) || (nameL && str.includes(nameL));
-    });
-
-    const won = myMatches.filter(m => {
-      const p = m.players as any;
-      const s1 = JSON.stringify(p?.p1 || p?.sideA || '').toLowerCase();
-      const isSideA = s1.includes(uid) || (nameL && s1.includes(nameL));
-      return m.winner === (isSideA ? 1 : 2);
-    }).length;
-
-    const played = myMatches.length;
-    const lost   = played - won;
+  // Rely on indexed User counters instead of scanning every completed match & running JSON.stringify per row
+  const rows = users.map((u: any, i) => {
+    const won = Number(u.matchesWon) || 0;
+    const lost = Number(u.matchesLost) || 0;
+    const played = Math.max(Number(u.matchesPlayed) || 0, won + lost);
     const winRate = played > 0 ? Math.round((won / played) * 100) : 0;
 
     return {
       _id:           u._id,
       name:          u.name,
       smashId:       u.smashId,
-      avatar:        (u as any).avatar || '',
+      avatar:        u.avatar || '',
       state:         u.state,
       district:      u.district,
       gender:        u.gender,
@@ -257,9 +236,9 @@ export async function getRankings(
       currentStreak: u.currentStreak ?? 0,
       lastMatchAt:   u.lastMatchAt ?? null,
       rank:          skip + i + 1,
-      matchesPlayed: Math.max((u as any).matchesPlayed || 0, played),
-      matchesWon:    Math.max((u as any).matchesWon    || 0, won),
-      matchesLost:   Math.max((u as any).matchesLost   || 0, lost),
+      matchesPlayed: played,
+      matchesWon:    won,
+      matchesLost:   lost,
       winRate,
     };
   });

@@ -82,7 +82,7 @@ export const tournamentController = {
       const user = (req as any).user;
       let includePii = false;
       if (user) {
-        if (user.role === 'admin' || user.role === 'referee') {
+        if (user.role === 'admin') {
           includePii = true;
         } else {
           const t = await TournamentService.getTournamentById(req.params.id);
@@ -143,11 +143,10 @@ export const tournamentController = {
   async rejectParticipant(req: Request, res: Response) {
     try {
       const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
-      const result = await TournamentService.rejectParticipant(req.params.id, req.params.participantId);
+      const result = await TournamentService.rejectParticipant(req.params.id, req.params.participantId, reason || undefined);
       if (reason) {
         const { Participant } = await import('../models/Participant');
         await Participant.findByIdAndUpdate(req.params.participantId, {
-          $set: { rejectionReason: reason },
           $push: { history: { status: 'rejected', changedBy: (req as any).user?._id || null, note: reason, changedAt: new Date() } },
         });
       }

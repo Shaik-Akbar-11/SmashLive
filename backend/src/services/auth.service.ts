@@ -239,7 +239,7 @@ export const AuthService = {
     };
   },
 
-  async verifyEmailToken(rawToken: string) {
+  async verifyEmailToken(rawToken: string, meta: SessionMeta = {}) {
     const tokenHash = hashToken(rawToken);
     const record = await AuthToken.findOneAndUpdate(
       {
@@ -258,14 +258,30 @@ export const AuthService = {
 
     const user = await User.findByIdAndUpdate(
       record.userId,
-      { $set: { emailVerified: true, emailVerifiedAt: new Date() } },
+      { $set: { emailVerified: true, emailVerifiedAt: new Date(), lastLoginAt: new Date() } },
       { returnDocument: 'after' }
-    );
+    ).select('+passwordHash +googleSub');
     if (!user) {
       throw new AuthError('Account not found.', 404);
     }
 
-    return { message: 'Email verified successfully! You can now sign in.', email: user.email };
+    const sessionBundle = await SessionService.createSession(
+      String(user._id),
+      user.tokenVersion ?? 0,
+      meta
+    );
+
+    return {
+      message: 'Email verified successfully! Taking you to your account...',
+      email: user.email,
+      user: buildSelfProfile({
+        ...user.toObject(),
+        emailVerified: true,
+        _hasPassword: Boolean(user.passwordHash),
+        _hasGoogle: Boolean(user.googleSub),
+      }),
+      ...sessionBundle,
+    };
   },
 
   async resendVerificationEmail(rawEmail: string) {
@@ -343,40 +359,103 @@ export const AuthService = {
   async authenticateWithGoogle(credential: string, meta: SessionMeta = {}) {
     const identity = await verifyGoogleCredential(credential);
 
-    // 1. Existing Google-linked account (preferred stable lookup by `sub`)
+    // 1. Existing Google-linked account (preferred stable lookup by Google `sub`)
     let user = await User.findOne({ googleSub: identity.sub }).select('+passwordHash +googleSub');
     let isNewUser = false;
+    let linkedExisting = false;
 
     if (!user) {
-      // 2. Check if an account already exists with this email — NEVER blindly merge!
+      // 2. Check if an account already exists with this verified email.
+      // Because Google cryptographically verified signature, issuer, audience, expiry, AND email_verified===true,
+      // apply secure industry-standard account linking without forcing password creation:
+      //  - Existing verified account (password or OTP) -> link `googleSub`, preserve ALL data & password, log in.
+      //  - Legacy OTP-only account (no passwordHash) -> link `googleSub`, mark verified, preserve ALL data, log in.
+      //  - Unverified pre-registered password account -> clear unverified attacker passwordHash & bump tokenVersion
+      //    (prevents pre-account takeover), link `googleSub`, mark verified, and log the true email owner in.
+      //  - Existing account linked to a DIFFERENT Google `sub` -> block with 409 GOOGLE_CONFLICT.
       const emailMatch = await User.findOne({ email: identity.email }).select('+passwordHash +googleSub');
       if (emailMatch) {
-        throw new AuthError(
-          'An account already exists with this email. Sign in with your password or verify account ownership to link Google securely.',
-          409,
-          'ACCOUNT_LINK_REQUIRED'
-        );
-      }
+        if (emailMatch.accountStatus === 'deleted' || emailMatch.accountStatus === 'suspended') {
+          throw new AuthError('This account is no longer active.', 403);
+        }
+        if (emailMatch.googleSub && emailMatch.googleSub !== identity.sub) {
+          throw new AuthError(
+            'This email is already linked to a different Google account. Please sign in with that Google account or your password.',
+            409,
+            'GOOGLE_CONFLICT'
+          );
+        }
 
-      // 3. Brand-new Google user — assign player role only, trigger onboarding
-      isNewUser = true;
-      const smashId = await generateUniqueSmashId();
-      user = new User({
-        name: identity.name,
-        email: identity.email,
-        emailVerified: true,
-        emailVerifiedAt: new Date(),
-        googleSub: identity.sub,
-        googleEmail: identity.email,
-        authProviders: ['google'],
-        avatar: identity.picture || '',
-        role: 'player',
-        smashId,
-        onboardingComplete: false,
-        accountStatus: 'active',
-        lastLoginAt: new Date(),
-      });
-      await user.save();
+        const wasUnverifiedWithPassword = !emailMatch.emailVerified && Boolean(emailMatch.passwordHash);
+        const existingProviders = Array.isArray(emailMatch.authProviders) ? emailMatch.authProviders : [];
+        let nextProviders = addProvider(existingProviders, 'google');
+
+        if (wasUnverifiedWithPassword) {
+          // Pre-account takeover defense: invalidate any unverified password & prior tokens/sessions
+          // (revokeAllUserSessions bumps tokenVersion atomically by +1 in the DB)
+          emailMatch.passwordHash = undefined;
+          emailMatch.passwordUpdatedAt = undefined;
+          nextProviders = nextProviders.filter((p) => p !== 'password');
+          await AuthToken.deleteMany({ userId: emailMatch._id, type: 'email_verify' }).catch(() => {});
+        } else if (existingProviders.length === 0) {
+          nextProviders = addProvider(nextProviders, 'otp');
+        }
+
+        emailMatch.googleSub = identity.sub;
+        emailMatch.googleEmail = identity.email;
+        emailMatch.authProviders = nextProviders;
+        emailMatch.emailVerified = true;
+        if (!emailMatch.emailVerifiedAt) emailMatch.emailVerifiedAt = new Date();
+        if (!emailMatch.avatar && identity.picture) emailMatch.avatar = identity.picture;
+        // Never force returning veteran players back through onboarding
+        if (!emailMatch.onboardingComplete && ((emailMatch.matchesPlayed || 0) > 0 || (emailMatch.tournamentsPlayed || 0) > 0)) {
+          emailMatch.onboardingComplete = true;
+        }
+        emailMatch.lastLoginAt = new Date();
+        await emailMatch.save();
+
+        if (wasUnverifiedWithPassword) {
+          await SessionService.revokeAllUserSessions(String(emailMatch._id)).catch(() => {});
+          emailMatch.tokenVersion = (emailMatch.tokenVersion ?? 0) + 1;
+        }
+
+        user = emailMatch;
+        linkedExisting = true;
+      } else {
+        // 3. Brand-new Google user — assign player role only, trigger onboarding
+        isNewUser = true;
+        const smashId = await generateUniqueSmashId();
+        user = new User({
+          name: identity.name,
+          email: identity.email,
+          emailVerified: true,
+          emailVerifiedAt: new Date(),
+          googleSub: identity.sub,
+          googleEmail: identity.email,
+          authProviders: ['google'],
+          avatar: identity.picture || '',
+          role: 'player',
+          smashId,
+          onboardingComplete: false,
+          accountStatus: 'active',
+          lastLoginAt: new Date(),
+        });
+        try {
+          await user.save();
+        } catch (err: any) {
+          // Handle simultaneous Google + email registration race cleanly
+          if (err?.code === 11000) {
+            const raced = await User.findOne({
+              $or: [{ googleSub: identity.sub }, { email: identity.email }],
+            }).select('+passwordHash +googleSub');
+            if (!raced) throw err;
+            user = raced;
+            isNewUser = false;
+          } else {
+            throw err;
+          }
+        }
+      }
     } else {
       if (user.accountStatus === 'deleted' || user.accountStatus === 'suspended') {
         throw new AuthError('This account is no longer active.', 403);
@@ -388,6 +467,9 @@ export const AuthService = {
       }
       if (!user.avatar && identity.picture) {
         user.avatar = identity.picture;
+      }
+      if (!user.onboardingComplete && ((user.matchesPlayed || 0) > 0 || (user.tournamentsPlayed || 0) > 0)) {
+        user.onboardingComplete = true;
       }
       await user.save();
     }
@@ -405,6 +487,7 @@ export const AuthService = {
         _hasGoogle: Boolean(user.googleSub),
       }),
       isNewUser,
+      linkedExisting,
       ...sessionBundle,
     };
   },

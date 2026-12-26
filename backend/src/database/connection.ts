@@ -3,9 +3,14 @@ import { config } from '../config';
 
 const connectDB = async () => {
   try {
+    const isProd = process.env.NODE_ENV === 'production';
     const conn = await mongoose.connect(config.mongoUri, {
-      autoIndex: true,
+      autoIndex: !isProd,
+      maxPoolSize: 20,
+      minPoolSize: 2,
       serverSelectionTimeoutMS: 10000,
+      connectTimeoutMS: 10000,
+      socketTimeoutMS: 45000,
     });
     console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
 

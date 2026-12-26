@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2, CheckCircle2, AlertCircle, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,6 +8,7 @@ import { AuthCardLayout } from '@/components/auth/AuthCardLayout';
 import { AuthService } from '@/services/auth.service';
 
 const VerifyEmail = () => {
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const token = params.get('token') || '';
 
@@ -18,6 +19,8 @@ const VerifyEmail = () => {
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
 
+  const [verifiedDest, setVerifiedDest] = useState<'/onboarding' | '/dashboard'>('/onboarding');
+
   useEffect(() => {
     if (!token) return;
     let active = true;
@@ -27,6 +30,13 @@ const VerifyEmail = () => {
         if (!active) return;
         setStatus('success');
         setMessage(res.message);
+        const dest: '/onboarding' | '/dashboard' = res.onboardingComplete ? '/dashboard' : '/onboarding';
+        setVerifiedDest(dest);
+        if (res.token) {
+          window.setTimeout(() => {
+            if (active) navigate(dest, { replace: true });
+          }, 900);
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -36,7 +46,7 @@ const VerifyEmail = () => {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, navigate]);
 
   const handleResend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,7 +94,9 @@ const VerifyEmail = () => {
           </div>
           <p className="text-sm text-foreground">{message}</p>
           <Button asChild className="w-full h-11 rounded-lg bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-sm">
-            <Link to="/login">Sign in to SmashLive</Link>
+            <Link to={verifiedDest}>
+              {verifiedDest === '/onboarding' ? 'Continue to profile setup' : 'Go to dashboard'}
+            </Link>
           </Button>
         </div>
       )}

@@ -37,53 +37,41 @@ import {
   buildPaginatedResponse,
   type PaginationParams,
 } from '../utils/pagination';
+import { notifyManyUsers, sendUserNotification } from './notification.service';
+import {
+  getDynamicRoundLabel,
+  getParticipantUserIds,
+  notifyDrawPublished,
+  notifyBracketProgression,
+  notifyTournamentFinalized,
+} from './tournament-notify.service';
 
 // Ranking points for tournament results
 const TOURNAMENT_POINTS = { winner: 50, runnerUp: 25, semiFinal: 10, quarterFinal: 5 };
 
-// Socket.IO instance injected from server.ts
+// Socket.IO instance injected from server.ts (kept for backward compatibility)
 let _io: any = null;
 export function setTournamentIo(io: any) { _io = io; }
 
-function getRoundLabel(round: number, maxRound: number): string {
-  const diff = maxRound - round;
-  if (diff === 0) return 'Final';
-  if (diff === 1) return 'Semi Final';
-  if (diff === 2) return 'Quarter Final';
-  return `Round ${round}`;
+function getRoundLabel(round: number, maxRound: number, format = 'knockout'): string {
+  return getDynamicRoundLabel(round, maxRound, format);
 }
 
 async function notifyNextRoundPlayers(
   tournament: any,
   nextSlot: any,
   allParticipants: any[],
+  advancingId?: string,
 ) {
-  if (!nextSlot || !nextSlot.participantA || !nextSlot.participantB) return;
-  const bracket = tournament.bracket as any[];
-  const maxRound = Math.max(...bracket.map((m: any) => m.round));
-  const label = getRoundLabel(nextSlot.round, maxRound);
-
-  const pA = allParticipants.find(p => String(p._id) === String(nextSlot.participantA));
-  const pB = allParticipants.find(p => String(p._id) === String(nextSlot.participantB));
-  if (!pA || !pB) return;
-
-  const venue = tournament.venue;
-  const city  = tournament.city;
-  const date  = tournament.start_date;
-
-  // In-app bell notification via Socket.IO only
-  if (_io) {
-    _io.emit('tournament:next_match', {
-      tournamentId: String(tournament._id),
-      tournamentName: tournament.name,
-      round: label,
-      players: [pA.name, pB.name],
-      venue,
-      city,
-      date,
-      message: `🏸 Next match ready: ${label} — ${tournament.name}`,
-    });
-  }
+  if (!nextSlot) return;
+  const pA = nextSlot.participantA ? allParticipants.find(p => String(p._id) === String(nextSlot.participantA)) : null;
+  const pB = nextSlot.participantB ? allParticipants.find(p => String(p._id) === String(nextSlot.participantB)) : null;
+  const adv = advancingId
+    ? allParticipants.find(p => String(p._id) === String(advancingId)) || pA || pB
+    : pA || pB;
+  if (!adv) return;
+  const opp = pA && String(pA._id) === String(adv._id) ? pB : pA;
+  await notifyBracketProgression(tournament, nextSlot, adv, opp || null);
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -252,6 +240,9 @@ export const TournamentService = {
     // Protect lifecycle & ownership fields from direct edit
     const safe = { ...data };
     ['status', 'winner', 'winnerId', 'bracket', 'creatorId', 'createdBy'].forEach(k => delete safe[k]);
+    if (safe.organizerContact && (safe.organizerContact.showEmailPublicly || safe.organizerContact.showPhonePublicly || safe.organizerContact.showWhatsappPublicly)) {
+      safe.organizerContact.publicConsentAt = new Date();
+    }
     const t = await Tournament.findOneAndUpdate(resolveQuery(id), safe, { returnDocument: 'after', runValidators: true }).lean();
     if (!t) throw new Error('Tournament not found');
     return t;
@@ -312,7 +303,8 @@ export const TournamentService = {
       throw new Error('Tournament is full — maximum participants reached');
     }
 
-    const contactConsent = data.contactConsent !== false;
+    // Strict opt-in: contactConsent is only true when the registrant explicitly checks it
+    const contactConsent = data.contactConsent === true;
     const isMinor = Boolean(data.isMinor);
     const p = new Participant({
       tournament_id: tournament._id,
@@ -355,6 +347,36 @@ export const TournamentService = {
           throw new Error('Tournament just filled up — maximum participants reached');
         }
       }
+
+      // Persist registration-submitted notifications (player + tournament owner)
+      const tId = String(tournament._id);
+      const pId = String(saved._id);
+      const ownerId = tournament.creatorId || (tournament as any).createdBy;
+      setImmediate(() => {
+        if (saved.user_id) {
+          sendUserNotification({
+            userId: String(saved.user_id),
+            type: 'tournament_registration',
+            title: `Registration Submitted`,
+            message: `Your entry for "${tournament.name}" has been received and is pending organizer approval.`,
+            link: `/tournament/${tId}`,
+            dedupeKey: `reg_sub_p:${tId}:${pId}`,
+            metadata: { tournamentId: tId, participantId: pId },
+          }).catch(() => {});
+        }
+        if (ownerId && String(ownerId) !== String(saved.user_id || '')) {
+          sendUserNotification({
+            userId: String(ownerId),
+            type: 'tournament_registration',
+            title: `New Tournament Entry`,
+            message: `${saved.name} registered for "${tournament.name}". Review in Manage tab.`,
+            link: `/tournament/${tId}`,
+            dedupeKey: `reg_sub_o:${tId}:${pId}`,
+            metadata: { tournamentId: tId, participantId: pId },
+          }).catch(() => {});
+        }
+      });
+
       return saved;
     } catch (e: any) {
       if (e?.code === 11000) {
@@ -379,16 +401,47 @@ export const TournamentService = {
       }
     }
     p.status = 'accepted';
-    return await p.save();
+    const saved = await p.save();
+    const uIds = getParticipantUserIds(saved);
+    if (uIds.length) {
+      setImmediate(() => {
+        notifyManyUsers(uIds, {
+          type: 'registration_approved',
+          title: `Registration Approved — ${t.name}`,
+          message: `You are confirmed for "${t.name}". Watch for draw and schedule updates!`,
+          link: `/tournament/${t._id}`,
+          dedupeKey: `reg_dec:${t._id}:${saved._id}:accepted`,
+          metadata: { tournamentId: String(t._id), participantId: String(saved._id) },
+        }).catch(() => {});
+      });
+    }
+    return toPublicParticipant(saved.toObject(), saved.contactConsent === true);
   },
 
-  async rejectParticipant(tournamentId: string, participantId: string) {
+  async rejectParticipant(tournamentId: string, participantId: string, reason?: string) {
     const t = await Tournament.findById(tournamentId);
     if (!t) throw new Error('Tournament not found');
     const p = await Participant.findOne({ _id: participantId, tournament_id: t._id });
     if (!p) throw new Error('Participant not found');
     p.status = 'rejected';
-    return await p.save();
+    if (reason) p.rejectionReason = reason;
+    const saved = await p.save();
+    const uIds = getParticipantUserIds(saved);
+    if (uIds.length) {
+      setImmediate(() => {
+        notifyManyUsers(uIds, {
+          type: 'registration_rejected',
+          title: `Registration Update — ${t.name}`,
+          message: reason
+            ? `Your entry for "${t.name}" was not accepted. Reason: ${reason}`
+            : `Your entry for "${t.name}" was not accepted by the organizer.`,
+          link: `/tournament/${t._id}`,
+          dedupeKey: `reg_dec:${t._id}:${saved._id}:rejected`,
+          metadata: { tournamentId: String(t._id), participantId: String(saved._id) },
+        }).catch(() => {});
+      });
+    }
+    return toPublicParticipant(saved.toObject(), saved.contactConsent === true);
   },
 
   async getParticipants(tournamentId: string, includePii = false) {
@@ -402,12 +455,12 @@ export const TournamentService = {
       .sort({ status: 1, createdAt: 1 })
       .lean();
     return rows.map((p: any) => {
-      const allowContact = includePii && p.contactConsent !== false;
+      const allowContact = includePii && p.contactConsent === true;
       const base = toPublicParticipant(p, allowContact);
       if (includePii) {
         return {
           ...base,
-          contactConsent: p.contactConsent !== false,
+          contactConsent: p.contactConsent === true,
           isMinor: Boolean(p.isMinor),
           email: allowContact ? p.email : undefined,
           guardianContact: allowContact && p.isMinor ? p.guardianContact : undefined,
@@ -443,7 +496,13 @@ export const TournamentService = {
 
     tournament.bracket = bracket as any;
     tournament.status  = 'draw_generated';
-    return await tournament.save();
+    const saved = await tournament.save();
+    setImmediate(() => {
+      notifyDrawPublished(saved, participants).catch((err) => {
+        console.error('[Tournament] Draw notification error:', err?.message || err);
+      });
+    });
+    return saved;
   },
 
   async getBracket(tournamentId: string) {
@@ -498,27 +557,29 @@ export const TournamentService = {
         else         nextSlot.participantB = slot.winner;
 
         if (tournament.status === 'draw_generated') tournament.status = 'in_progress';
-        const allParticipants = await Participant.find({ tournament_id: tournament._id }).lean();
+        const loserIdInner = String(slot.participantA) === wId ? slot.participantB : slot.participantA;
+        if (loserIdInner) await Participant.findByIdAndUpdate(loserIdInner, { status: 'eliminated' });
+
+        const neededIds = [nextSlot.participantA, nextSlot.participantB].filter(Boolean);
+        const relevantParticipants = await Participant.find({ _id: { $in: neededIds } })
+          .select('_id user_id partner_user_id name partner_name smash_id partner_smash_id')
+          .lean();
         tournament.markModified('bracket');
         const saved = await tournament.save();
-        // Re-read to get populated next slot
         const freshNextSlot = (saved.bracket as any[]).find(
           (m: any) => m.round === nextRound && m.matchIndex === nextIdx
         );
-        setImmediate(() => notifyNextRoundPlayers(saved, freshNextSlot, allParticipants));
+        setImmediate(() => {
+          notifyNextRoundPlayers(saved, freshNextSlot, relevantParticipants, wId).catch((err) => {
+            console.error('[Tournament] Next-round notification error:', err?.message || err);
+          });
+        });
         return saved;
       } else {
         // Final completed — award ranking points using authoritative IDs (user_id → smash_id → mobile)
         tournament.status = 'completed';
         (tournament as any).winner = slot.winner;
         await Participant.findByIdAndUpdate(winnerParticipantId, { status: 'winner' });
-
-        const findUserFilter = (p: any) => {
-          if (p?.user_id) return { _id: p.user_id };
-          if (p?.smash_id) return { smashId: p.smash_id };
-          if (p?.phone) return { mobile: p.phone };
-          return null;
-        };
 
         // Award points to winner (including doubles partner when present)
         const winnerP = await Participant.findById(winnerParticipantId).lean();
@@ -550,6 +611,10 @@ export const TournamentService = {
         if (orFilters.length) {
           await User.updateMany({ $or: orFilters }, { $inc: { tournamentsPlayed: 1 } });
         }
+
+        setImmediate(() => {
+          notifyTournamentFinalized(tournament, winnerP, loserP, allParticipants).catch(() => {});
+        });
       }
 
       const loserId = String(slot.participantA) === wId ? slot.participantB : slot.participantA;
@@ -591,6 +656,10 @@ export const TournamentService = {
           if (pf.length) {
             await User.updateMany({ $or: pf }, { $inc: { tournamentsPlayed: 1 } });
           }
+          const runnerPObj = sortedIds.length > 1 ? await Participant.findById(sortedIds[1][0]).lean() : null;
+          setImmediate(() => {
+            notifyTournamentFinalized(tournament, winnerP, runnerPObj, allParticipants).catch(() => {});
+          });
         }
       }
     }
@@ -677,7 +746,8 @@ export const TournamentService = {
     let winnerParticipantId: string;
 
     const matchesUser = (p: any) =>
-      (p?.user_id && String(p.user_id) === requestingUserId);
+      (p?.user_id && String(p.user_id) === requestingUserId) ||
+      (p?.partner_user_id && String(p.partner_user_id) === requestingUserId);
 
     if (matchesUser(pA)) {
       forfeitParticipantId = String(slot.participantA);
@@ -727,39 +797,71 @@ export const TournamentService = {
     tournament.markModified('bracket');
     const saved = await tournament.save();
 
-    // Notify winner that they advance (opponent forfeited)
+    // Notify winner privately (persisted Notification + user:<id> Socket.IO room)
     if (tournament.format === 'knockout') {
       const nextRound = slot.round + 1;
       const nextIdx   = Math.floor(slot.matchIndex / 2);
       const freshNextSlot = (saved.bracket as any[]).find(
         (m: any) => m.round === nextRound && m.matchIndex === nextIdx
       );
-      const allParticipants = await Participant.find({ tournament_id: tournament._id }).lean();
+      const neededIds = [winnerParticipantId, freshNextSlot?.participantA, freshNextSlot?.participantB].filter(Boolean);
+      const relevantParticipants = await Participant.find({ _id: { $in: neededIds } })
+        .select('_id user_id partner_user_id name partner_name smash_id partner_smash_id')
+        .lean();
 
-      // Immediate bell notification to winner
-      const winnerP = allParticipants.find(p => String(p._id) === winnerParticipantId);
-      if (winnerP && _io) {
+      const winnerP = relevantParticipants.find(p => String(p._id) === winnerParticipantId);
+      const wUserIds = getParticipantUserIds(winnerP);
+      if (wUserIds.length) {
         const bracket2 = saved.bracket as any[];
         const maxRound = Math.max(...bracket2.map((m: any) => m.round));
-        _io.emit('tournament:next_match', {
-          tournamentId: String(saved._id),
-          tournamentName: (saved as any).name,
-          round: getRoundLabel(slot.round, maxRound),
-          players: [winnerP.name],
-          venue: (saved as any).venue,
-          city:  (saved as any).city,
-          date:  (saved as any).start_date,
-          message: `✅ Opponent forfeited — you advance in ${(saved as any).name}!`,
-          forfeit: true,
+        setImmediate(() => {
+          notifyManyUsers(wUserIds, {
+            type: 'walkover_declared',
+            title: `Opponent Forfeited — ${saved.name}`,
+            message: `Your opponent forfeited in ${getRoundLabel(slot.round, maxRound, saved.format)} of ${saved.name}. You advance!`,
+            link: `/tournament/${saved._id}`,
+            dedupeKey: `bye_adv:${saved._id}:${slot._id}`,
+            metadata: { tournamentId: String(saved._id), slotId: String(slot._id) },
+          }).catch(() => {});
         });
       }
 
-      // If next slot is now fully populated, notify both players
       if (freshNextSlot) {
-        setImmediate(() => notifyNextRoundPlayers(saved, freshNextSlot, allParticipants));
+        setImmediate(() => {
+          notifyNextRoundPlayers(saved, freshNextSlot, relevantParticipants, winnerParticipantId).catch(() => {});
+        });
       }
     }
 
+    return saved;
+  },
+
+  /** Organizer-declared walkover on a bracket slot; advances winner & persists notifications. */
+  async declareBracketWalkover(tournamentId: string, bracketMatchId: string, winnerParticipantId: string, reason?: string) {
+    const saved = await this.recordResult(tournamentId, bracketMatchId, winnerParticipantId);
+    const bracket = (saved.bracket || []) as any[];
+    const slot = bracket.find((m) => String(m._id) === bracketMatchId);
+    if (slot) {
+      const ids = [slot.participantA, slot.participantB].filter(Boolean);
+      const ps = await Participant.find({ _id: { $in: ids } })
+        .select('_id user_id partner_user_id name partner_name')
+        .lean();
+      const userIds = ps.flatMap(getParticipantUserIds);
+      if (userIds.length) {
+        setImmediate(() => {
+          notifyManyUsers(userIds, {
+            type: 'walkover_declared',
+            title: `Walkover Declared — ${saved.name}`,
+            message: reason
+              ? `A walkover was recorded in "${saved.name}". Reason: ${reason}`
+              : `A walkover was recorded in "${saved.name}". Bracket has been updated.`,
+            link: `/tournament/${saved._id}`,
+            dedupeKey: `wo:${saved._id}:${bracketMatchId}`,
+            metadata: { tournamentId: String(saved._id), slotId: bracketMatchId },
+          }).catch(() => {});
+        });
+      }
+    }
     return saved;
   },
 };

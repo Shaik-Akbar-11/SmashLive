@@ -43,6 +43,13 @@ export interface IUser extends Document {
   tokenVersion?: number;
   isPublic?: boolean;
   blockedUsers?: mongoose.Types.ObjectId[];
+  notificationPreferences?: {
+    inApp?: boolean;
+    tournaments?: boolean;
+    matches?: boolean;
+    followers?: boolean;
+    followedActivity?: boolean;
+  };
   lastLoginAt?: Date;
   accountStatus: AccountStatus;
 }
@@ -95,6 +102,13 @@ const userSchema = new mongoose.Schema<IUser>(
     tokenVersion: { type: Number, default: 0 },
     isPublic: { type: Boolean, default: true },
     blockedUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    notificationPreferences: {
+      inApp: { type: Boolean, default: true },
+      tournaments: { type: Boolean, default: true },
+      matches: { type: Boolean, default: true },
+      followers: { type: Boolean, default: true },
+      followedActivity: { type: Boolean, default: true },
+    },
     lastLoginAt: { type: Date },
     accountStatus: {
       type: String,
@@ -141,5 +155,8 @@ userSchema.index(
 );
 
 userSchema.index({ mobile: 1 }, { name: 'mobile_1' });
+userSchema.index({ isPublic: 1, rankingPoints: -1, createdAt: -1, _id: -1 }, { name: 'discovery_ranking_idx' });
+userSchema.index({ isPublic: 1, state: 1, district: 1, rankingPoints: -1 }, { name: 'discovery_location_idx' });
+userSchema.index({ name: 1 }, { name: 'user_name_idx' });
 
 export const User = mongoose.model<IUser>('User', userSchema);

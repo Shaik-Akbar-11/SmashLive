@@ -19,6 +19,7 @@ const AUTH_TIMEOUT = 35_000;
 
 let inMemoryAccessToken: string | null = null;
 let inMemoryCsrfToken: string | null = null;
+let inMemoryLastRefreshedUser: UserProfile | null = null;
 let refreshInFlight: Promise<string | null> | null = null;
 
 function readCookie(name: string): string | null {
@@ -159,6 +160,7 @@ export const AuthService = {
           inMemoryAccessToken = data.token;
           if (data.csrfToken) inMemoryCsrfToken = data.csrfToken;
           if (data.user) {
+            inMemoryLastRefreshedUser = data.user as UserProfile;
             this.setLocalSession({ ...data.user, token: data.token, csrfToken: data.csrfToken });
           }
           return data.token as string;
@@ -209,7 +211,7 @@ export const AuthService = {
     return data as UserProfile;
   },
 
-  async verifyEmail(token: string): Promise<{ message: string; email?: string }> {
+  async verifyEmail(token: string): Promise<UserProfile & { message: string }> {
     const res = await authFetch(`${API_URL}/auth/verify-email`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -217,6 +219,9 @@ export const AuthService = {
     });
     const data = await parseJson(res);
     if (!res.ok) throw new AuthRequestError(data.message || 'Invalid or expired verification link.', res.status, data.code);
+    if (data.token) {
+      this.setLocalSession(data);
+    }
     return data;
   },
 
@@ -365,8 +370,15 @@ export const AuthService = {
   async getMe(): Promise<UserProfile | null> {
     let token = inMemoryAccessToken;
     if (!token) {
+      inMemoryLastRefreshedUser = null;
       token = await this.refreshAccessToken();
       if (!token) return null;
+      // Avoid a second sequential /auth/me round trip when /auth/refresh already returned the user
+      if (inMemoryLastRefreshedUser) {
+        const cached = inMemoryLastRefreshedUser;
+        inMemoryLastRefreshedUser = null;
+        return cached;
+      }
     }
     const res = await authFetch(`${API_URL}/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },

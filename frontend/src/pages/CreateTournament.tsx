@@ -169,19 +169,14 @@ const CreateTournament = () => {
         <AnimatePresence mode="wait">
           {!done ? (
             <motion.div key="form" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-2">
-                  <button onClick={goBack} aria-label="Back" className="p-2 -ml-2 text-muted-foreground hover:text-foreground md:hidden">
-                    <ChevronLeft className="h-6 w-6" />
-                  </button>
-                  <div>
-                    <h1 className="text-2xl font-bold text-foreground tracking-tight">New Tournament</h1>
-                    <p className="text-xs text-muted-foreground">Configure schedule, venue, rules, and organizer contact preferences.</p>
-                  </div>
+              <div className="flex items-center gap-2">
+                <button onClick={goBack} aria-label="Back" className="p-2 -ml-2 text-muted-foreground hover:text-foreground md:hidden">
+                  <ChevronLeft className="h-6 w-6" />
+                </button>
+                <div>
+                  <h1 className="text-2xl font-bold text-foreground tracking-tight">New Tournament</h1>
+                  <p className="text-xs text-muted-foreground">Configure schedule, venue, rules, and organizer contact preferences.</p>
                 </div>
-                <Button onClick={handleCreate} disabled={loading} className="h-10 bg-[#0B1F3A] dark:bg-sky-500 text-white px-6 rounded-xl font-semibold text-xs">
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Create Tournament'}
-                </Button>
               </div>
 
               {/* Core Details */}

@@ -121,4 +121,8 @@ participantSchema.index(
 participantSchema.index({ tournament_id: 1, status: 1, createdAt: -1 });
 participantSchema.index({ user_id: 1, status: 1 });
 
+participantSchema.index({ partner_user_id: 1, status: 1 });
+participantSchema.index({ smash_id: 1 });
+participantSchema.index({ phone: 1 });
+
 export const Participant = mongoose.model<IParticipant>('Participant', participantSchema);

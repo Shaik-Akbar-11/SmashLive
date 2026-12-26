@@ -5,11 +5,11 @@ import { Participant } from '../models/Participant';
 import { MatchInvitation } from '../models/MatchInvitation';
 import { ResultDispute } from '../models/ResultDispute';
 import { protect } from '../middlewares/auth.middleware';
-import { toMatchSummary, toPublicTournamentSummary } from '../utils/publicDto';
+import { MATCH_SUMMARY_PROJECTION, toMatchSummary, toPublicTournamentSummary } from '../utils/publicDto';
 
 const router = express.Router();
 
-// GET /api/organizer/overview — scoped strictly to authenticated user's own events
+// GET /api/organizer/overview — scoped strictly to authenticated user's own organized events
 router.get('/overview', protect, async (req: any, res) => {
   try {
     const uid = req.user._id;
@@ -21,8 +21,16 @@ router.get('/overview', protect, async (req: any, res) => {
     };
 
     const [tournaments, matches, sentInvitesPending, receivedInvitesPending] = await Promise.all([
-      Tournament.find(tourneyFilter).sort({ createdAt: -1 }).lean(),
-      Match.find(matchFilter).sort({ updatedAt: -1 }).lean(),
+      Tournament.find(tourneyFilter)
+        .select('-bracket -organizerContact.officialEmail -organizerContact.officialPhone -organizerContact.whatsappNumber')
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .lean(),
+      Match.find(matchFilter)
+        .select(MATCH_SUMMARY_PROJECTION)
+        .sort({ updatedAt: -1 })
+        .limit(100)
+        .lean(),
       MatchInvitation.countDocuments({ inviterUserId: uid, status: { $in: ['pending', 'reschedule_requested'] } }),
       MatchInvitation.countDocuments({ invitedUserId: uid, status: { $in: ['pending', 'reschedule_requested'] } }),
     ]);
@@ -30,9 +38,18 @@ router.get('/overview', protect, async (req: any, res) => {
     const tIds = tournaments.map((t) => t._id);
     const mIds = matches.map((m) => m._id);
 
-    const [participants, openDisputes] = await Promise.all([
+    const [pAgg, openDisputes] = await Promise.all([
       tIds.length
-        ? Participant.find({ tournament_id: { $in: tIds } }).select('tournament_id status').lean()
+        ? Participant.aggregate([
+            { $match: { tournament_id: { $in: tIds } } },
+            {
+              $group: {
+                _id: '$tournament_id',
+                total: { $sum: { $cond: [{ $in: ['$status', ['rejected', 'withdrawn']] }, 0, 1] } },
+                pending: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } },
+              },
+            },
+          ])
         : [],
       mIds.length
         ? ResultDispute.countDocuments({ matchId: { $in: mIds }, status: { $in: ['open', 'under_review'] } })
@@ -42,18 +59,10 @@ router.get('/overview', protect, async (req: any, res) => {
     const pCountByT = new Map<string, { total: number; pending: number }>();
     let totalParticipants = 0;
     let pendingRegistrations = 0;
-    for (const p of participants as any[]) {
-      const tid = String(p.tournament_id);
-      const cur = pCountByT.get(tid) || { total: 0, pending: 0 };
-      if (!['rejected', 'withdrawn'].includes(p.status)) {
-        cur.total += 1;
-        totalParticipants += 1;
-      }
-      if (p.status === 'pending') {
-        cur.pending += 1;
-        pendingRegistrations += 1;
-      }
-      pCountByT.set(tid, cur);
+    for (const row of pAgg as any[]) {
+      pCountByT.set(String(row._id), { total: row.total || 0, pending: row.pending || 0 });
+      totalParticipants += row.total || 0;
+      pendingRegistrations += row.pending || 0;
     }
 
     const stats = {

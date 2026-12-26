@@ -231,5 +231,8 @@ matchSchema.index({ tournamentId: 1, createdAt: -1 });
 matchSchema.index({ createdBy: 1, status: 1, createdAt: -1 });
 matchSchema.index({ playerIds: 1, status: 1, scheduledAt: -1 });
 matchSchema.index({ court: 1, scheduledAt: 1 });
+matchSchema.index({ organizerId: 1, updatedAt: -1 });
+matchSchema.index({ scorerId: 1, updatedAt: -1 });
+matchSchema.index({ status: 1, winner: 1 });
 
 export const Match = mongoose.model('Match', matchSchema);

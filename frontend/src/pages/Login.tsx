@@ -16,7 +16,8 @@ function getSafeRedirect(state: unknown): string {
       typeof raw === 'string' &&
       /^\/(?!\/)/.test(raw) &&
       !raw.startsWith('/login') &&
-      !raw.startsWith('/register') &&
+      raw !== '/register' &&
+      !raw.startsWith('/register?') &&
       !raw.includes('\\')
     ) {
       return raw;
@@ -91,7 +92,7 @@ const Login = () => {
     } catch (err) {
       if (err instanceof AuthRequestError) {
         setError(err.message);
-        if (err.code === 'ACCOUNT_LINK_REQUIRED') setNeedsLink(true);
+        if (err.code === 'GOOGLE_CONFLICT') setNeedsLink(true);
       } else {
         setError(err instanceof Error ? err.message : 'Google sign-in failed.');
       }
@@ -116,7 +117,7 @@ const Login = () => {
       title="Welcome to SmashLive"
       subtitle="One account. Your entire badminton journey."
       footer={
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <p>
             New to SmashLive?{' '}
             <Link to="/register" className="font-semibold text-foreground hover:text-sky-600 dark:hover:text-sky-400 underline underline-offset-4">
@@ -145,7 +146,7 @@ const Login = () => {
         <div className="flex-1 border-t border-border" />
       </div>
 
-      <form onSubmit={handlePasswordLogin} noValidate className="space-y-4">
+      <form onSubmit={handlePasswordLogin} noValidate className="space-y-3">
         <div className="space-y-1.5">
           <Label htmlFor="login-email" className="text-xs font-medium text-foreground">
             Email address
@@ -165,7 +166,7 @@ const Login = () => {
                 if (error) setError(null);
               }}
               placeholder="you@example.com"
-              className="h-[48px] pl-10 rounded-xl bg-background border-[1.5px] border-input text-[15px] focus-visible:border-sky-500 focus-visible:ring-4 focus-visible:ring-sky-500/20 focus-visible:ring-offset-0"
+              className="h-11 pl-10 rounded-xl bg-background border-[1.5px] border-input text-sm focus-visible:border-sky-500 focus-visible:ring-4 focus-visible:ring-sky-500/20 focus-visible:ring-offset-0"
             />
           </div>
         </div>
@@ -195,7 +196,7 @@ const Login = () => {
                 if (error) setError(null);
               }}
               placeholder="Enter your password"
-              className="h-[48px] pl-10 pr-10 rounded-xl bg-background border-[1.5px] border-input text-[15px] focus-visible:border-sky-500 focus-visible:ring-4 focus-visible:ring-sky-500/20 focus-visible:ring-offset-0"
+              className="h-11 pl-10 pr-10 rounded-xl bg-background border-[1.5px] border-input text-sm focus-visible:border-sky-500 focus-visible:ring-4 focus-visible:ring-sky-500/20 focus-visible:ring-offset-0"
             />
             <button
               type="button"
@@ -246,7 +247,7 @@ const Login = () => {
         <Button
           type="submit"
           disabled={loading}
-          className="w-full h-[48px] rounded-xl bg-[#0B1F3A] hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400 text-white font-semibold text-[15px] transition-colors"
+          className="w-full h-11 rounded-xl bg-[#0B1F3A] hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400 text-white font-semibold text-sm transition-colors"
         >
           {loading ? (
             <>

@@ -4,7 +4,7 @@ import { protect, optionalProtect } from '../middlewares/auth.middleware';
 import { Tournament } from '../models/Tournament';
 import { Participant } from '../models/Participant';
 import { TournamentAnnouncement } from '../models/TournamentAnnouncement';
-import { toMatchSummary, toPublicTournamentSummary } from '../utils/publicDto';
+import { toMatchSummary, toPublicParticipant, toPublicTournamentSummary } from '../utils/publicDto';
 import { isTournamentManagerDoc } from '../middlewares/owner.middleware';
 import { notifyManyUsers, sendUserNotification } from '../services/notification.service';
 import { detectScheduleConflicts, extractPlayerUserIds } from '../utils/scheduling';
@@ -15,6 +15,7 @@ const router = express.Router();
 const sanitizeRegistration = (req: any, _res: Response, next: NextFunction) => {
   if (req.body && typeof req.body === 'object') {
     delete req.body.user_id;
+    delete req.body.partner_user_id;
     delete req.body.seed;
     delete req.body.status;
   }
@@ -39,39 +40,93 @@ const requireCreator = async (req: any, res: Response, next: NextFunction) => {
 };
 
 // ── My Tournaments (MUST come before /:id!) ───────────────────────────────────
+// Supports ?scope=organized (default for backward compat) | participating | all
 router.get('/mine', protect, async (req: any, res) => {
   try {
     const uid = req.user._id;
-    const filter: any = {
-      $or: [{ creatorId: uid }, { createdBy: uid }, { delegatedOrganizers: uid }],
-    };
-    if (typeof req.query.status === 'string' && req.query.status !== 'all') {
-      filter.status = req.query.status;
+    const scope = String(req.query.scope || 'organized').toLowerCase();
+    const statusFilter = typeof req.query.status === 'string' && req.query.status !== 'all'
+      ? req.query.status
+      : undefined;
+
+    const myPartDocs = (scope === 'participating' || scope === 'all')
+      ? await Participant.find({
+          $or: [{ user_id: uid }, { partner_user_id: uid }],
+        })
+          .select('tournament_id status seed partner_name waitlistPosition rejectionReason infoRequestNote createdAt')
+          .lean()
+      : [];
+    const partByTourney = new Map<string, any>();
+    myPartDocs.forEach((p: any) => partByTourney.set(String(p.tournament_id), p));
+    const participatingIds = Array.from(partByTourney.keys());
+
+    const filter: any = {};
+    if (scope === 'participating') {
+      if (participatingIds.length === 0) return res.json({ tournaments: [] });
+      filter._id = { $in: participatingIds };
+    } else if (scope === 'all') {
+      filter.$or = [
+        { creatorId: uid },
+        { createdBy: uid },
+        { delegatedOrganizers: uid },
+        ...(participatingIds.length > 0 ? [{ _id: { $in: participatingIds } }] : []),
+      ];
+    } else {
+      filter.$or = [{ creatorId: uid }, { createdBy: uid }, { delegatedOrganizers: uid }];
     }
-    const list = await Tournament.find(filter).sort({ createdAt: -1 }).lean();
+    if (statusFilter) filter.status = statusFilter;
+
+    const list = await Tournament.find(filter)
+      .select('-organizerContact.officialEmail -organizerContact.officialPhone -organizerContact.whatsappNumber')
+      .sort({ createdAt: -1 })
+      .lean();
+
     const ids = list.map((t) => t._id);
-    const participants = ids.length
-      ? await Participant.find({ tournament_id: { $in: ids } }).select('tournament_id status').lean()
+    const agg = ids.length
+      ? await Participant.aggregate([
+          { $match: { tournament_id: { $in: ids } } },
+          {
+            $group: {
+              _id: '$tournament_id',
+              total: { $sum: { $cond: [{ $in: ['$status', ['rejected', 'withdrawn']] }, 0, 1] } },
+              pending: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } },
+            },
+          },
+        ])
       : [];
     const counts = new Map<string, { total: number; pending: number }>();
-    for (const p of participants as any[]) {
-      const k = String(p.tournament_id);
-      const cur = counts.get(k) || { total: 0, pending: 0 };
-      if (!['rejected', 'withdrawn'].includes(p.status)) cur.total += 1;
-      if (p.status === 'pending') cur.pending += 1;
-      counts.set(k, cur);
+    for (const row of agg as any[]) {
+      counts.set(String(row._id), { total: row.total || 0, pending: row.pending || 0 });
     }
+
     res.json({
       tournaments: list.map((t: any) => {
         const c = counts.get(String(t._id)) || { total: 0, pending: 0 };
         const bracket = Array.isArray(t.bracket) ? t.bracket : [];
-        return toPublicTournamentSummary({
-          ...t,
-          participantCount: c.total,
-          pendingCount: c.pending,
-          matchCount: bracket.length,
-          completedMatchCount: bracket.filter((b: any) => b.status === 'completed' || b.status === 'bye').length,
-        });
+        const myReg = partByTourney.get(String(t._id));
+        const isOrganizer = isTournamentManagerDoc(t, String(uid), req.user.role);
+        return {
+          ...toPublicTournamentSummary({
+            ...t,
+            participantCount: c.total,
+            pendingCount: c.pending,
+            matchCount: bracket.filter((b: any) => b.status !== 'bye').length,
+            completedMatchCount: bracket.filter((b: any) => b.status === 'completed').length,
+          }),
+          isOrganizer,
+          ...(myReg ? {
+            myRegistration: {
+              _id: myReg._id,
+              status: myReg.status,
+              seed: myReg.seed,
+              partner_name: myReg.partner_name,
+              waitlistPosition: myReg.waitlistPosition,
+              rejectionReason: myReg.rejectionReason,
+              infoRequestNote: myReg.infoRequestNote,
+              registeredAt: myReg.createdAt,
+            },
+          } : {}),
+        };
       }),
     });
   } catch (err: any) {
@@ -105,6 +160,26 @@ router.patch('/:id/participants/:participantId/reject',  protect, requireCreator
 
 // POST /:id/bracket/:matchId/bye — participant forfeits; opponent advances (auth required)
 router.post('/:id/bracket/:matchId/bye', protect, tournamentController.byeMatch);
+
+// POST /:id/bracket/:matchId/walkover — organizer declares walkover on a bracket match
+router.post('/:id/bracket/:matchId/walkover', protect, requireCreator, async (req: any, res) => {
+  try {
+    const { winnerParticipantId, reason } = req.body || {};
+    if (!winnerParticipantId) {
+      return res.status(400).json({ message: 'winnerParticipantId is required' });
+    }
+    const { TournamentService } = await import('../services/tournament.service');
+    const saved = await TournamentService.declareBracketWalkover(
+      req.params.id,
+      req.params.matchId,
+      String(winnerParticipantId),
+      typeof reason === 'string' ? reason.trim().slice(0, 300) : undefined
+    );
+    res.json(saved);
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+});
 
 // POST /:id/bracket/:matchId/schedule — creator schedules a bracket match
 router.post('/:id/bracket/:matchId/schedule', protect, requireCreator, async (req: any, res) => {
@@ -195,10 +270,18 @@ router.post('/:id/bracket/:matchId/schedule', protect, requireCreator, async (re
     };
 
     let linkedMatch: any;
+    const isReschedule = Boolean(slot.matchId);
     if (slot.matchId) {
       linkedMatch = await Match.findByIdAndUpdate(
         slot.matchId,
-        { scheduledAt: parsedDate, court, playerIds: matchData.playerIds },
+        {
+          scheduledAt: parsedDate,
+          court,
+          playerIds: matchData.playerIds,
+          reminded30: false,
+          reminded5: false,
+          remindedNow: false,
+        },
         { returnDocument: 'after' }
       );
     } else {
@@ -211,11 +294,14 @@ router.post('/:id/bracket/:matchId/schedule', protect, requireCreator, async (re
 
     if (slotPlayerIds.length) {
       await notifyManyUsers(slotPlayerIds, {
-        type: 'match_scheduled',
-        title: 'Tournament Match Scheduled',
-        message: `Your match in "${tournament.name}" (R${slot.round}) is scheduled${court ? ` on ${court}` : ''}.`,
-        link: `/tournament/${tournament._id}`,
-        metadata: { tournamentId: String(tournament._id), matchId: String(linkedMatch._id) },
+        type: isReschedule ? 'match_rescheduled' : 'match_scheduled',
+        title: isReschedule ? 'Match Schedule Updated' : 'Tournament Match Scheduled',
+        message: isReschedule
+          ? `Your match in "${tournament.name}" (R${slot.round}) was rescheduled${court ? ` to Court ${court}` : ''}.`
+          : `Your match in "${tournament.name}" (R${slot.round}) is scheduled${court ? ` on Court ${court}` : ''}.`,
+        link: `/match/${linkedMatch._id}`,
+        dedupeKey: `t_sched:${tournament._id}:${slot._id}:${parsedDate.toISOString()}:${court || ''}`,
+        metadata: { tournamentId: String(tournament._id), matchId: String(linkedMatch._id), court: court || undefined },
       });
     }
 
@@ -337,7 +423,7 @@ router.patch('/:id/participants/:participantId/waitlist', protect, requireCreato
         link: `/tournament/${req.params.id}`,
       });
     }
-    res.json({ participant: p });
+    res.json({ participant: toPublicParticipant(p.toObject ? p.toObject() : p, p.contactConsent === true) });
   } catch (err: any) {
     res.status(400).json({ message: err.message });
   }
@@ -365,7 +451,7 @@ router.patch('/:id/participants/:participantId/request-info', protect, requireCr
         link: `/tournament/${req.params.id}`,
       });
     }
-    res.json({ message: 'Info request sent.', participant: p });
+    res.json({ message: 'Info request sent.', participant: toPublicParticipant(p.toObject ? p.toObject() : p, p.contactConsent === true) });
   } catch (err: any) {
     res.status(400).json({ message: err.message });
   }
@@ -383,7 +469,7 @@ router.post('/:id/participants/:participantId/withdraw', protect, async (req: an
     p.history = p.history || [];
     p.history.push({ status: 'withdrawn', changedBy: req.user._id, note: 'Player withdrew', changedAt: new Date() });
     await p.save();
-    res.json({ message: 'Registration withdrawn.', participant: p });
+    res.json({ message: 'Registration withdrawn.', participant: toPublicParticipant(p.toObject ? p.toObject() : p, p.contactConsent === true) });
   } catch (err: any) {
     res.status(400).json({ message: err.message });
   }

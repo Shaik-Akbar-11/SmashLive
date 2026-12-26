@@ -164,7 +164,8 @@ const TournamentDetail = () => {
   const [loading,       setLoading]       = useState(true);
   const [loadError,     setLoadError]     = useState(false);
   const [notFound,      setNotFound]      = useState(false);
-  const [activeTab,     setActiveTab]     = useState<'roster'|'bracket'|'standings'|'announcements'|'manage'>('roster');
+  const [activeTab,     setActiveTab]     = useState<'overview'|'bracket'|'standings'|'announcements'|'manage'>('overview');
+  const [manageQuery,   setManageQuery]   = useState('');
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [announcementForm, setAnnouncementForm] = useState({ title: '', message: '', type: 'general' });
   const [postingAnnouncement, setPostingAnnouncement] = useState(false);
@@ -434,7 +435,7 @@ const TournamentDetail = () => {
   };
 
   const handleSendInquiry = async () => {
-    if (!isLoggedIn) { navigate('/login'); return; }
+    if (!isLoggedIn) { navigate('/login', { state: { from: window.location.pathname + window.location.search } }); return; }
     if (inquiryMsg.trim().length < 5) { showError('Enter at least 5 characters'); return; }
     setSendingInquiry(true);
     try {
@@ -518,8 +519,9 @@ const TournamentDetail = () => {
   const waitlistedPs = participants.filter(p => p.status === 'waitlisted');
   const rejectedPs   = participants.filter(p => p.status === 'rejected');
 
-  // Deadline & capacity helpers
+  // Deadline & capacity helpers (active excludes rejected & withdrawn)
   const activeCount = pendingPs.length + acceptedPs.length;
+  const spotsRemaining = tournament.max_participants ? Math.max(0, tournament.max_participants - activeCount) : null;
   const isFull = !!tournament.max_participants && activeCount >= tournament.max_participants;
   const deadlinePassed = tournament.reg_deadline &&
     new Date() > new Date(tournament.reg_deadline + 'T23:59:59');
@@ -527,8 +529,30 @@ const TournamentDetail = () => {
     ? new Date(tournament.reg_deadline + 'T12:00:00').toLocaleDateString('en-IN', { dateStyle: 'medium' })
     : null;
 
+  const regPct = tournament.max_participants > 0
+    ? Math.min(100, Math.round((activeCount / tournament.max_participants) * 100))
+    : 0;
+
+  const handleShareTournament = async () => {
+    const shareUrl = `${window.location.origin}/register/${tournament.slug}`;
+    const shareData = {
+      title: tournament.name,
+      text: `Register for ${tournament.name} on SmashLive!`,
+      url: shareUrl,
+    };
+    if (navigator.share) {
+      try { await navigator.share(shareData); return; } catch { /* fall through to clipboard */ }
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showSuccess('Registration link copied!');
+    } catch {
+      showError('Could not copy link');
+    }
+  };
+
   const tabs = [
-    { id: 'roster',        label: 'Roster',   show: true },
+    { id: 'overview',      label: 'Overview', show: true },
     { id: 'bracket',       label: isRR ? 'Fixtures' : 'Bracket', show: hasBracket },
     { id: 'standings',     label: 'Standings', show: isRR && standings.length > 0 },
     { id: 'announcements', label: `Updates${announcements.length > 0 ? ` (${announcements.length})` : ''}`, show: true },
@@ -565,7 +589,11 @@ const TournamentDetail = () => {
             <div className="flex flex-wrap gap-4 text-xs text-muted-foreground font-medium">
               {tournament.city      && <span className="flex items-center gap-1.5"><MapPin     className="h-3.5 w-3.5 text-sky-500" /> {tournament.city}</span>}
               {tournament.start_date && <span className="flex items-center gap-1.5"><Calendar   className="h-3.5 w-3.5 text-sky-500" /> {tournament.start_date}</span>}
-              <span className="flex items-center gap-1.5 tabular-nums"><Users className="h-3.5 w-3.5 text-sky-500" /> {activeCount} / {tournament.max_participants}</span>
+              <span className="flex items-center gap-1.5 tabular-nums">
+                <Users className="h-3.5 w-3.5 text-sky-500" />
+                {activeCount}{tournament.max_participants ? ` / ${tournament.max_participants}` : ''} registered
+                {spotsRemaining !== null && spotsRemaining > 0 && ` · ${spotsRemaining} spots remaining`}
+              </span>
               {deadlineLabel && (
                 <span className={cn('flex items-center gap-1.5', deadlinePassed ? 'text-red-500' : 'text-amber-600 dark:text-amber-400')}>
                   <Calendar className="h-3.5 w-3.5" />
@@ -649,35 +677,63 @@ const TournamentDetail = () => {
               </div>
             )}
 
-            {/* Roster */}
-            {activeTab === 'roster' && (
-              <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
-                <div className="flex items-center justify-between border-b border-border pb-3.5">
-                  <h3 className="text-sm font-semibold text-foreground">Entry Roster</h3>
-                  <Activity className="h-4 w-4 text-sky-500" />
+            {/* Public Overview — NO private Entry Roster shown publicly */}
+            {activeTab === 'overview' && (
+              <div className="bg-card rounded-2xl border border-border p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
+                  <h3 className="text-sm font-semibold text-foreground">Tournament Overview</h3>
+                  <Button variant="outline" size="sm" onClick={handleShareTournament} className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5">
+                    <Globe className="h-3.5 w-3.5 text-sky-500" /> Share Tournament
+                  </Button>
                 </div>
-                {acceptedPs.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {acceptedPs.map((p: any) => (
-                      <div key={String(p._id)} className="p-3.5 rounded-xl bg-muted/40 border border-border flex items-center gap-3">
-                        <div className="h-9 w-9 rounded-full bg-[#0B1F3A] flex items-center justify-center text-sky-400 font-bold text-xs uppercase shrink-0">
-                          {p.name[0]}
-                        </div>
-                        <div className="overflow-hidden flex-1">
-                          <p className="font-semibold text-foreground text-sm truncate">{p.name}</p>
-                          {p.partner_name && <p className="text-xs font-medium text-sky-600 dark:text-sky-400 truncate">+ {p.partner_name}</p>}
-                          <p className="text-xs font-mono text-muted-foreground truncate">{p.smash_id || 'Registered'}</p>
-                        </div>
-                        {p.status === 'winner' && <Star className="h-4 w-4 text-amber-500 shrink-0" />}
-                        {p.status === 'eliminated' && <span className="text-xs font-medium text-red-500">Out</span>}
-                      </div>
-                    ))}
+
+                {/* Registration progress summary */}
+                <div className="rounded-xl bg-muted/40 border border-border p-4 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span className="text-foreground">Registrations</span>
+                    <span className="font-mono tabular-nums text-sky-600 dark:text-sky-400">
+                      {activeCount}{tournament.max_participants ? ` / ${tournament.max_participants}` : ''}
+                    </span>
                   </div>
-                ) : (
-                  <div className="py-16 text-center">
-                    <Users className="h-9 w-9 mx-auto text-muted-foreground/40 mb-2" />
-                    <p className="font-medium text-muted-foreground text-sm">No confirmed entries yet</p>
+                  {tournament.max_participants > 0 && (
+                    <div className="h-2 rounded-full bg-muted overflow-hidden">
+                      <div className="h-full rounded-full bg-sky-500 transition-all" style={{ width: `${regPct}%` }} />
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    {spotsRemaining === null
+                      ? `${activeCount} active registration${activeCount === 1 ? '' : 's'} submitted.`
+                      : spotsRemaining > 0
+                        ? `${spotsRemaining} spot${spotsRemaining === 1 ? '' : 's'} remaining · Rejected and withdrawn entries are excluded.`
+                        : 'Tournament capacity reached.'}
+                  </p>
+                </div>
+
+                {tournament.description && (
+                  <div className="space-y-1.5">
+                    <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">About</h4>
+                    <p className="text-sm text-foreground whitespace-pre-line leading-relaxed">{tournament.description}</p>
                   </div>
+                )}
+
+                {tournament.rules && (
+                  <div className="space-y-1.5">
+                    <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Rules & Format</h4>
+                    <p className="text-sm text-foreground whitespace-pre-line leading-relaxed">{tournament.rules}</p>
+                  </div>
+                )}
+
+                {tournament.eligibility && (
+                  <div className="space-y-1.5">
+                    <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Eligibility</h4>
+                    <p className="text-sm text-foreground whitespace-pre-line leading-relaxed">{tournament.eligibility}</p>
+                  </div>
+                )}
+
+                {!tournament.description && !tournament.rules && !tournament.eligibility && (
+                  <p className="text-xs text-muted-foreground">
+                    Participant details remain private to the tournament organizer. Competition brackets and results appear publicly once the draw is published.
+                  </p>
                 )}
               </div>
             )}
@@ -768,9 +824,39 @@ const TournamentDetail = () => {
               </div>
             )}
 
-            {/* Manage — creator only */}
-            {activeTab === 'manage' && isCreator && (
+            {/* Manage — creator only (private organizer roster & stats) */}
+            {activeTab === 'manage' && isCreator && (() => {
+              const q = manageQuery.trim().toLowerCase();
+              const matchQ = (p: any) =>
+                !q ||
+                p.name?.toLowerCase().includes(q) ||
+                p.smash_id?.toLowerCase().includes(q) ||
+                p.club?.toLowerCase().includes(q) ||
+                p.partner_name?.toLowerCase().includes(q);
+              const withdrawnPs = participants.filter((p) => p.status === 'withdrawn');
+              return (
               <div className="space-y-5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                  {[
+                    { label: 'Total', val: participants.length, cls: 'text-foreground' },
+                    { label: 'Pending', val: pendingPs.length, cls: 'text-amber-600 dark:text-amber-400' },
+                    { label: 'Approved', val: acceptedPs.length, cls: 'text-emerald-600 dark:text-emerald-400' },
+                    { label: 'Waitlisted', val: waitlistedPs.length, cls: 'text-sky-600 dark:text-sky-400' },
+                    { label: 'Rejected', val: rejectedPs.length, cls: 'text-rose-600 dark:text-rose-400' },
+                    { label: 'Withdrawn', val: withdrawnPs.length, cls: 'text-muted-foreground' },
+                  ].map((c) => (
+                    <div key={c.label} className="app-card p-3 text-center">
+                      <p className={cn('text-xl font-bold font-mono tabular-nums', c.cls)}>{c.val}</p>
+                      <p className="text-[11px] text-muted-foreground">{c.label}</p>
+                    </div>
+                  ))}
+                </div>
+                <Input
+                  placeholder="Search private roster by name, Smash ID, club or partner..."
+                  value={manageQuery}
+                  onChange={(e) => setManageQuery(e.target.value)}
+                  className="h-10 rounded-xl bg-card border-border text-sm"
+                />
                 {/* Pending */}
                 <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
                   <div className="flex items-center gap-2 border-b border-border pb-3.5">
@@ -780,7 +866,7 @@ const TournamentDetail = () => {
                       <span className="ml-auto bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-semibold px-2 py-0.5 rounded-full tabular-nums">{pendingPs.length}</span>
                     )}
                   </div>
-                  {pendingPs.length > 0 ? pendingPs.map(p => (
+                  {pendingPs.filter(matchQ).length > 0 ? pendingPs.filter(matchQ).map(p => (
                     <div key={String(p._id)} className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
                       <div className="flex items-center gap-3 flex-1 min-w-0">
                         <div className="h-9 w-9 rounded-full bg-[#0B1F3A] flex items-center justify-center text-sky-400 font-bold text-xs uppercase shrink-0">{p.name[0]}</div>
@@ -886,7 +972,8 @@ const TournamentDetail = () => {
                   </div>
                 )}
               </div>
-            )}
+              );
+            })()}
           </div>
 
           {/* Sidebar — QR / registration */}
@@ -1109,7 +1196,7 @@ const TournamentDetail = () => {
                     <Zap className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
                     <div>
                       <p className="text-xs font-medium text-amber-900 dark:text-amber-200">No SmashLive account?</p>
-                      <button onClick={() => navigate('/login')}
+                      <button onClick={() => navigate('/login', { state: { from: window.location.pathname + window.location.search } })}
                         className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline">
                         Sign in for instant entry →
                       </button>

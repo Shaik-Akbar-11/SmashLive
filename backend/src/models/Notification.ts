@@ -16,7 +16,14 @@ export type NotificationType =
   | 'registration_rejected'
   | 'registration_waitlisted'
   | 'tournament_announcement'
-  | 'organizer_inquiry';
+  | 'organizer_inquiry'
+  | 'draw_published'
+  | 'next_round_qualified'
+  | 'opponent_confirmed'
+  | 'tournament_completed'
+  | 'walkover_declared'
+  | 'new_follower'
+  | 'followed_player_activity';
 
 export interface INotification extends Document {
   userId: mongoose.Types.ObjectId;
@@ -45,10 +52,11 @@ const notificationSchema = new mongoose.Schema<INotification>(
 );
 
 notificationSchema.index({ userId: 1, createdAt: -1 });
-notificationSchema.index({ userId: 1, readAt: 1 });
+notificationSchema.index({ userId: 1, readAt: 1, createdAt: -1 });
 notificationSchema.index(
   { userId: 1, dedupeKey: 1 },
   { unique: true, partialFilterExpression: { dedupeKey: { $type: 'string' } }, name: 'unique_user_notification_dedupe' }
 );
+notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90, name: 'notification_ttl_90d' });
 
 export const Notification = mongoose.model<INotification>('Notification', notificationSchema);

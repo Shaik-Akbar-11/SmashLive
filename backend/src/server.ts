@@ -84,24 +84,6 @@ app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(cookieParser());
 app.use(express.json({ limit: '100kb' }));
 
-connectDB();
-
-// Start match reminder job after io is created
-startMatchReminderJob(io);
-
-// Auto-close tournament registrations when deadline passes
-startRegistrationDeadlineJob();
-
-// GET /health — returns 503 if database is disconnected (safe for Render health checks)
-app.get('/health', (_req, res) => {
-  const dbReady = mongoose.connection.readyState === 1;
-  res.status(dbReady ? 200 : 503).json({
-    status: dbReady ? 'ok' : 'degraded',
-    db: dbReady ? 'connected' : 'disconnected',
-  });
-});
-app.get('/', (_req, res) => res.json({ status: 'SmashLive API running' }));
-
 // Global rate limiting fallback
 app.use('/api', apiLimiter);
 
@@ -124,11 +106,30 @@ setNotificationIo(io);
 initMatchSockets(io);
 setTournamentIo(io);
 
+app.get('/health', (_req, res) => {
+  const dbReady = mongoose.connection.readyState === 1;
+  res.status(dbReady ? 200 : 503).json({
+    status: dbReady ? 'ok' : 'degraded',
+    db: dbReady ? 'connected' : 'disconnected',
+  });
+});
+app.get('/', (_req, res) => res.json({ status: 'SmashLive API running' }));
+
 app.use(notFound);
 app.use(errorHandler);
 
-httpServer.listen(config.port, () => {
-  console.log(`🚀 SmashLive Backend running on port ${config.port}`);
+const bootstrap = async () => {
+  await connectDB();
+  startMatchReminderJob(io);
+  startRegistrationDeadlineJob();
+  httpServer.listen(config.port, () => {
+    console.log(`🚀 SmashLive Backend running on port ${config.port}`);
+  });
+};
+
+bootstrap().catch((err) => {
+  console.error('[Server] Fatal bootstrap error:', err);
+  process.exit(1);
 });
 
 // Graceful shutdown for zero-downtime Render deploys

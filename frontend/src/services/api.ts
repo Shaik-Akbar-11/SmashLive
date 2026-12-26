@@ -362,8 +362,8 @@ export const OrganizerAPI = {
       recentTournaments: any[];
       recentMatches: any[];
     }>('/organizer/overview'),
-  getMyTournaments: (status = 'all') =>
-    request<{ tournaments: any[] }>(`/tournaments/mine?status=${encodeURIComponent(status)}`),
+  getMyTournaments: (status = 'all', scope: 'organized' | 'participating' | 'all' = 'organized') =>
+    request<{ tournaments: any[] }>(`/tournaments/mine?status=${encodeURIComponent(status)}&scope=${encodeURIComponent(scope)}`),
   getMyMatches: (scope = 'all', status = 'all') =>
     request<{ matches: any[] }>(`/matches/mine?scope=${encodeURIComponent(scope)}&status=${encodeURIComponent(status)}`),
 };
@@ -404,12 +404,48 @@ export const InvitationAPI = {
 // ── Notifications ────────────────────────────────────────────────────────────
 
 export const NotificationAPI = {
-  list: (unreadOnly = false) =>
-    request<{ notifications: any[]; unreadCount: number }>(`/notifications${unreadOnly ? '?unread=true' : ''}`),
+  list: (unreadOnly = false, page = 1, limit = 30) =>
+    request<{ notifications: any[]; unreadCount: number; pagination?: { page: number; limit: number; total: number; hasMore: boolean } }>(
+      `/notifications?page=${page}&limit=${limit}${unreadOnly ? '&unread=true' : ''}`
+    ),
   markRead: (id: string) =>
     request<any>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' }),
   markAllRead: () =>
     request<{ message: string }>('/notifications/read-all', { method: 'PATCH' }),
+  getPreferences: () =>
+    request<{ preferences: { inApp: boolean; tournaments: boolean; matches: boolean; followers: boolean; followedActivity: boolean } }>('/notifications/preferences'),
+  updatePreferences: (prefs: Partial<{ inApp: boolean; tournaments: boolean; matches: boolean; followers: boolean; followedActivity: boolean }>) =>
+    request<{ preferences: { inApp: boolean; tournaments: boolean; matches: boolean; followers: boolean; followedActivity: boolean } }>('/notifications/preferences', {
+      method: 'PATCH',
+      body: JSON.stringify(prefs),
+    }),
+};
+
+// ── Player Discovery (server-side search, sort, following filter & pagination) ──
+
+export const PlayerAPI = {
+  discover: async (
+    params: { search?: string; state?: string; district?: string; playingLevel?: string; sort?: 'rating' | 'matchesPlayed' | 'recent' | 'name'; following?: boolean; page?: number; limit?: number } = {},
+    signal?: AbortSignal
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.search?.trim()) qs.set('search', params.search.trim());
+    if (params.state?.trim()) qs.set('state', params.state.trim());
+    if (params.district?.trim()) qs.set('district', params.district.trim());
+    if (params.playingLevel?.trim()) qs.set('playingLevel', params.playingLevel.trim());
+    if (params.sort) qs.set('sort', params.sort);
+    if (params.following) qs.set('following', 'true');
+    if (params.page) qs.set('page', String(params.page));
+    qs.set('limit', String(params.limit || 24));
+    const token = getToken();
+    const res = await fetch(`${API_URL}/players?${qs.toString()}`, {
+      credentials: 'include',
+      signal,
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (!res.ok) throw new Error('Unable to load players');
+    return (await res.json()) as PaginatedResponse<any>;
+  },
 };
 
 // ── Match Lifecycle, Confirmation & Disputes ─────────────────────────────────

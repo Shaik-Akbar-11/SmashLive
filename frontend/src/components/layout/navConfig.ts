@@ -32,14 +32,14 @@ export interface NavSection {
  */
 export const MOBILE_BOTTOM_NAV: NavItem[] = [
   { label: 'Home', path: '/dashboard', icon: LayoutDashboard },
-  { label: 'Studio', path: '/broadcast/center', icon: Activity },
+  { label: 'Studio', path: '/organizer', icon: Activity },
   { label: 'Live', path: '/live-match/active', icon: Radio },
   { label: 'Ranks', path: '/rankings', icon: ListOrdered },
   { label: 'Profile', path: '/player/me', icon: User },
 ];
 
 /**
- * Desktop sidebar navigation — provides full feature parity with every route in SmashLive.
+ * Desktop sidebar navigation — separates Studio (organized events) from My Circuits (participating events).
  */
 export const DESKTOP_NAV_SECTIONS: NavSection[] = [
   {
@@ -55,9 +55,9 @@ export const DESKTOP_NAV_SECTIONS: NavSection[] = [
   {
     title: 'Studio',
     items: [
-      { label: 'Organizer', path: '/organizer', icon: Briefcase, requiresAuth: true },
+      { label: 'Organizer Hub', path: '/organizer', icon: Briefcase, requiresAuth: true },
+      { label: 'My Tournaments', path: '/my-tournaments', icon: Trophy, requiresAuth: true },
       { label: 'My Matches', path: '/my-matches', icon: Swords, requiresAuth: true },
-      { label: 'Broadcast Studio', path: '/broadcast/center', icon: Activity, requiresAuth: true },
       { label: 'Match History', path: '/smashed', icon: History, requiresAuth: true },
     ],
   },
@@ -65,7 +65,6 @@ export const DESKTOP_NAV_SECTIONS: NavSection[] = [
     title: 'Community',
     items: [
       { label: 'Players', path: '/players', icon: Users },
-      { label: 'Social', path: '/social', icon: Users, requiresAuth: true },
       { label: 'News', path: '/news', icon: Newspaper },
     ],
   },
@@ -80,12 +79,11 @@ export const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
   '/tournaments/create': { title: 'Create Tournament', subtitle: 'Launch a new circuit' },
   '/broadcast/center': { title: 'Broadcast Studio', subtitle: 'Match center & organizer controls' },
   '/broadcast/create': { title: 'Create Broadcast', subtitle: 'Start a live stream' },
-  '/my-circuits': { title: 'My Circuits', subtitle: 'Your schedule, live matches & entries' },
+  '/my-circuits': { title: 'My Circuits', subtitle: 'Your participating tournaments, matches & invites' },
   '/my-matches': { title: 'My Matches', subtitle: 'Created, participating & invitations' },
-  '/my-tournaments': { title: 'My Tournaments', subtitle: 'Manage your circuits & registrations' },
-  '/organizer': { title: 'Organizer Workspace', subtitle: 'Tournaments, matches, approvals & schedules' },
-  '/players': { title: 'Players', subtitle: 'SmashLive athlete directory' },
-  '/social': { title: 'Social', subtitle: 'Connect with athletes' },
+  '/my-tournaments': { title: 'My Tournaments', subtitle: 'Manage your organized circuits & registrations' },
+  '/organizer': { title: 'Studio', subtitle: 'Create & manage your tournaments, matches & invites' },
+  '/players': { title: 'Players', subtitle: 'Discover & follow SmashLive athletes' },
   '/smashed': { title: 'Match History', subtitle: 'Completed matches & tournament archive' },
   '/news': { title: 'SmashPulse', subtitle: 'Platform updates & announcements' },
   '/player/me': { title: 'My Profile', subtitle: 'Stats, history & achievements' },
@@ -136,7 +134,10 @@ export function isNavItemActive(pathname: string, itemPath: string): boolean {
     return pathname === '/broadcast/center' || pathname === '/broadcast/create';
   }
   if (itemPath === '/organizer') {
-    return pathname === '/organizer' || pathname === '/my-tournaments';
+    return pathname === '/organizer' || pathname === '/broadcast/center';
+  }
+  if (itemPath === '/my-tournaments') {
+    return pathname === '/my-tournaments';
   }
   if (itemPath === '/player/me') {
     return pathname === '/player/me';

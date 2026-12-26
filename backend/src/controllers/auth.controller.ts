@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { AuthService, AuthError } from '../services/auth.service';
+import { AuthService, AuthError, buildSelfProfile } from '../services/auth.service';
 import { sendOtp, verifyOtp } from '../services/otp.service';
 import {
   SessionService,
@@ -55,8 +55,15 @@ export const authController = {
   async verifyEmail(req: Request, res: Response) {
     try {
       const { token } = req.body;
-      const result = await AuthService.verifyEmailToken(token);
-      res.json(result);
+      const bundle = await AuthService.verifyEmailToken(token, extractSessionMeta(req));
+      setAuthCookies(res, req, bundle.refreshToken, bundle.csrfToken, bundle.expiresAt);
+      res.json({
+        message: bundle.message,
+        email: bundle.email,
+        ...bundle.user,
+        token: bundle.accessToken,
+        csrfToken: bundle.csrfToken,
+      });
     } catch (error) {
       sendAuthError(res, error, 'Invalid or expired verification link.', 400);
     }
@@ -85,6 +92,7 @@ export const authController = {
       res.status(bundle.isNewUser ? 201 : 200).json({
         ...bundle.user,
         isNewUser: bundle.isNewUser,
+        linkedExisting: Boolean(bundle.linkedExisting),
         token: bundle.accessToken,
         csrfToken: bundle.csrfToken,
       });
@@ -205,10 +213,11 @@ export const authController = {
         extractSessionMeta(req)
       );
       setAuthCookies(res, req, rotated.refreshToken, rotated.csrfToken, rotated.expiresAt);
+      // Reuse the user already loaded by SessionService.rotateSession (avoids duplicate DB round trip)
       res.json({
         token: rotated.accessToken,
         csrfToken: rotated.csrfToken,
-        user: await AuthService.getMe(String(rotated.user._id)),
+        user: buildSelfProfile(rotated.user),
       });
     } catch (error) {
       clearAuthCookies(res, req);

@@ -88,6 +88,9 @@ const tournamentSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 tournamentSchema.index({ creatorId: 1, status: 1, createdAt: -1 });
+tournamentSchema.index({ createdBy: 1, createdAt: -1 });
+tournamentSchema.index({ status: 1, createdAt: -1 });
+tournamentSchema.index({ reg_deadline: 1, status: 1 });
 tournamentSchema.index({ start_date: 1, status: 1 });
 tournamentSchema.index({ delegatedOrganizers: 1 });
 

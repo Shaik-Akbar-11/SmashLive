@@ -8,9 +8,11 @@ import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { AuthService, type UserProfile, type ActiveSession } from '@/services/auth.service';
+import { NotificationAPI } from '@/services/api';
 import { showSuccess, showError } from '@/utils/toast';
 import {
   ShieldCheck,
+  Bell,
   Mail,
   Lock,
   Laptop,
@@ -41,16 +43,25 @@ const AccountSecurity = () => {
   const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmUnlinkGoogle, setConfirmUnlinkGoogle] = useState(false);
+  const [notifPrefs, setNotifPrefs] = useState({
+    inApp: true,
+    tournaments: true,
+    matches: true,
+    followers: true,
+    followedActivity: true,
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [me, activeSessions] = await Promise.all([
+      const [me, activeSessions, prefsRes] = await Promise.all([
         AuthService.getMe(),
         AuthService.listSessions().catch(() => []),
+        NotificationAPI.getPreferences().catch(() => null),
       ]);
       setUser(me);
       setSessions(activeSessions);
+      if (prefsRes?.preferences) setNotifPrefs(prefsRes.preferences);
     } catch {
       showError('Unable to load account security details.');
     } finally {
@@ -364,6 +375,51 @@ const AccountSecurity = () => {
               ))}
             </div>
           )}
+        </section>
+
+        {/* Notification preferences */}
+        <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
+          <div className="flex items-center gap-2 border-b border-border pb-3">
+            <Bell className="h-4 w-4 text-sky-500" />
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Notification preferences</h2>
+              <p className="text-xs text-muted-foreground">Choose which real-time and in-app alerts you receive.</p>
+            </div>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {([
+              { key: 'inApp', label: 'All in-app notifications', desc: 'Master switch for real-time bell alerts' },
+              { key: 'tournaments', label: 'Tournament draws & rounds', desc: 'Draws, next opponents, approvals & announcements' },
+              { key: 'matches', label: 'Matches & invitations', desc: 'Invites, schedules, reminders & result disputes' },
+              { key: 'followers', label: 'New followers', desc: 'Alert when a player starts following you' },
+              { key: 'followedActivity', label: 'Followed player activity', desc: 'Public matches & tournaments of players you follow' },
+            ] as const).map((item) => (
+              <label
+                key={item.key}
+                className="flex items-start justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3.5 cursor-pointer hover:bg-muted/50 transition-colors"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-foreground">{item.label}</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">{item.desc}</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={notifPrefs[item.key]}
+                  onChange={async (e) => {
+                    const checked = e.target.checked;
+                    setNotifPrefs((prev) => ({ ...prev, [item.key]: checked }));
+                    try {
+                      await NotificationAPI.updatePreferences({ [item.key]: checked });
+                    } catch {
+                      setNotifPrefs((prev) => ({ ...prev, [item.key]: !checked }));
+                      showError('Could not save notification preference.');
+                    }
+                  }}
+                  className="mt-0.5 h-4 w-4 accent-sky-500 shrink-0"
+                />
+              </label>
+            ))}
+          </div>
         </section>
 
         {/* Danger zone */}

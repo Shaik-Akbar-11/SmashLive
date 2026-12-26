@@ -7,7 +7,7 @@ import { User } from '../models/User';
 import { protect } from '../middlewares/auth.middleware';
 import { createRateLimiter } from '../middlewares/rateLimit.middleware';
 import { sendUserNotification } from '../services/notification.service';
-import { toPublicPlayerSummary, toMatchSummary } from '../utils/publicDto';
+import { MATCH_SUMMARY_PROJECTION, toPublicPlayerSummary, toMatchSummary } from '../utils/publicDto';
 
 const router = express.Router();
 
@@ -60,7 +60,7 @@ router.get('/received', protect, async (req: any, res) => {
     const matchIds = list.map((i) => i.matchId);
     const inviterIds = list.map((i) => i.inviterUserId);
     const [matches, inviters] = await Promise.all([
-      Match.find({ _id: { $in: matchIds } }).lean(),
+      Match.find({ _id: { $in: matchIds } }).select(MATCH_SUMMARY_PROJECTION).lean(),
       User.find({ _id: { $in: inviterIds } }).select('_id name smashId avatar state district club rankingPoints matchesPlayed').lean(),
     ]);
     const mMap = new Map(matches.map((m) => [String(m._id), m]));
@@ -95,7 +95,7 @@ router.get('/sent', protect, async (req: any, res) => {
     const matchIds = list.map((i) => i.matchId);
     const invitedIds = list.map((i) => i.invitedUserId);
     const [matches, invitedUsers] = await Promise.all([
-      Match.find({ _id: { $in: matchIds } }).lean(),
+      Match.find({ _id: { $in: matchIds } }).select(MATCH_SUMMARY_PROJECTION).lean(),
       User.find({ _id: { $in: invitedIds } }).select('_id name smashId avatar state district club rankingPoints matchesPlayed').lean(),
     ]);
     const mMap = new Map(matches.map((m) => [String(m._id), m]));

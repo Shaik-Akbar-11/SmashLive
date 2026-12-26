@@ -94,9 +94,17 @@ router.get('/h2h', async (req: Request, res: Response) => {
     const [userA, userB] = await Promise.all([findUser(a), findUser(b)]);
     if (!userA || !userB) return res.status(404).json({ message: 'One or both players not found' });
 
-    const allMatches = await Match.find({ status: 'completed' })
+    // Use indexed playerIds query when available (falls back cleanly for legacy matches without playerIds)
+    const allMatches = await Match.find({
+      status: 'completed',
+      $or: [
+        { playerIds: { $all: [userA._id, userB._id] } },
+        { playerIds: { $size: 0 } },
+      ],
+    })
       .select('_id name match_type players winner game_scores sets_won updatedAt')
       .sort({ updatedAt: -1 })
+      .limit(500)
       .lean();
 
     // Ensure players are on OPPOSING sides (avoid counting doubles teammates as H2H!)
@@ -201,25 +209,61 @@ router.post('/:id/follow', protect, async (req: any, res: Response) => {
     }
 
     const [me, target] = await Promise.all([
-      User.findById(myId),
-      User.findById(targetId),
+      User.findById(myId).select('_id name following blockedUsers smashId'),
+      User.findById(targetId).select('_id isPublic accountStatus blockedUsers followers'),
     ]);
 
     if (!me || !target) return res.status(404).json({ message: 'User not found' });
+    if ((target as any).accountStatus === 'suspended' || (target as any).accountStatus === 'deleted') {
+      return res.status(404).json({ message: 'User not found' });
+    }
 
     const alreadyFollowing = (me.following || []).some(id => String(id) === String(targetId));
 
     if (alreadyFollowing) {
-      await User.findByIdAndUpdate(myId, { $pull: { following: target._id } });
-      await User.findByIdAndUpdate(targetId, { $pull: { followers: me._id } });
-      const updated = await User.findById(targetId).lean();
+      await Promise.all([
+        User.findByIdAndUpdate(myId, { $pull: { following: target._id } }),
+        User.findByIdAndUpdate(targetId, { $pull: { followers: me._id } }),
+      ]);
+      const updated = await User.findById(targetId).select('followers').lean();
       return res.json({ following: false, followersCount: (updated as any)?.followers?.length ?? 0 });
-    } else {
-      await User.findByIdAndUpdate(myId, { $addToSet: { following: target._id } });
-      await User.findByIdAndUpdate(targetId, { $addToSet: { followers: me._id } });
-      const updated = await User.findById(targetId).lean();
-      return res.json({ following: true, followersCount: (updated as any)?.followers?.length ?? 0 });
     }
+
+    if ((target as any).isPublic === false) {
+      return res.status(403).json({ message: 'This profile is private and cannot be followed.' });
+    }
+    const targetBlocked = Array.isArray((target as any).blockedUsers)
+      ? (target as any).blockedUsers.map(String)
+      : [];
+    const myBlocked = Array.isArray((me as any).blockedUsers)
+      ? (me as any).blockedUsers.map(String)
+      : [];
+    if (targetBlocked.includes(String(myId)) || myBlocked.includes(String(targetId))) {
+      return res.status(403).json({ message: 'Unable to follow this player.' });
+    }
+
+    await Promise.all([
+      User.findByIdAndUpdate(myId, { $addToSet: { following: target._id } }),
+      User.findByIdAndUpdate(targetId, { $addToSet: { followers: me._id } }),
+    ]);
+    const updated = await User.findById(targetId).select('followers').lean();
+
+    // Send day-bucketed deduplicated follower notification (prevents toggle-spam!)
+    const { sendUserNotification } = await import('../services/notification.service');
+    const dayBucket = new Date().toISOString().slice(0, 10);
+    setImmediate(() => {
+      sendUserNotification({
+        userId: String(target._id),
+        type: 'new_follower',
+        title: 'New Follower',
+        message: `${me.name || 'A player'} started following you.`,
+        link: `/player/${me.smashId || me._id}`,
+        dedupeKey: `follow:${String(me._id)}:${String(target._id)}:${dayBucket}`,
+        metadata: { followerId: String(me._id), followerName: me.name, followerSmashId: me.smashId },
+      }).catch(() => {});
+    });
+
+    return res.json({ following: true, followersCount: (updated as any)?.followers?.length ?? 0 });
   } catch (err: any) {
     res.status(400).json({ message: err.message });
   }
@@ -284,8 +328,13 @@ router.get('/:id/stats', async (req: Request, res: Response) => {
     }
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    const allMatches = await Match.find({ status: 'completed' })
+    const allMatches = await Match.find({
+      status: 'completed',
+      $or: [{ playerIds: user._id }, { playerIds: { $size: 0 } }],
+    })
       .select('_id name match_type category players winner game_scores sets_won events updatedAt')
+      .sort({ updatedAt: -1 })
+      .limit(300)
       .lean();
     const userIdStr = String(user._id);
     const mobile = user.mobile;
@@ -367,23 +416,20 @@ router.get('/:id/stats', async (req: Request, res: Response) => {
       ['winner', 'eliminated', 'confirmed'].includes(p.status)
     ).length;
 
-    const finalistCheck = await Promise.all(
-      participations.map(async (p: any) => {
-        const tid = p.tournament_id?._id || p.tournament_id;
-        if (!tid) return false;
-        const tourney = await Tournament.findById(tid).select('bracket status').lean();
-        if (!tourney || (tourney as any).status !== 'completed') return false;
-        const bracket = (tourney as any).bracket || [];
-        if (!bracket.length) return false;
-        const maxRound = Math.max(...bracket.map((bm: any) => bm.round));
-        const finals   = bracket.filter((bm: any) => bm.round === maxRound);
-        const participantId = String(p._id);
-        return finals.some((bm: any) =>
-          String(bm.participantA) === participantId ||
-          String(bm.participantB) === participantId
-        );
-      })
-    );
+    // Avoid N+1 DB queries: `tournament_id` is already populated with bracket & status above!
+    const finalistCheck = participations.map((p: any) => {
+      const tourney = p.tournament_id;
+      if (!tourney || typeof tourney !== 'object' || tourney.status !== 'completed') return false;
+      const bracket = tourney.bracket || [];
+      if (!bracket.length) return false;
+      const maxRound = Math.max(...bracket.map((bm: any) => bm.round));
+      const finals = bracket.filter((bm: any) => bm.round === maxRound);
+      const participantId = String(p._id);
+      return finals.some((bm: any) =>
+        String(bm.participantA) === participantId ||
+        String(bm.participantB) === participantId
+      );
+    });
 
     const { career, badges, badgeCatalog } = computeCareerAndBadges({
       matches: sortedMatches,

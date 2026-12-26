@@ -17,7 +17,7 @@ const QUICK_ACTIONS = [
   { label: 'Schedule', icon: Calendar, path: '/my-circuits', color: 'text-sky-600', bg: 'bg-sky-50' },
   { label: 'Matches', icon: Zap, path: '/smashed', color: 'text-indigo-600', bg: 'bg-indigo-50' },
   { label: 'Tourney', icon: Trophy, path: '/tournaments', color: 'text-amber-600', bg: 'bg-amber-50' },
-  { label: 'Social', icon: Users, path: '/social', color: 'text-emerald-600', bg: 'bg-emerald-50' },
+  { label: 'Players', icon: Users, path: '/players', color: 'text-emerald-600', bg: 'bg-emerald-50' },
 ];
 
 /**

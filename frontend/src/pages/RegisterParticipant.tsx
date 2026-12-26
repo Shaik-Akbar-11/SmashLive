@@ -208,7 +208,7 @@ const RegisterParticipant = () => {
 
                 <p className="text-center text-[9px] font-black text-slate-300 uppercase tracking-widest">
                   Not you?{' '}
-                  <button onClick={async () => { await AuthService.logoutAsync(); navigate('/login'); }}
+                  <button onClick={async () => { await AuthService.logoutAsync(); navigate('/login', { state: { from: window.location.pathname + window.location.search } }); }}
                     className="text-sky-500 underline underline-offset-4">
                     Sign in with another account
                   </button>
@@ -222,7 +222,7 @@ const RegisterParticipant = () => {
                   <Zap className="h-5 w-5 text-amber-500 shrink-0" />
                   <div>
                     <p className="text-[10px] font-black text-amber-700 uppercase tracking-widest">No SmashLive account?</p>
-                    <button onClick={() => navigate('/login')}
+                    <button onClick={() => navigate('/login', { state: { from: window.location.pathname + window.location.search } })}
                       className="text-[9px] font-black text-sky-500 underline underline-offset-2">
                       Sign in for instant entry →
                     </button>

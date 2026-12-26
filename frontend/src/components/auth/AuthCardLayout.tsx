@@ -31,7 +31,7 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
   children,
   footer,
 }) => (
-  <div className="min-h-[100dvh] w-full flex flex-col lg:flex-row bg-background text-foreground overflow-x-hidden">
+  <div className="min-h-[100dvh] lg:h-[100dvh] w-full flex flex-col lg:flex-row bg-background text-foreground overflow-x-hidden lg:overflow-hidden">
     {/* ── Mobile Compact Branded Header (< lg) ─────────────────────────── */}
     <header className="lg:hidden relative h-40 w-full overflow-hidden shrink-0 bg-[#0B1F3A]">
       <img
@@ -69,7 +69,7 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
     </header>
 
     {/* ── Desktop Left Panel (~52% width): Editorial Photography ───────── */}
-    <aside className="hidden lg:flex lg:w-[52%] xl:w-[54%] relative bg-[#0B1F3A] text-white flex-col justify-between p-10 xl:p-14 overflow-hidden min-h-[100dvh]">
+    <aside className="hidden lg:flex lg:w-[52%] xl:w-[54%] relative bg-[#0B1F3A] text-white flex-col justify-between p-8 xl:p-12 overflow-hidden h-[100dvh]">
       <img
         src={badmintonHero}
         alt="Indoor badminton stadium court with shuttlecock and net"
@@ -94,9 +94,9 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
       </div>
 
       {/* Middle: Strong editorial headline & concise benefits */}
-      <div className="relative z-10 max-w-lg space-y-7 my-auto py-8">
-        <div className="space-y-4">
-          <h2 className="text-4xl xl:text-[52px] font-bold tracking-tight leading-[1.08] text-white">
+      <div className="relative z-10 max-w-lg space-y-5 my-auto py-4">
+        <div className="space-y-3">
+          <h2 className="text-4xl xl:text-[50px] font-bold tracking-tight leading-[1.06] text-white">
             Your game.
             <br />
             Your journey.
@@ -128,9 +128,9 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
     </aside>
 
     {/* ── Right Panel (~48% width): Spacious Borderless Auth Area ──────── */}
-    <main className="flex-1 lg:w-[48%] xl:w-[46%] flex flex-col justify-between bg-background lg:min-h-[100dvh]">
+    <main className="flex-1 lg:w-[48%] xl:w-[46%] flex flex-col justify-between bg-background lg:h-[100dvh] lg:overflow-y-auto">
       {/* Desktop Top Bar */}
-      <div className="hidden lg:flex items-center justify-between px-10 xl:px-12 pt-6">
+      <div className="hidden lg:flex items-center justify-between px-8 xl:px-12 pt-4 shrink-0">
         <Link
           to="/"
           className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
@@ -140,41 +140,41 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
         <ThemeToggle />
       </div>
 
-      {/* Centered Spacious Form Area */}
-      <div className="flex-1 flex items-center justify-center px-6 sm:px-10 py-8 lg:py-10">
+      {/* Centered Form Area — fitted to desktop viewport without scroll */}
+      <div className="flex-1 flex items-center justify-center px-6 sm:px-10 py-6 lg:py-3">
         <div
           className={cn(
-            'w-full flex flex-col justify-center space-y-6',
-            maxWidth === 'sm' ? 'max-w-[440px]' : 'max-w-[480px]'
+            'w-full flex flex-col justify-center space-y-4',
+            maxWidth === 'sm' ? 'max-w-[420px]' : 'max-w-[460px]'
           )}
         >
           {/* Brand icon + Heading */}
-          <div className="space-y-3">
+          <div className="space-y-2">
             <div className="hidden lg:block">
-              <Logo className="h-11 w-11" />
+              <Logo className="h-9 w-9" />
             </div>
-            <div className="space-y-1.5">
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+            <div className="space-y-1">
+              <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground leading-tight">
                 {title}
               </h1>
               {subtitle && (
-                <p className="text-sm sm:text-[15px] text-muted-foreground leading-relaxed">
+                <p className="text-sm text-muted-foreground leading-snug">
                   {subtitle}
                 </p>
               )}
             </div>
           </div>
 
-          <div className="space-y-5">{children}</div>
+          <div className="space-y-3.5">{children}</div>
 
           {footer && (
-            <div className="text-xs sm:text-sm text-muted-foreground pt-3 border-t border-border">
+            <div className="text-xs text-muted-foreground pt-2.5 border-t border-border">
               {footer}
             </div>
           )}
 
           {/* Legal notice */}
-          <p className="text-xs text-muted-foreground leading-relaxed">
+          <p className="text-[11px] text-muted-foreground leading-snug">
             By continuing, you agree to SmashLive’s{' '}
             <Link to="/terms" className="font-semibold text-foreground underline underline-offset-4 hover:text-sky-500">
               Terms of Use
@@ -189,7 +189,7 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
       </div>
 
       {/* Bottom Footer */}
-      <footer className="px-6 sm:px-10 xl:px-12 pb-6 pt-2 flex items-center justify-between text-xs text-muted-foreground">
+      <footer className="px-6 sm:px-10 xl:px-12 pb-4 pt-1 flex items-center justify-between text-xs text-muted-foreground shrink-0">
         <Link to="/" className="lg:hidden font-medium hover:text-foreground transition-colors">
           ← Back to Home
         </Link>

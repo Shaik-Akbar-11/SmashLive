@@ -9,7 +9,7 @@ import { ResultConfirmation } from '../models/ResultConfirmation';
 import { ResultDispute } from '../models/ResultDispute';
 import { updateRankingsForMatch } from '../services/ranking.service';
 import { notifyManyUsers } from '../services/notification.service';
-import { toMatchSummary } from '../utils/publicDto';
+import { MATCH_SUMMARY_PROJECTION, toMatchSummary } from '../utils/publicDto';
 import { canTransitionMatch, extractPlayerUserIds } from '../utils/scheduling';
 
 const router = express.Router();
@@ -22,9 +22,11 @@ router.get('/mine', protect, async (req: any, res) => {
     const filter: any =
       scope === 'created'
         ? { $or: [{ createdBy: uid }, { organizerId: uid }] }
-        : scope === 'participating'
-          ? { playerIds: uid }
-          : { $or: [{ createdBy: uid }, { organizerId: uid }, { scorerId: uid }, { playerIds: uid }] };
+        : scope === 'scoring'
+          ? { scorerId: uid }
+          : scope === 'participating'
+            ? { playerIds: uid }
+            : { $or: [{ createdBy: uid }, { organizerId: uid }, { scorerId: uid }, { playerIds: uid }] };
 
     if (typeof req.query.status === 'string' && req.query.status !== 'all') {
       if (req.query.status === 'upcoming') {
@@ -36,7 +38,11 @@ router.get('/mine', protect, async (req: any, res) => {
       }
     }
 
-    const matches = await Match.find(filter).sort({ scheduledAt: -1, updatedAt: -1 }).limit(100).lean();
+    const matches = await Match.find(filter)
+      .select(MATCH_SUMMARY_PROJECTION)
+      .sort({ scheduledAt: -1, updatedAt: -1 })
+      .limit(100)
+      .lean();
     res.json({ matches: matches.map((m) => toMatchSummary(m)) });
   } catch (err: any) {
     res.status(400).json({ message: err.message });

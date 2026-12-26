@@ -22,7 +22,6 @@ const PlayerProfile = lazy(() => import("./pages/PlayerProfile"));
 const EditProfile = lazy(() => import("./pages/EditProfile"));
 const AccountSecurity = lazy(() => import("./pages/AccountSecurity"));
 const LiveBroadcast = lazy(() => import("./pages/LiveBroadcast"));
-const CreateBroadcast = lazy(() => import("./pages/CreateBroadcast"));
 const Rankings = lazy(() => import("./pages/Rankings"));
 const News = lazy(() => import("./pages/News"));
 const Smashed = lazy(() => import("./pages/Smashed"));
@@ -33,7 +32,6 @@ const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const MigrateAccount = lazy(() => import("./pages/MigrateAccount"));
 const Court = lazy(() => import("./pages/Court"));
-const Social = lazy(() => import("./pages/Social"));
 const BroadcastCenter = lazy(() => import("./pages/BroadcastCenter"));
 const CreateIndividualMatch = lazy(() => import("./pages/CreateIndividualMatch"));
 const ScoringPage = lazy(() => import("./pages/ScoringPage"));
@@ -116,7 +114,6 @@ const AppInner = () => {
       '/broadcast/create':   'Create Broadcast | SmashLive',
       '/broadcast/center':   'Broadcast Center | SmashLive',
       '/smashed':            'Match History | SmashLive',
-      '/social':             'Social | SmashLive',
       '/my-circuits':        'My Circuits | SmashLive',
       '/privacy':            'Privacy Policy | SmashLive',
       '/terms':              'Terms of Use | SmashLive',
@@ -212,7 +209,7 @@ const AppInner = () => {
           <Route path="/court"               element={<Navigate to="/dashboard" replace />} />
           <Route path="/my-circuits"         element={protect(<MyCircuits />)} />
           <Route path="/smashed"             element={protect(<Smashed />)} />
-          <Route path="/social"              element={protect(<Social />)} />
+          <Route path="/social"              element={<Navigate to="/players" replace />} />
           <Route path="/live-match/active"   element={<LiveMatch />} />
           <Route path="/live-match/create"   element={protect(<CreateIndividualMatch />)} />
           <Route path="/scoring/:matchId"    element={protect(<ScoringPage />)} />
@@ -226,7 +223,7 @@ const AppInner = () => {
           <Route path="/player/edit"         element={protect(<EditProfile />)} />
           <Route path="/rankings"            element={<Rankings />} />
           <Route path="/news"                element={<News />} />
-          <Route path="/broadcast/create"    element={protect(<CreateBroadcast />)} />
+          <Route path="/broadcast/create"    element={<Navigate to="/live-match/create" replace />} />
           <Route path="/broadcast/center"    element={protect(<BroadcastCenter />)} />
           <Route path="/broadcast/:id"       element={<LiveBroadcast />} />
           <Route path="/register/:slug"      element={<RegisterParticipant />} />

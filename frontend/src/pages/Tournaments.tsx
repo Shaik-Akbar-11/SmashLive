@@ -58,8 +58,6 @@ const Tournaments = () => {
 
   useEffect(() => {
     loadTourneys();
-    window.addEventListener('storage', loadTourneys);
-    return () => window.removeEventListener('storage', loadTourneys);
   }, []);
 
   const handleDelete = async (id: string) => {

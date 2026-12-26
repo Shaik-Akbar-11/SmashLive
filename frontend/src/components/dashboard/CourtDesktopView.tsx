@@ -52,10 +52,10 @@ const QUICK_ACTIONS = [
     bg: 'bg-amber-50 dark:bg-amber-500/15',
   },
   {
-    label: 'Social',
-    desc: 'Athlete network',
+    label: 'Players',
+    desc: 'Discover athletes',
     icon: Users,
-    path: '/social',
+    path: '/players',
     color: 'text-emerald-600 dark:text-emerald-400',
     bg: 'bg-emerald-50 dark:bg-emerald-500/15',
   },
