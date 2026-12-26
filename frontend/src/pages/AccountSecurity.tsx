@@ -23,7 +23,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 
-const MIN_PASSWORD_LEN = 15;
+const MIN_PASSWORD_LEN = 8;
 
 const AccountSecurity = () => {
   const navigate = useNavigate();
@@ -269,7 +269,7 @@ const AccountSecurity = () => {
                   autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="At least 15 characters"
+                  placeholder="At least 8 characters"
                   className="h-11 pr-10 rounded-lg bg-background border-input text-sm"
                 />
                 <button

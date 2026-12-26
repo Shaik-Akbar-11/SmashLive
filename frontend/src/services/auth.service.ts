@@ -9,7 +9,8 @@
  * - Single-flight refresh promise prevents concurrent rotation race conditions.
  */
 
-const API_URL = import.meta.env.VITE_API_URL || '/api';
+const RAW_API_URL = String(import.meta.env.VITE_API_URL || '').trim().replace(/[.\s]+$/, '').replace(/\/+$/, '');
+const API_URL = RAW_API_URL || '/api';
 
 const normalizeEmail = (email: string): string =>
   String(email).trim().toLowerCase();

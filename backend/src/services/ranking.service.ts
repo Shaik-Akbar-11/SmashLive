@@ -42,11 +42,18 @@ export async function updateRankingsForMatch(matchId: string, skipIdempotency = 
   let match: any;
   if (!skipIdempotency && typeof (Match as any).findOneAndUpdate === 'function') {
     // Atomic claim ensures concurrent completions/retries never double-apply ranking points
+    // and never prematurely lock friendly, disputed, or unverified non-tournament competitive matches.
     match = await Match.findOneAndUpdate(
       {
         _id: matchId,
-        status: { $in: ['completed', 'walkover', 'retired'] },
+        status: { $in: ['completed', 'walkover', 'retired', 'verified'] },
         winner: { $in: [1, 2] },
+        category: { $ne: 'friendly' },
+        verificationStatus: { $ne: 'disputed' },
+        $or: [
+          { tournamentId: { $exists: true, $ne: null } },
+          { verificationStatus: { $ne: 'pending' } },
+        ],
         rankingsApplied: { $ne: true },
       },
       { $set: { rankingsApplied: true } },
@@ -59,8 +66,19 @@ export async function updateRankingsForMatch(matchId: string, skipIdempotency = 
     if (!skipIdempotency && match.rankingsApplied) return;
   }
 
+  // Friendly matches do NOT award new competitive ranking points (historical points remain preserved).
+  if (match.category === 'friendly') return;
+
+  // Disputed or unverified competitive matches wait until verified (tournament matches auto-verify via official).
+  if (
+    match.verificationStatus === 'disputed' ||
+    (match.category === 'competitive' && !match.tournamentId && match.verificationStatus === 'pending')
+  ) {
+    return;
+  }
+
   // Statuses that award no ranking points (abandoned & disqualified)
-  const concludedStatuses = ['completed', 'walkover', 'retired'];
+  const concludedStatuses = ['completed', 'walkover', 'retired', 'verified'];
   if (!concludedStatuses.includes(match.status as string)) return;
   if (!match.winner) return;
 

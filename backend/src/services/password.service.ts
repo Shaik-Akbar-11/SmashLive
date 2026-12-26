@@ -14,32 +14,35 @@ function getArgon2(): typeof import('argon2') | null {
   return argon2Module ?? null;
 }
 
-export const MIN_PASSWORD_LENGTH = 15;
+export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 256;
 
-// Common breached/weak passphrases & keyboard sequences (all lowercased)
+// Common breached/weak passwords (all lowercased)
 const COMMON_WEAK_PASSWORDS = new Set([
+  'password',
+  'password1',
+  'password123',
+  'password1234',
   'password1234567',
   'password12345678',
+  '12345678',
+  '123456789',
+  '1234567890',
   '123456789012345',
   '1234567890123456',
+  'qwertyui',
+  'qwerty123',
   'qwertyuiopasdfg',
   'qwertyuiop12345',
+  'abcdefgh',
   'abcdefghijklmno',
   'abcdefghijklmnop',
-  'iloveyou1234567',
-  'welcome12345678',
-  'smashlive123456',
-  'smashlive1234567',
-  'badminton123456',
-  'badminton1234567',
-  'letmein12345678',
-  'correcthorsebatterystaple',
-  'thisismypassword',
-  'changeme1234567',
-  'admin1234567890',
-  'football1234567',
-  'passphrase12345',
+  'iloveyou',
+  'welcome1',
+  'letmein1',
+  'admin123',
+  'changeme',
+  'football',
 ]);
 
 export interface PasswordCheckResult {
@@ -69,13 +72,13 @@ export function validatePasswordStrength(password: string, email?: string, name?
 
   // Reject single repeated character (e.g. "aaaaaaaaaaaaaaaa")
   if (/^(.)\1+$/.test(password)) {
-    return { valid: false, message: 'Please choose a less predictable passphrase.' };
+    return { valid: false, message: 'Please choose a less predictable password.' };
   }
 
   if (COMMON_WEAK_PASSWORDS.has(compact) || COMMON_WEAK_PASSWORDS.has(lower)) {
     return {
       valid: false,
-      message: 'This password appears in common breach lists. Please choose a unique passphrase.',
+      message: 'This password appears in common breach lists. Please choose a unique password.',
     };
   }
 

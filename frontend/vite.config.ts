@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 
 export default defineConfig(() => ({
+  // Load VITE_* variables from the repository root .env during local dev
+  envDir: path.resolve(__dirname, '..'),
   build: {
     target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
     rollupOptions: {

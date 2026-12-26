@@ -234,8 +234,9 @@ function reset() {
 }
 
 describe('Password security policy & Argon2id hashing', () => {
-  it('enforces 15-character minimum length', () => {
-    expect(validatePasswordStrength('shortpass123').valid).toBe(false);
+  it('enforces 8-character minimum length', () => {
+    expect(validatePasswordStrength('short1').valid).toBe(false);
+    expect(validatePasswordStrength('myPass99').valid).toBe(true);
     expect(validatePasswordStrength('a strong badminton passphrase!').valid).toBe(true);
   });
 

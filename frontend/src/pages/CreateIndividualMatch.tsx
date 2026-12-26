@@ -14,7 +14,8 @@ import { showSuccess, showError } from '@/utils/toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { BackButton } from '@/components/layout/BackButton';
-import { MatchAPI, UserAPI } from '@/services/api';
+import { MatchAPI, UserAPI, InvitationAPI } from '@/services/api';
+import { safeJsonParse } from '@/lib/utils';
 import EntitySearch from '@/components/ui/EntitySearch';
 
 // ── Reused PlayerSlot component (unchanged) ─────────────────────────────────
@@ -169,8 +170,16 @@ const CreateIndividualMatch = () => {
     name: 'Friendly Match', category: 'Friendly', sets: '3',
     court: '', courtType: '', city: '', venue: '',
     date: '', time: '', official: '',
+    description: '', timezone: 'Asia/Kolkata', estimatedDurationMin: '45',
+    sendInvites: true,
     short_game: false,
   });
+  const [scheduledResult, setScheduledResult] = useState<{
+    matchId: string;
+    name: string;
+    scheduledAt: string;
+    invites: { name: string; link: string }[];
+  } | null>(null);
 
   // Phase 3 state
   const [tossCalled, setTossCalled]     = useState<'heads' | 'tails' | ''>('');
@@ -276,19 +285,77 @@ const CreateIndividualMatch = () => {
       ? { sideA: [selectedPlayers.tA1, selectedPlayers.tA2], sideB: [selectedPlayers.tB1, selectedPlayers.tB2] }
       : { p1: selectedPlayers.p1, p2: selectedPlayers.p2 };
 
+    const myUserId = safeJsonParse<any>(localStorage.getItem('userProfile'), {})?._id || '';
+    const slotList = isDoubles
+      ? [
+          { p: selectedPlayers.tA1, side: 1 as const, role: 'partner' as const },
+          { p: selectedPlayers.tA2, side: 1 as const, role: 'partner' as const },
+          { p: selectedPlayers.tB1, side: 2 as const, role: 'opponent' as const },
+          { p: selectedPlayers.tB2, side: 2 as const, role: 'opponent' as const },
+        ]
+      : [
+          { p: selectedPlayers.p1, side: 1 as const, role: 'opponent' as const },
+          { p: selectedPlayers.p2, side: 2 as const, role: 'opponent' as const },
+        ];
+    const registeredTargets = slotList.filter(
+      ({ p }) => p && !p.isGuest && p._id && String(p._id) !== String(myUserId)
+    );
+    const playerIds = slotList
+      .map(({ p }) => (p && !p.isGuest && p._id ? String(p._id) : null))
+      .filter(Boolean) as string[];
+
     try {
-      await MatchAPI.create({
-        name:       config.name,
+      const created = await MatchAPI.create({
+        name:       config.name.trim(),
+        description: config.description.trim() || undefined,
         players:    finalPlayers,
+        playerIds,
         match_type: matchType,
         category:   config.category === 'Competitive' ? 'competitive' : 'friendly',
-        court:      config.court,
-        total_sets: parseInt(config.sets),
+        court:      config.court.trim() || undefined,
+        venue:      config.venue.trim() || undefined,
+        city:       config.city.trim() || undefined,
+        timezone:   config.timezone || 'Asia/Kolkata',
+        estimatedDurationMin: Math.max(15, parseInt(config.estimatedDurationMin, 10) || 45),
+        total_sets: parseInt(config.sets, 10),
         scheduledAt: scheduledAt.toISOString(),
+        isImmediate: false,
         short_game: config.short_game,
       });
-      showSuccess('Match scheduled!');
-      navigate('/live-match/active', { replace: true });
+      const matchId = created._id || created.id;
+      const createdInvites: { name: string; link: string }[] = [];
+
+      if (config.sendInvites && matchId && registeredTargets.length > 0) {
+        for (const target of registeredTargets) {
+          try {
+            const inv = await InvitationAPI.create({
+              matchId,
+              invitedUserId: String(target.p._id),
+              side: target.side,
+              role: target.role,
+            });
+            createdInvites.push({
+              name: target.p.name || 'Player',
+              link: `${window.location.origin}${inv.invitePath}`,
+            });
+          } catch {
+            // Continue creating remaining invitations
+          }
+        }
+      }
+
+      if (createdInvites.length > 0) {
+        setScheduledResult({
+          matchId,
+          name: config.name.trim(),
+          scheduledAt: scheduledAt.toISOString(),
+          invites: createdInvites,
+        });
+        showSuccess(`Match scheduled & ${createdInvites.length} invitation(s) sent!`);
+      } else {
+        showSuccess('Match scheduled!');
+        navigate('/my-matches', { replace: true });
+      }
     } catch (err: unknown) {
       showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Could not schedule match' : 'Could not schedule match');
     } finally {
@@ -313,17 +380,23 @@ const CreateIndividualMatch = () => {
       : { p1: selectedPlayers.p1, p2: selectedPlayers.p2 };
 
     const matchPayload = {
-      name:       config.name,
+      name:       config.name.trim(),
+      description: config.description.trim() || undefined,
       players:    finalPlayers,
       match_type: matchType,
       category:   config.category === 'Competitive' ? 'competitive' : 'friendly',
-      court:      config.court,
-      total_sets: parseInt(config.sets),
+      court:      config.court.trim() || undefined,
+      venue:      config.venue.trim() || undefined,
+      city:       config.city.trim() || undefined,
+      timezone:   config.timezone || 'Asia/Kolkata',
+      estimatedDurationMin: Math.max(15, parseInt(config.estimatedDurationMin, 10) || 45),
+      total_sets: parseInt(config.sets, 10),
       status:     'live',
+      isImmediate: true,
       short_game: config.short_game,
       // Parse scheduledAt from date+time fields if provided
       scheduledAt: config.date && config.time
-        ? new Date(`${config.date}T${config.time}`)
+        ? new Date(`${config.date}T${config.time}`).toISOString()
         : undefined,
       toss: {
         winner:     tossWinner,
@@ -395,9 +468,54 @@ const CreateIndividualMatch = () => {
         <PhaseBar phase={phase} />
 
         <AnimatePresence mode="wait">
+          {scheduledResult ? (
+            <motion.div key="scheduled-done" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
+              className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-5 shadow-sm max-w-2xl">
+              <div className="flex items-center gap-3">
+                <div className="h-12 w-12 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <CheckCircle2 className="h-6 w-6" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-foreground">Match Scheduled & Invites Sent</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {scheduledResult.name} · {new Date(scheduledResult.scheduledAt).toLocaleString()}
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-2.5">
+                <Label className="text-xs font-medium text-muted-foreground">Shareable Invitation Links</Label>
+                {scheduledResult.invites.map((inv, idx) => (
+                  <div key={idx} className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 rounded-xl bg-muted/40 border border-border">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-semibold text-foreground">{inv.name}</p>
+                      <p className="text-[11px] font-mono text-muted-foreground truncate">{inv.link}</p>
+                    </div>
+                    <div className="flex gap-2 shrink-0">
+                      <Button size="sm" variant="outline" className="h-8 text-xs"
+                        onClick={() => { navigator.clipboard.writeText(inv.link); showSuccess(`Copied invite link for ${inv.name}`); }}>
+                        Copy Link
+                      </Button>
+                      <Button size="sm" className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                        onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(`You're invited to play "${scheduledResult.name}" on SmashLive! Accept or decline here: ${inv.link}`)}`, '_blank', 'noopener,noreferrer')}>
+                        WhatsApp
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-3 pt-2">
+                <Button onClick={() => navigate('/my-matches', { replace: true })} className="h-11 px-6 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-semibold">
+                  View My Matches
+                </Button>
+                <Button variant="outline" onClick={() => navigate('/live-match/active', { replace: true })} className="h-11 px-6 rounded-xl text-xs font-semibold">
+                  Live Matches
+                </Button>
+              </div>
+            </motion.div>
+          ) : null}
 
           {/* ── PHASE 1: Player Selection ────────────────────────────────── */}
-          {phase === 0 && (
+          {!scheduledResult && phase === 0 && (
             <motion.div key="phase1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
               className="space-y-6">
               <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 space-y-5 shadow-sm">
@@ -460,7 +578,7 @@ const CreateIndividualMatch = () => {
           )}
 
           {/* ── PHASE 2: Match Configuration ─────────────────────────────── */}
-          {phase === 1 && (
+          {!scheduledResult && phase === 1 && (
             <motion.div key="phase2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
               className="space-y-6">
               <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 space-y-5 shadow-sm">
@@ -547,6 +665,53 @@ const CreateIndividualMatch = () => {
                       className="h-12 bg-slate-50 border-slate-100 rounded-xl font-bold" placeholder="Umpire / Referee name" />
                   </div>
 
+                  <div className="space-y-1.5">
+                    <Label className="text-[10px] font-black uppercase text-slate-400">Duration (mins)</Label>
+                    <Input type="number" min="15" max="180" value={config.estimatedDurationMin}
+                      onChange={e => setConfig(c => ({ ...c, estimatedDurationMin: e.target.value }))}
+                      className="h-12 bg-slate-50 border-slate-100 rounded-xl font-bold" />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-[10px] font-black uppercase text-slate-400">Timezone</Label>
+                    <Select value={config.timezone} onValueChange={v => setConfig(c => ({ ...c, timezone: v }))}>
+                      <SelectTrigger className="h-12 bg-slate-50 border-slate-100 rounded-xl font-bold"><SelectValue /></SelectTrigger>
+                      <SelectContent className="rounded-xl">
+                        {['Asia/Kolkata', 'UTC', 'Asia/Singapore', 'Asia/Dubai', 'Europe/London', 'America/New_York'].map(tz => (
+                          <SelectItem key={tz} value={tz}>{tz}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5 col-span-2">
+                    <Label className="text-[10px] font-black uppercase text-slate-400">Match Notes (optional)</Label>
+                    <Input value={config.description} onChange={e => setConfig(c => ({ ...c, description: e.target.value }))}
+                      className="h-12 bg-slate-50 border-slate-100 rounded-xl font-bold" placeholder="Shuttle speed, warm-up time, entry instructions..." />
+                  </div>
+
+                  <div className="col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold text-[#0B1F3A]">
+                        {config.category === 'Competitive'
+                          ? 'Competitive match — counts toward rankings once verified'
+                          : 'Friendly match — tracked in history, does not affect ranking points'}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        For future scheduled matches, registered players receive a secure invitation link to confirm or decline.
+                      </p>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs font-bold text-[#0B1F3A] shrink-0 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.sendInvites}
+                        onChange={e => setConfig(c => ({ ...c, sendInvites: e.target.checked }))}
+                        className="h-4 w-4 accent-sky-500"
+                      />
+                      Send Invites
+                    </label>
+                  </div>
+
                   {/* Short game toggle */}
                   <div className="col-span-2">
                     <button
@@ -590,7 +755,7 @@ const CreateIndividualMatch = () => {
           )}
 
           {/* ── PHASE 3: Toss ────────────────────────────────────────────── */}
-          {phase === 2 && (
+          {!scheduledResult && phase === 2 && (
             <motion.div key="phase3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
               className="space-y-6">
               <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 space-y-6 shadow-sm text-center">

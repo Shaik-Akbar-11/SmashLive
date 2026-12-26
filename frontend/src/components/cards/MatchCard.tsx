@@ -23,6 +23,7 @@ export interface MatchCardProps {
   variant: MatchCardVariant;
   canScore?: boolean;
   canDelete?: boolean;
+  isOwner?: boolean;
   isDeleting?: boolean;
   isStarting?: boolean;
   isEligible?: boolean;
@@ -72,6 +73,7 @@ export const MatchCard: React.FC<MatchCardProps> = React.memo(
     variant,
     canScore = false,
     canDelete = false,
+    isOwner = false,
     isDeleting = false,
     isStarting = false,
     isEligible = false,
@@ -134,6 +136,11 @@ export const MatchCard: React.FC<MatchCardProps> = React.memo(
               {variant === 'completed' && (
                 <Badge className="bg-slate-700 text-white border-none text-[10px] font-black uppercase px-2.5 h-6 shrink-0">
                   {match?.outcome && match.outcome !== 'normal' ? match.outcome : 'Completed'}
+                </Badge>
+              )}
+              {isOwner && (
+                <Badge className="bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/20 text-[10px] font-bold px-2 h-6 shrink-0">
+                  Your Match
                 </Badge>
               )}
               <span className="text-[11px] font-bold text-muted-foreground uppercase truncate">

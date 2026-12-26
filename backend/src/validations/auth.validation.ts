@@ -9,7 +9,7 @@ const emailField = z
 
 const passwordField = z
   .string()
-  .min(15, 'Password must be at least 15 characters long.')
+  .min(8, 'Password must be at least 8 characters long.')
   .max(256, 'Password must be 256 characters or fewer.');
 
 export const sendOtpSchema = z.object({

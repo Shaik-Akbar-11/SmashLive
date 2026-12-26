@@ -42,6 +42,10 @@ const RegisterParticipant = lazy(() => import("./pages/RegisterParticipant"));
 const MyCircuits = lazy(() => import("./pages/MyCircuits"));
 const MatchScorecard = lazy(() => import("./pages/MatchScorecard"));
 const Players = lazy(() => import("./pages/Players"));
+const OrganizerWorkspace = lazy(() => import("./pages/OrganizerWorkspace"));
+const MyMatches = lazy(() => import("./pages/MyMatches"));
+const MyTournaments = lazy(() => import("./pages/MyTournaments"));
+const InvitationPage = lazy(() => import("./pages/InvitationPage"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Terms = lazy(() => import("./pages/Terms"));
 const Support = lazy(() => import("./pages/Support"));
@@ -96,6 +100,9 @@ const AppInner = () => {
       '/migrate-account':    'Upgrade Account | SmashLive',
       '/onboarding':         'Onboarding | SmashLive',
       '/settings/security':  'Security Settings | SmashLive',
+      '/organizer':          'Organizer Workspace | SmashLive',
+      '/my-matches':         'My Matches | SmashLive',
+      '/my-tournaments':     'My Tournaments | SmashLive',
       '/dashboard':          'Dashboard | SmashLive',
       '/live-match/active':  'Matches | SmashLive',
       '/live-match/create':  'New Match | SmashLive',
@@ -197,6 +204,10 @@ const AppInner = () => {
           <Route path="/migrate-account"     element={<MigrateAccount />} />
           <Route path="/onboarding"          element={protect(<Onboarding />)} />
           <Route path="/settings/security"   element={protect(<AccountSecurity />)} />
+          <Route path="/organizer"           element={protect(<OrganizerWorkspace />)} />
+          <Route path="/my-matches"          element={protect(<MyMatches />)} />
+          <Route path="/my-tournaments"      element={protect(<MyTournaments />)} />
+          <Route path="/invitations/:token"  element={<InvitationPage />} />
           <Route path="/dashboard"           element={protect(<Court />)} />
           <Route path="/court"               element={<Navigate to="/dashboard" replace />} />
           <Route path="/my-circuits"         element={protect(<MyCircuits />)} />

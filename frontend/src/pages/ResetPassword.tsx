@@ -8,7 +8,7 @@ import { AuthCardLayout } from '@/components/auth/AuthCardLayout';
 import { AuthService } from '@/services/auth.service';
 import { showSuccess } from '@/utils/toast';
 
-const MIN_PASSWORD_LEN = 15;
+const MIN_PASSWORD_LEN = 8;
 
 const ResetPassword = () => {
   const navigate = useNavigate();
@@ -99,7 +99,7 @@ const ResetPassword = () => {
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 15 characters"
+                placeholder="At least 8 characters"
                 className="h-11 pl-10 pr-10 rounded-lg bg-background border-input text-sm"
               />
               <button

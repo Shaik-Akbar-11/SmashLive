@@ -5,7 +5,8 @@
 import { safeJsonParse } from '@/lib/utils';
 import { AuthService } from '@/services/auth.service';
 
-const API_URL = import.meta.env.VITE_API_URL || '/api';
+const RAW_API_URL = String(import.meta.env.VITE_API_URL || '').trim().replace(/[.\s]+$/, '').replace(/\/+$/, '');
+const API_URL = RAW_API_URL || '/api';
 
 const getToken = () => AuthService.getToken();
 
@@ -171,8 +172,11 @@ export const TournamentAPI = {
   approveParticipant: (id: string, participantId: string) =>
     request<any>(`/tournaments/${id}/participants/${participantId}/approve`, { method: 'PATCH' }),
 
-  rejectParticipant: (id: string, participantId: string) =>
-    request<any>(`/tournaments/${id}/participants/${participantId}/reject`, { method: 'PATCH' }),
+  rejectParticipant: (id: string, participantId: string, reason?: string) =>
+    request<any>(`/tournaments/${id}/participants/${participantId}/reject`, {
+      method: 'PATCH',
+      body: JSON.stringify(reason ? { reason } : {}),
+    }),
 };
 
 // ── Matches ──────────────────────────────────────────────────────────────────
@@ -333,4 +337,135 @@ export const SearchAPI = {
       tournaments: any[];
       entities: any[];
     }>(`/search?q=${encodeURIComponent(q)}`),
+};
+
+// ── Organizer Workspace ──────────────────────────────────────────────────────
+
+export const OrganizerAPI = {
+  getOverview: () =>
+    request<{
+      stats: {
+        myTournaments: number;
+        myMatches: number;
+        upcomingEvents: number;
+        liveEvents: number;
+        completedEvents: number;
+        pendingRegistrations: number;
+        pendingInvitations: number;
+        sentInvitationsPending: number;
+        receivedInvitationsPending: number;
+        totalParticipants: number;
+        scheduledMatches: number;
+        pendingResultConfirmations: number;
+        openDisputes: number;
+      };
+      recentTournaments: any[];
+      recentMatches: any[];
+    }>('/organizer/overview'),
+  getMyTournaments: (status = 'all') =>
+    request<{ tournaments: any[] }>(`/tournaments/mine?status=${encodeURIComponent(status)}`),
+  getMyMatches: (scope = 'all', status = 'all') =>
+    request<{ matches: any[] }>(`/matches/mine?scope=${encodeURIComponent(scope)}&status=${encodeURIComponent(status)}`),
+};
+
+// ── Match Invitations ────────────────────────────────────────────────────────
+
+export const InvitationAPI = {
+  getReceived: (status = 'all') =>
+    request<{ invitations: any[] }>(`/invitations/received?status=${encodeURIComponent(status)}`),
+  getSent: () =>
+    request<{ invitations: any[] }>('/invitations/sent'),
+  create: (data: { matchId: string; invitedUserId: string; side?: 1 | 2; role?: 'opponent' | 'partner'; expiresInHours?: number }) =>
+    request<{ invitation: any; inviteToken: string; invitePath: string }>('/invitations', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  getByToken: (token: string) =>
+    request<{ invitation: any }>(`/invitations/token/${encodeURIComponent(token)}`),
+  accept: (tokenOrId: string, note?: string) =>
+    request<{ message: string; invitation: any }>(`/invitations/${encodeURIComponent(tokenOrId)}/accept`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
+  decline: (tokenOrId: string, note?: string) =>
+    request<{ message: string; invitation: any }>(`/invitations/${encodeURIComponent(tokenOrId)}/decline`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
+  requestReschedule: (tokenOrId: string, data: { note?: string; proposedScheduledAt?: string }) =>
+    request<{ message: string; invitation: any }>(`/invitations/${encodeURIComponent(tokenOrId)}/request-reschedule`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  cancel: (id: string) =>
+    request<{ message: string }>(`/invitations/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+};
+
+// ── Notifications ────────────────────────────────────────────────────────────
+
+export const NotificationAPI = {
+  list: (unreadOnly = false) =>
+    request<{ notifications: any[]; unreadCount: number }>(`/notifications${unreadOnly ? '?unread=true' : ''}`),
+  markRead: (id: string) =>
+    request<any>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' }),
+  markAllRead: () =>
+    request<{ message: string }>('/notifications/read-all', { method: 'PATCH' }),
+};
+
+// ── Match Lifecycle, Confirmation & Disputes ─────────────────────────────────
+
+export const MatchLifecycleAPI = {
+  reschedule: (id: string, data: { scheduledAt?: string; court?: string; venue?: string; reason?: string }) =>
+    request<{ message: string; match: any }>(`/matches/${encodeURIComponent(id)}/reschedule`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  cancel: (id: string, reason?: string) =>
+    request<{ message: string; match: any }>(`/matches/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  getVerification: (id: string) =>
+    request<{ confirmations: any[]; disputes: any[] }>(`/matches/${encodeURIComponent(id)}/verification`),
+  confirmResult: (id: string, note?: string) =>
+    request<{ message: string; verified?: boolean; match: any }>(`/matches/${encodeURIComponent(id)}/confirm-result`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
+  disputeResult: (id: string, data: { reason: string; explanation?: string; evidenceNote?: string }) =>
+    request<{ message: string; dispute: any }>(`/matches/${encodeURIComponent(id)}/dispute`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+};
+
+// ── Tournament Communication & Extended Participant Management ───────────────
+
+export const TournamentExtrasAPI = {
+  getAnnouncements: (id: string) =>
+    request<{ announcements: any[] }>(`/tournaments/${encodeURIComponent(id)}/announcements`),
+  postAnnouncement: (id: string, data: { title: string; message: string; type?: string }) =>
+    request<{ announcement: any }>(`/tournaments/${encodeURIComponent(id)}/announcements`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  inquireOrganizer: (id: string, message: string) =>
+    request<{ message: string }>(`/tournaments/${encodeURIComponent(id)}/inquire`, {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    }),
+  waitlistParticipant: (id: string, participantId: string, note?: string) =>
+    request<any>(`/tournaments/${encodeURIComponent(id)}/participants/${encodeURIComponent(participantId)}/waitlist`, {
+      method: 'PATCH',
+      body: JSON.stringify({ note }),
+    }),
+  requestInfo: (id: string, participantId: string, note: string) =>
+    request<any>(`/tournaments/${encodeURIComponent(id)}/participants/${encodeURIComponent(participantId)}/request-info`, {
+      method: 'PATCH',
+      body: JSON.stringify({ note }),
+    }),
+  withdrawParticipant: (id: string, participantId: string) =>
+    request<any>(`/tournaments/${encodeURIComponent(id)}/participants/${encodeURIComponent(participantId)}/withdraw`, {
+      method: 'POST',
+    }),
 };

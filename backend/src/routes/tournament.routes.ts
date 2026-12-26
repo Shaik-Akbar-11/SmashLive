@@ -2,7 +2,12 @@ import express, { Request, Response, NextFunction } from 'express';
 import { tournamentController } from '../controllers/tournament.controller';
 import { protect, optionalProtect } from '../middlewares/auth.middleware';
 import { Tournament } from '../models/Tournament';
-import { toMatchSummary } from '../utils/publicDto';
+import { Participant } from '../models/Participant';
+import { TournamentAnnouncement } from '../models/TournamentAnnouncement';
+import { toMatchSummary, toPublicTournamentSummary } from '../utils/publicDto';
+import { isTournamentManagerDoc } from '../middlewares/owner.middleware';
+import { notifyManyUsers, sendUserNotification } from '../services/notification.service';
+import { detectScheduleConflicts, extractPlayerUserIds } from '../utils/scheduling';
 
 const router = express.Router();
 
@@ -19,17 +24,13 @@ const sanitizeRegistration = (req: any, _res: Response, next: NextFunction) => {
   next();
 };
 
-// ── Creator-only guard ────────────────────────────────────────────────────────
-// Attaches to any route that needs to verify the requester is the tournament creator.
+// ── Unified creator / delegated organizer guard ───────────────────────────────
 const requireCreator = async (req: any, res: Response, next: NextFunction) => {
   try {
-    const t = await Tournament.findById(req.params.id).select('creatorId').lean();
+    const t = await Tournament.findById(req.params.id).select('creatorId createdBy delegatedOrganizers').lean();
     if (!t) return res.status(404).json({ message: 'Tournament not found' });
-    if (!t.creatorId) {
-      return res.status(403).json({ message: 'Only the tournament creator can perform this action' });
-    }
-    if (String(t.creatorId) !== String(req.user._id)) {
-      return res.status(403).json({ message: 'Only the tournament creator can perform this action' });
+    if (!isTournamentManagerDoc(t, String(req.user._id), req.user.role)) {
+      return res.status(403).json({ message: 'Only the tournament organizer can perform this action' });
     }
     next();
   } catch (e: any) {
@@ -37,9 +38,50 @@ const requireCreator = async (req: any, res: Response, next: NextFunction) => {
   }
 };
 
+// ── My Tournaments (MUST come before /:id!) ───────────────────────────────────
+router.get('/mine', protect, async (req: any, res) => {
+  try {
+    const uid = req.user._id;
+    const filter: any = {
+      $or: [{ creatorId: uid }, { createdBy: uid }, { delegatedOrganizers: uid }],
+    };
+    if (typeof req.query.status === 'string' && req.query.status !== 'all') {
+      filter.status = req.query.status;
+    }
+    const list = await Tournament.find(filter).sort({ createdAt: -1 }).lean();
+    const ids = list.map((t) => t._id);
+    const participants = ids.length
+      ? await Participant.find({ tournament_id: { $in: ids } }).select('tournament_id status').lean()
+      : [];
+    const counts = new Map<string, { total: number; pending: number }>();
+    for (const p of participants as any[]) {
+      const k = String(p.tournament_id);
+      const cur = counts.get(k) || { total: 0, pending: 0 };
+      if (!['rejected', 'withdrawn'].includes(p.status)) cur.total += 1;
+      if (p.status === 'pending') cur.pending += 1;
+      counts.set(k, cur);
+    }
+    res.json({
+      tournaments: list.map((t: any) => {
+        const c = counts.get(String(t._id)) || { total: 0, pending: 0 };
+        const bracket = Array.isArray(t.bracket) ? t.bracket : [];
+        return toPublicTournamentSummary({
+          ...t,
+          participantCount: c.total,
+          pendingCount: c.pending,
+          matchCount: bracket.length,
+          completedMatchCount: bracket.filter((b: any) => b.status === 'completed' || b.status === 'bye').length,
+        });
+      }),
+    });
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
 // ── Public routes ─────────────────────────────────────────────────────────────
 router.get('/',    tournamentController.getAll);
-router.get('/:id', tournamentController.getById);
+router.get('/:id', optionalProtect, tournamentController.getById);
 
 // ── Participants (public POST — authenticated users bind user_id authoritatively) ──
 router.get ('/:id/participants', optionalProtect, tournamentController.getParticipants);
@@ -84,15 +126,35 @@ router.post('/:id/bracket/:matchId/schedule', protect, requireCreator, async (re
     if (Number.isNaN(parsedDate.getTime())) {
       return res.status(400).json({ message: 'Invalid scheduledAt date' });
     }
-    slot.scheduledAt = parsedDate;
-    if (court) slot.court = court;
 
     // Create or update a linked Match document so it appears in the matches feed
-    const { Participant } = await import('../models/Participant');
     const { Match } = await import('../models/Match');
 
     const pA = await Participant.findById(slot.participantA).lean();
     const pB = await Participant.findById(slot.participantB).lean();
+
+    const slotPlayerIds = [pA?.user_id, pA?.partner_user_id, pB?.user_id, pB?.partner_user_id]
+      .filter(Boolean)
+      .map(String);
+
+    // Run scheduling conflict check (overlapping courts, overlapping players, date bounds)
+    const otherSlots = bracket
+      .filter((m) => String(m._id) !== String(slot._id) && m.scheduledAt)
+      .map((m) => ({
+        id: String(m._id),
+        name: `R${m.round} M${m.matchIndex + 1}`,
+        scheduledAt: m.scheduledAt,
+        court: m.court,
+        status: m.status,
+      }));
+    const conflicts = detectScheduleConflicts(
+      { id: String(slot._id), scheduledAt: parsedDate, court, playerIds: slotPlayerIds },
+      otherSlots,
+      { start_date: tournament.start_date, end_date: tournament.end_date }
+    );
+
+    slot.scheduledAt = parsedDate;
+    if (court) slot.court = court;
 
     const playersObj = tournament.category === 'doubles'
       ? {
@@ -113,10 +175,15 @@ router.post('/:id/bracket/:matchId/schedule', protect, requireCreator, async (re
     const matchData = {
       name: `${tournament.name} — R${slot.round} M${slot.matchIndex + 1}`,
       players: playersObj,
+      playerIds: slotPlayerIds.length ? slotPlayerIds : extractPlayerUserIds(playersObj),
       match_type: tournament.category === 'doubles' ? 'doubles' as const : 'singles' as const,
       category: 'competitive' as const,
       tournamentId: tournament._id,
-      scheduledAt: new Date(scheduledAt),
+      organizerId: tournament.creatorId || req.user._id,
+      venue: tournament.venue || '',
+      city: tournament.city || '',
+      timezone: tournament.timezone || 'Asia/Kolkata',
+      scheduledAt: parsedDate,
       court: court || undefined,
       createdBy: req.user._id,
       status: 'scheduled' as const,
@@ -129,7 +196,11 @@ router.post('/:id/bracket/:matchId/schedule', protect, requireCreator, async (re
 
     let linkedMatch: any;
     if (slot.matchId) {
-      linkedMatch = await Match.findByIdAndUpdate(slot.matchId, { scheduledAt: new Date(scheduledAt), court }, { returnDocument: 'after' });
+      linkedMatch = await Match.findByIdAndUpdate(
+        slot.matchId,
+        { scheduledAt: parsedDate, court, playerIds: matchData.playerIds },
+        { returnDocument: 'after' }
+      );
     } else {
       linkedMatch = await Match.create(matchData);
       slot.matchId = linkedMatch._id;
@@ -138,7 +209,181 @@ router.post('/:id/bracket/:matchId/schedule', protect, requireCreator, async (re
     tournament.markModified('bracket');
     await tournament.save();
 
-    res.json({ message: 'Match scheduled', match: toMatchSummary(linkedMatch), slot });
+    if (slotPlayerIds.length) {
+      await notifyManyUsers(slotPlayerIds, {
+        type: 'match_scheduled',
+        title: 'Tournament Match Scheduled',
+        message: `Your match in "${tournament.name}" (R${slot.round}) is scheduled${court ? ` on ${court}` : ''}.`,
+        link: `/tournament/${tournament._id}`,
+        metadata: { tournamentId: String(tournament._id), matchId: String(linkedMatch._id) },
+      });
+    }
+
+    res.json({ message: 'Match scheduled', match: toMatchSummary(linkedMatch), slot, conflicts });
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+// ── Organizer Announcements (scoped to registered participants) ───────────────
+router.get('/:id/announcements', async (req, res) => {
+  try {
+    const items = await TournamentAnnouncement.find({ tournamentId: req.params.id })
+      .sort({ createdAt: -1 })
+      .limit(30)
+      .lean();
+    res.json({ announcements: items });
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+router.post('/:id/announcements', protect, requireCreator, async (req: any, res) => {
+  try {
+    const title = String(req.body?.title || '').trim();
+    const message = String(req.body?.message || '').trim();
+    const ALLOWED_TYPES = ['general', 'registration', 'schedule', 'court_assignment', 'reminder', 'venue_change', 'postponement', 'cancellation', 'results'] as const;
+    const rawType = String(req.body?.type || 'general');
+    const type: (typeof ALLOWED_TYPES)[number] = (ALLOWED_TYPES as readonly string[]).includes(rawType)
+      ? (rawType as (typeof ALLOWED_TYPES)[number])
+      : 'general';
+    if (!title || !message) {
+      return res.status(400).json({ message: 'Title and message are required.' });
+    }
+
+    const tournament = await Tournament.findById(req.params.id).select('name').lean();
+    if (!tournament) return res.status(404).json({ message: 'Tournament not found.' });
+
+    const participants = await Participant.find({
+      tournament_id: req.params.id,
+      status: { $in: ['pending', 'registered', 'accepted', 'waitlisted', 'confirmed'] },
+      user_id: { $exists: true, $ne: null },
+    }).select('user_id').lean();
+    const recipientIds = Array.from(new Set(participants.map((p: any) => String(p.user_id))));
+
+    const announcement: any = await TournamentAnnouncement.create({
+      tournamentId: req.params.id,
+      authorId: req.user._id,
+      authorName: req.user.name || 'Organizer',
+      type,
+      title: title.slice(0, 120),
+      message: message.slice(0, 1500),
+      sentCount: recipientIds.length,
+    });
+
+    if (recipientIds.length) {
+      await notifyManyUsers(recipientIds, {
+        type: 'tournament_announcement',
+        title: `${tournament.name}: ${title.slice(0, 60)}`,
+        message: message.slice(0, 300),
+        link: `/tournament/${req.params.id}`,
+        metadata: { tournamentId: String(req.params.id), announcementId: String(announcement._id) },
+      });
+    }
+
+    res.status(201).json({ announcement });
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+// ── In-app Organizer Inquiry (does NOT expose organizer's private email/phone) ─
+router.post('/:id/inquire', protect, async (req: any, res) => {
+  try {
+    const message = String(req.body?.message || '').trim();
+    if (message.length < 5) {
+      return res.status(400).json({ message: 'Please enter a short message (at least 5 characters).' });
+    }
+    const tournament: any = await Tournament.findById(req.params.id).select('name creatorId createdBy').lean();
+    if (!tournament) return res.status(404).json({ message: 'Tournament not found.' });
+    const ownerId = tournament.creatorId || tournament.createdBy;
+    if (!ownerId) {
+      return res.status(400).json({ message: 'This tournament does not have an assigned organizer account.' });
+    }
+
+    await sendUserNotification({
+      userId: String(ownerId),
+      type: 'organizer_inquiry',
+      title: `Inquiry: ${tournament.name}`,
+      message: `${req.user.name || 'A player'} asked: ${message.slice(0, 350)}`,
+      link: `/tournament/${tournament._id}`,
+      metadata: { tournamentId: String(tournament._id), fromUserId: String(req.user._id) },
+    });
+
+    res.status(201).json({ message: 'Inquiry sent to the organizer without sharing your private contact details.' });
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+// ── Participant Waitlist / Withdraw / Request Info ────────────────────────────
+router.patch('/:id/participants/:participantId/waitlist', protect, requireCreator, async (req: any, res) => {
+  try {
+    const p: any = await Participant.findOneAndUpdate(
+      { _id: req.params.participantId, tournament_id: req.params.id },
+      {
+        $set: { status: 'waitlisted' },
+        $push: { history: { status: 'waitlisted', changedBy: req.user._id, note: String(req.body?.note || '').slice(0, 300), changedAt: new Date() } },
+      },
+      { returnDocument: 'after' }
+    );
+    if (!p) return res.status(404).json({ message: 'Participant not found.' });
+    if (p.user_id) {
+      await sendUserNotification({
+        userId: String(p.user_id),
+        type: 'registration_waitlisted',
+        title: 'Added to Waitlist',
+        message: 'Your tournament registration has been moved to the waitlist.',
+        link: `/tournament/${req.params.id}`,
+      });
+    }
+    res.json({ participant: p });
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+router.patch('/:id/participants/:participantId/request-info', protect, requireCreator, async (req: any, res) => {
+  try {
+    const note = String(req.body?.note || '').trim();
+    if (!note) return res.status(400).json({ message: 'Please specify what information is needed.' });
+    const p: any = await Participant.findOneAndUpdate(
+      { _id: req.params.participantId, tournament_id: req.params.id },
+      {
+        $set: { infoRequestNote: note.slice(0, 500) },
+        $push: { history: { status: 'info_requested', changedBy: req.user._id, note: note.slice(0, 300), changedAt: new Date() } },
+      },
+      { returnDocument: 'after' }
+    );
+    if (!p) return res.status(404).json({ message: 'Participant not found.' });
+    if (p.user_id) {
+      await sendUserNotification({
+        userId: String(p.user_id),
+        type: 'tournament_registration',
+        title: 'Additional Info Requested',
+        message: `Organizer requested info: ${note.slice(0, 250)}`,
+        link: `/tournament/${req.params.id}`,
+      });
+    }
+    res.json({ message: 'Info request sent.', participant: p });
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+router.post('/:id/participants/:participantId/withdraw', protect, async (req: any, res) => {
+  try {
+    const p: any = await Participant.findOne({ _id: req.params.participantId, tournament_id: req.params.id });
+    if (!p) return res.status(404).json({ message: 'Participant not found.' });
+    if (!p.user_id || String(p.user_id) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'You can only withdraw your own registration.' });
+    }
+    p.status = 'withdrawn';
+    p.withdrawnAt = new Date();
+    p.history = p.history || [];
+    p.history.push({ status: 'withdrawn', changedBy: req.user._id, note: 'Player withdrew', changedAt: new Date() });
+    await p.save();
+    res.json({ message: 'Registration withdrawn.', participant: p });
   } catch (err: any) {
     res.status(400).json({ message: err.message });
   }

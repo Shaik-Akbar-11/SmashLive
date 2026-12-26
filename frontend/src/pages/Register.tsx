@@ -9,7 +9,7 @@ import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { AuthService } from '@/services/auth.service';
 import { showSuccess } from '@/utils/toast';
 
-const MIN_PASSWORD_LEN = 15;
+const MIN_PASSWORD_LEN = 8;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const Register = () => {
@@ -210,7 +210,7 @@ const Register = () => {
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Use a memorable passphrase (15+ characters)"
+              placeholder="At least 8 characters"
               className="h-11 pl-10 pr-10 rounded-lg bg-background border-input text-sm"
             />
             <button
@@ -223,7 +223,7 @@ const Register = () => {
             </button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Minimum 15 characters. Spaces and password managers are supported.
+            Minimum 8 characters.
           </p>
         </div>
 
@@ -269,7 +269,17 @@ const Register = () => {
             className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 flex items-start gap-2 text-xs text-red-700 dark:text-red-300"
           >
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
+            <div className="space-y-2">
+              <p>{error}</p>
+              {error.toLowerCase().includes('eligible') && (
+                <div className="flex flex-wrap gap-x-3 gap-y-1 font-semibold underline underline-offset-2 text-foreground">
+                  <Link to="/login">Sign in</Link>
+                  <Link to="/migrate-account">Upgrade old OTP account</Link>
+                  <Link to="/verify-email">Resend verification</Link>
+                  <Link to="/forgot-password">Forgot password</Link>
+                </div>
+              )}
+            </div>
           </div>
         )}
 

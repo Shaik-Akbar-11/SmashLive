@@ -288,27 +288,80 @@ export const TournamentService = {
       throw new Error('Doubles registration requires partner name');
     }
 
-    // Duplicate check — phone, smash_id, or user_id (ignore blank strings)
+    // Duplicate check — phone, smash_id, or user_id among active entries (ignore blank strings)
     const orClause: any[] = [];
     if (typeof data.phone === 'string' && data.phone.trim())       orClause.push({ phone: data.phone.trim() });
     if (typeof data.smash_id === 'string' && data.smash_id.trim()) orClause.push({ smash_id: data.smash_id.trim() });
     if (data.user_id)                                              orClause.push({ user_id: data.user_id });
     if (orClause.length) {
-      const dup = await Participant.findOne({ tournament_id: tournament._id, $or: orClause });
+      const dup = await Participant.findOne({
+        tournament_id: tournament._id,
+        status: { $nin: ['rejected', 'withdrawn'] },
+        $or: orClause,
+      });
       if (dup) throw new Error('You are already registered in this tournament');
     }
 
-    // Count only pending/accepted toward the cap (not rejected)
+    // Count only active pending/accepted entries toward the cap (not rejected/withdrawn/waitlisted)
+    const activeStatuses = ['pending', 'registered', 'accepted', 'confirmed'] as const;
     const count = await Participant.countDocuments({
       tournament_id: tournament._id,
-      status: { $in: ['pending', 'registered', 'accepted', 'confirmed'] },
+      status: { $in: activeStatuses },
     });
     if (tournament.max_participants && count >= tournament.max_participants) {
       throw new Error('Tournament is full — maximum participants reached');
     }
 
-    const p = new Participant({ ...data, tournament_id: tournament._id, status: 'pending' });
-    return await p.save();
+    const contactConsent = data.contactConsent !== false;
+    const isMinor = Boolean(data.isMinor);
+    const p = new Participant({
+      tournament_id: tournament._id,
+      user_id: data.user_id || undefined,
+      name: String(data.name || '').trim(),
+      email: typeof data.email === 'string' && data.email.trim() ? data.email.trim().toLowerCase() : undefined,
+      smash_id: typeof data.smash_id === 'string' && data.smash_id.trim() ? data.smash_id.trim() : undefined,
+      phone: typeof data.phone === 'string' && data.phone.trim() ? data.phone.trim() : undefined,
+      partner_name: typeof data.partner_name === 'string' && data.partner_name.trim() ? data.partner_name.trim() : undefined,
+      partner_phone: typeof data.partner_phone === 'string' && data.partner_phone.trim() ? data.partner_phone.trim() : undefined,
+      partner_smash_id: typeof data.partner_smash_id === 'string' && data.partner_smash_id.trim() ? data.partner_smash_id.trim() : undefined,
+      partner_user_id: data.partner_user_id || undefined,
+      category: data.category || tournament.category || undefined,
+      gender: data.gender || undefined,
+      state: data.state || undefined,
+      district: data.district || undefined,
+      city: data.city || undefined,
+      club: typeof data.club === 'string' && data.club.trim() ? data.club.trim() : undefined,
+      university: typeof data.university === 'string' && data.university.trim() ? data.university.trim() : undefined,
+      playingLevel: data.playingLevel || undefined,
+      contactConsent,
+      contactConsentAt: contactConsent ? new Date() : undefined,
+      eligibilityDeclared: Boolean(data.eligibilityDeclared),
+      isMinor,
+      guardianContact: isMinor && typeof data.guardianContact === 'string' ? data.guardianContact.trim().slice(0, 120) : undefined,
+      status: 'pending',
+      history: [{ status: 'pending', changedBy: data.user_id || null, note: 'Initial registration', changedAt: new Date() }],
+    });
+
+    try {
+      const saved = await p.save();
+      // Re-verify cap post-save to prevent concurrent overbooking races without requiring replica-set transactions
+      if (tournament.max_participants) {
+        const postCount = await Participant.countDocuments({
+          tournament_id: tournament._id,
+          status: { $in: activeStatuses },
+        });
+        if (postCount > tournament.max_participants) {
+          await Participant.findByIdAndDelete(saved._id);
+          throw new Error('Tournament just filled up — maximum participants reached');
+        }
+      }
+      return saved;
+    } catch (e: any) {
+      if (e?.code === 11000) {
+        throw new Error('You are already registered in this tournament');
+      }
+      throw e;
+    }
   },
 
   async approveParticipant(tournamentId: string, participantId: string) {
@@ -342,13 +395,30 @@ export const TournamentService = {
     const t = await Tournament.findOne(resolveQuery(tournamentId)).select('_id').lean();
     if (!t) throw new Error('Tournament not found');
     const projection = includePii
-      ? '_id tournament_id user_id name smash_id partner_name partner_smash_id phone partner_phone category gender state district city club university seed status createdAt updatedAt'
-      : '_id tournament_id user_id name smash_id partner_name partner_smash_id category gender state district city club university seed status createdAt updatedAt';
+      ? '_id tournament_id user_id name email smash_id partner_name partner_smash_id phone partner_phone category gender state district city club university playingLevel contactConsent isMinor guardianContact rejectionReason infoRequestNote waitlistPosition seed status createdAt updatedAt'
+      : '_id tournament_id user_id name smash_id partner_name partner_smash_id category gender state district city club university playingLevel waitlistPosition seed status createdAt updatedAt';
     const rows = await Participant.find({ tournament_id: t._id })
       .select(projection)
       .sort({ status: 1, createdAt: 1 })
       .lean();
-    return rows.map((p) => toPublicParticipant(p, includePii));
+    return rows.map((p: any) => {
+      const allowContact = includePii && p.contactConsent !== false;
+      const base = toPublicParticipant(p, allowContact);
+      if (includePii) {
+        return {
+          ...base,
+          contactConsent: p.contactConsent !== false,
+          isMinor: Boolean(p.isMinor),
+          email: allowContact ? p.email : undefined,
+          guardianContact: allowContact && p.isMinor ? p.guardianContact : undefined,
+          rejectionReason: p.rejectionReason,
+          infoRequestNote: p.infoRequestNote,
+          waitlistPosition: p.waitlistPosition,
+          playingLevel: p.playingLevel,
+        };
+      }
+      return { ...base, playingLevel: p.playingLevel, waitlistPosition: p.waitlistPosition };
+    });
   },
 
   // ── Draw ───────────────────────────────────────────────────────────────────

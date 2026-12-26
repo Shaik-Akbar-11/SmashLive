@@ -15,6 +15,10 @@ import userRoutes from './routes/user.routes';
 import analyticsRoutes from './routes/analytics.routes';
 import entityRoutes from './routes/entity.routes';
 import searchRoutes from './routes/search.routes';
+import invitationRoutes from './routes/invitation.routes';
+import organizerRoutes from './routes/organizer.routes';
+import notificationRoutes from './routes/notification.routes';
+import { setNotificationIo } from './services/notification.service';
 import { notFound, errorHandler } from './middlewares/error.middleware';
 import { apiLimiter, searchLimiter } from './middlewares/rateLimit.middleware';
 import { initMatchSockets } from './sockets/match.socket';
@@ -108,10 +112,14 @@ app.use('/api/tournaments', tournamentRoutes);
 app.use('/api/matches',     matchRoutes);
 app.use('/api/users',       userRoutes);
 app.use('/api/analytics',   analyticsRoutes);
-app.use('/api/entities',    entityRoutes);
-app.use('/api/search',      searchLimiter, searchRoutes);
+app.use('/api/entities',      entityRoutes);
+app.use('/api/search',        searchLimiter, searchRoutes);
+app.use('/api/invitations',   invitationRoutes);
+app.use('/api/organizer',     organizerRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.set('io', io);
+setNotificationIo(io);
 
 initMatchSockets(io);
 setTournamentIo(io);

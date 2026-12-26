@@ -1,6 +1,9 @@
 import { Request, Response } from 'express';
 import { TournamentService } from '../services/tournament.service';
 import { parsePagination } from '../utils/pagination';
+import { validateTournamentDates } from '../utils/scheduling';
+import { toPublicOrganizerContact } from '../utils/publicDto';
+import { isTournamentManagerDoc } from '../middlewares/owner.middleware';
 
 const ok  = (res: Response, data: any, status = 200) => res.status(status).json(data);
 const err = (res: Response, e: any) => {
@@ -13,7 +16,20 @@ export const tournamentController = {
   async create(req: Request, res: Response) {
     try {
       const creatorId = (req as any).user?._id;
-      ok(res, await TournamentService.createTournament({ ...req.body, creatorId }), 201);
+      const dateCheck = validateTournamentDates({
+        reg_open_date: req.body?.reg_open_date,
+        reg_deadline: req.body?.reg_deadline,
+        start_date: req.body?.start_date,
+        end_date: req.body?.end_date,
+      });
+      if (!dateCheck.valid) {
+        return res.status(400).json({ message: dateCheck.message });
+      }
+      const contact = req.body?.organizerContact;
+      if (contact && (contact.showEmailPublicly || contact.showPhonePublicly || contact.showWhatsappPublicly)) {
+        contact.publicConsentAt = new Date();
+      }
+      ok(res, await TournamentService.createTournament({ ...req.body, creatorId, createdBy: creatorId }), 201);
     }
     catch (e) { err(res, e); }
   },
@@ -30,7 +46,18 @@ export const tournamentController = {
   },
 
   async getById(req: Request, res: Response) {
-    try { ok(res, await TournamentService.getTournamentById(req.params.id)); }
+    try {
+      const t: any = await TournamentService.getTournamentById(req.params.id);
+      const user = (req as any).user;
+      const isManager = user && isTournamentManagerDoc(t, String(user._id), user.role);
+      const safe = isManager
+        ? t
+        : {
+            ...t,
+            organizerContact: toPublicOrganizerContact(t.organizerContact),
+          };
+      ok(res, safe);
+    }
     catch (e) { err(res, e); }
   },
 
@@ -59,7 +86,7 @@ export const tournamentController = {
           includePii = true;
         } else {
           const t = await TournamentService.getTournamentById(req.params.id);
-          includePii = String((t as any).creatorId) === String(user._id);
+          includePii = isTournamentManagerDoc(t, String(user._id), user.role);
         }
       }
       ok(res, await TournamentService.getParticipants(req.params.id, includePii));
@@ -114,7 +141,18 @@ export const tournamentController = {
 
   // Reject participant
   async rejectParticipant(req: Request, res: Response) {
-    try { ok(res, await TournamentService.rejectParticipant(req.params.id, req.params.participantId)); }
+    try {
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
+      const result = await TournamentService.rejectParticipant(req.params.id, req.params.participantId);
+      if (reason) {
+        const { Participant } = await import('../models/Participant');
+        await Participant.findByIdAndUpdate(req.params.participantId, {
+          $set: { rejectionReason: reason },
+          $push: { history: { status: 'rejected', changedBy: (req as any).user?._id || null, note: reason, changedAt: new Date() } },
+        });
+      }
+      ok(res, result);
+    }
     catch (e) { err(res, e); }
   },
 

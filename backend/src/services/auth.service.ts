@@ -194,7 +194,9 @@ export const AuthService = {
     if (existing) {
       // Return a generic-sounding conflict only when safe; avoid leaking provider details
       if (!existing.emailVerified && existing.passwordHash) {
-        await sendVerificationLink(existing).catch(() => {});
+        await sendVerificationLink(existing).catch((err) => {
+          console.error('[Auth] Resend verification failed during duplicate register:', err instanceof Error ? err.message : 'Error');
+        });
       }
       throw new AuthError(
         'If this email is eligible, a verification link has been sent. Otherwise, try signing in or resetting your password.',

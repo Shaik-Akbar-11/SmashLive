@@ -10,6 +10,8 @@ import {
   Users,
   History,
   Newspaper,
+  Briefcase,
+  Swords,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -53,6 +55,8 @@ export const DESKTOP_NAV_SECTIONS: NavSection[] = [
   {
     title: 'Studio',
     items: [
+      { label: 'Organizer', path: '/organizer', icon: Briefcase, requiresAuth: true },
+      { label: 'My Matches', path: '/my-matches', icon: Swords, requiresAuth: true },
       { label: 'Broadcast Studio', path: '/broadcast/center', icon: Activity, requiresAuth: true },
       { label: 'Match History', path: '/smashed', icon: History, requiresAuth: true },
     ],
@@ -77,6 +81,9 @@ export const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
   '/broadcast/center': { title: 'Broadcast Studio', subtitle: 'Match center & organizer controls' },
   '/broadcast/create': { title: 'Create Broadcast', subtitle: 'Start a live stream' },
   '/my-circuits': { title: 'My Circuits', subtitle: 'Your schedule, live matches & entries' },
+  '/my-matches': { title: 'My Matches', subtitle: 'Created, participating & invitations' },
+  '/my-tournaments': { title: 'My Tournaments', subtitle: 'Manage your circuits & registrations' },
+  '/organizer': { title: 'Organizer Workspace', subtitle: 'Tournaments, matches, approvals & schedules' },
   '/players': { title: 'Players', subtitle: 'SmashLive athlete directory' },
   '/social': { title: 'Social', subtitle: 'Connect with athletes' },
   '/smashed': { title: 'Match History', subtitle: 'Completed matches & tournament archive' },
@@ -128,6 +135,9 @@ export function isNavItemActive(pathname: string, itemPath: string): boolean {
   if (itemPath === '/broadcast/center') {
     return pathname === '/broadcast/center' || pathname === '/broadcast/create';
   }
+  if (itemPath === '/organizer') {
+    return pathname === '/organizer' || pathname === '/my-tournaments';
+  }
   if (itemPath === '/player/me') {
     return pathname === '/player/me';
   }
@@ -141,6 +151,11 @@ export function isStandaloneRoute(pathname: string): boolean {
   return (
     pathname === '/' ||
     pathname === '/login' ||
+    pathname === '/register' ||
+    pathname === '/verify-email' ||
+    pathname === '/forgot-password' ||
+    pathname === '/reset-password' ||
+    pathname === '/migrate-account' ||
     pathname === '/onboarding' ||
     pathname.startsWith('/register/')
   );

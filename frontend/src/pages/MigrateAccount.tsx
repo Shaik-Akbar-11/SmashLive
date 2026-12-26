@@ -9,7 +9,7 @@ import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { AuthService } from '@/services/auth.service';
 import { showSuccess } from '@/utils/toast';
 
-const MIN_PASSWORD_LEN = 15;
+const MIN_PASSWORD_LEN = 8;
 
 /**
  * Legacy Email OTP Account Migration page.
@@ -61,7 +61,7 @@ const MigrateAccount = () => {
       return;
     }
     if (!password && !googleCredential) {
-      setError('Set a new password (15+ characters) or link your Google account.');
+      setError('Set a new password (8+ characters) or link your Google account.');
       return;
     }
     if (password && password.length < MIN_PASSWORD_LEN) {
@@ -198,7 +198,7 @@ const MigrateAccount = () => {
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="New passphrase (15+ characters)"
+                placeholder="New password (8+ characters)"
                 className="h-11 pl-10 pr-10 rounded-lg bg-background border-input text-sm"
               />
               <button

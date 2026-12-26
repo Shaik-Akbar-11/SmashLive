@@ -11,10 +11,12 @@ import {
   ChevronLeft, Activity, Globe, Loader2,
   Copy, Check, Download, Lock, Shuffle, Star,
   CheckCircle2, XCircle, Clock, RefreshCw,
-  Zap, User, Phone, ShieldCheck,
+  Zap, User, Phone, ShieldCheck, Mail, MessageSquare, Megaphone, AlertTriangle,
 } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useParams, useNavigate } from 'react-router-dom';
-import { TournamentAPI, MatchAPI } from '@/services/api';
+import { TournamentAPI, MatchAPI, TournamentExtrasAPI } from '@/services/api';
 import { showSuccess, showError } from '@/utils/toast';
 import { cn, safeJsonParse } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -162,7 +164,17 @@ const TournamentDetail = () => {
   const [loading,       setLoading]       = useState(true);
   const [loadError,     setLoadError]     = useState(false);
   const [notFound,      setNotFound]      = useState(false);
-  const [activeTab,     setActiveTab]     = useState<'roster'|'bracket'|'standings'|'manage'>('roster');
+  const [activeTab,     setActiveTab]     = useState<'roster'|'bracket'|'standings'|'announcements'|'manage'>('roster');
+  const [announcements, setAnnouncements] = useState<any[]>([]);
+  const [announcementForm, setAnnouncementForm] = useState({ title: '', message: '', type: 'general' });
+  const [postingAnnouncement, setPostingAnnouncement] = useState(false);
+  const [inquiryOpen, setInquiryOpen] = useState(false);
+  const [inquiryMsg, setInquiryMsg] = useState('');
+  const [sendingInquiry, setSendingInquiry] = useState(false);
+  const [rejectModal, setRejectModal] = useState<{ id: string; name: string } | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [infoModal, setInfoModal] = useState<{ id: string; name: string } | null>(null);
+  const [infoNote, setInfoNote] = useState('');
   const [scheduleModal, setScheduleModal] = useState<{ matchId: string } | null>(null);
   const [scheduleForm, setScheduleForm]   = useState({ date: '', time: '', court: '' });
   const [scheduling, setScheduling]       = useState(false);
@@ -173,7 +185,9 @@ const TournamentDetail = () => {
   const [regLoading,    setRegLoading]    = useState(false);
   const [regSuccess,    setRegSuccess]    = useState(false);
   const [guestForm,     setGuestForm]     = useState({
-    name: '', phone: '', gender: '', state: '', district: '',
+    name: '', phone: '', email: '', gender: '', state: '', district: '', club: '',
+    playingLevel: 'intermediate', contactConsent: true, eligibilityDeclared: false,
+    isMinor: false, guardianContact: '',
     partner_name: '', partner_phone: '',
   });
 
@@ -189,6 +203,9 @@ const TournamentDetail = () => {
       setLoading(false);
 
       TournamentAPI.getParticipants(id).then(setParticipants).catch(() => {});
+      TournamentExtrasAPI.getAnnouncements(t._id || t.id)
+        .then((res) => setAnnouncements(res.announcements || []))
+        .catch(() => {});
       if (['draw_generated', 'in_progress', 'completed'].includes(t.status)) {
         TournamentAPI.getBracket(t._id || t.id).then(setBracket).catch(() => {});
       }
@@ -227,11 +244,15 @@ const TournamentDetail = () => {
     setScheduling(true);
     try {
       const scheduledAt = new Date(`${scheduleForm.date}T${scheduleForm.time}:00`).toISOString();
-      await TournamentAPI.scheduleMatch(id!, scheduleModal.matchId, {
+      const res: any = await TournamentAPI.scheduleMatch(id!, scheduleModal.matchId, {
         scheduledAt,
         court: scheduleForm.court || undefined,
       });
-      showSuccess('Match scheduled!');
+      if (Array.isArray(res?.conflicts) && res.conflicts.length > 0) {
+        showSuccess(`Match scheduled with ${res.conflicts.length} warning(s): ${res.conflicts[0].message}`);
+      } else {
+        showSuccess('Match scheduled!');
+      }
       setScheduleModal(null);
       setScheduleForm({ date: '', time: '', court: '' });
       load();
@@ -293,9 +314,16 @@ const TournamentDetail = () => {
         await TournamentAPI.addParticipant(tournament.id, {
           name:       savedProfile.name,
           phone:      savedProfile.mobile,
+          email:      savedProfile.email,
           gender:     savedProfile.gender,
           state:      savedProfile.state,
           district:   savedProfile.district,
+          club:       guestForm.club || savedProfile.club,
+          playingLevel: guestForm.playingLevel,
+          contactConsent: guestForm.contactConsent,
+          eligibilityDeclared: guestForm.eligibilityDeclared,
+          isMinor:    guestForm.isMinor,
+          guardianContact: guestForm.isMinor ? guestForm.guardianContact : undefined,
           smash_id:   savedProfile.smashId || savedProfile.smash_id,
           user_id:    savedProfile._id,
           ...(isDoubles && guestForm.partner_name && {
@@ -317,9 +345,16 @@ const TournamentDetail = () => {
         await TournamentAPI.addParticipant(tournament.id, {
           name:       guestForm.name,
           phone:      guestForm.phone,
+          email:      guestForm.email || undefined,
           gender:     guestForm.gender,
           state:      guestForm.state,
           district:   guestForm.district,
+          club:       guestForm.club || undefined,
+          playingLevel: guestForm.playingLevel,
+          contactConsent: guestForm.contactConsent,
+          eligibilityDeclared: guestForm.eligibilityDeclared,
+          isMinor:    guestForm.isMinor,
+          guardianContact: guestForm.isMinor ? guestForm.guardianContact : undefined,
           smash_id:   `GUEST_${Date.now().toString().slice(-5)}`,
           ...(isDoubles && {
             partner_name:  guestForm.partner_name,
@@ -355,12 +390,60 @@ const TournamentDetail = () => {
     } catch (e: unknown) { showError(getErrorMessage(e)); }
   };
 
-  const handleReject = async (participantId: string) => {
+  const handleReject = async (participantId: string, reason?: string) => {
     try {
-      await TournamentAPI.rejectParticipant(tournament.id, participantId);
+      await TournamentAPI.rejectParticipant(tournament.id, participantId, reason);
       showSuccess('Participant rejected');
+      setRejectModal(null);
+      setRejectReason('');
       TournamentAPI.getParticipants(tournament.id).then(setParticipants).catch(() => {});
     } catch (e: unknown) { showError(getErrorMessage(e)); }
+  };
+
+  const handleWaitlist = async (participantId: string) => {
+    try {
+      await TournamentExtrasAPI.waitlistParticipant(tournament.id, participantId);
+      showSuccess('Participant moved to waitlist');
+      TournamentAPI.getParticipants(tournament.id).then(setParticipants).catch(() => {});
+    } catch (e: unknown) { showError(getErrorMessage(e)); }
+  };
+
+  const handleRequestInfo = async () => {
+    if (!infoModal || !infoNote.trim()) { showError('Enter a note for the player'); return; }
+    try {
+      await TournamentExtrasAPI.requestInfo(tournament.id, infoModal.id, infoNote.trim());
+      showSuccess('Info request sent to player');
+      setInfoModal(null);
+      setInfoNote('');
+      TournamentAPI.getParticipants(tournament.id).then(setParticipants).catch(() => {});
+    } catch (e: unknown) { showError(getErrorMessage(e)); }
+  };
+
+  const handlePostAnnouncement = async () => {
+    if (!announcementForm.title.trim() || !announcementForm.message.trim()) {
+      showError('Title and message are required'); return;
+    }
+    setPostingAnnouncement(true);
+    try {
+      const res = await TournamentExtrasAPI.postAnnouncement(tournament.id, announcementForm);
+      setAnnouncements((prev) => [res.announcement, ...prev]);
+      setAnnouncementForm({ title: '', message: '', type: 'general' });
+      showSuccess('Announcement published & participants notified!');
+    } catch (e: unknown) { showError(getErrorMessage(e)); }
+    finally { setPostingAnnouncement(false); }
+  };
+
+  const handleSendInquiry = async () => {
+    if (!isLoggedIn) { navigate('/login'); return; }
+    if (inquiryMsg.trim().length < 5) { showError('Enter at least 5 characters'); return; }
+    setSendingInquiry(true);
+    try {
+      await TournamentExtrasAPI.inquireOrganizer(tournament.id, inquiryMsg.trim());
+      showSuccess('Inquiry sent directly to the organizer!');
+      setInquiryOpen(false);
+      setInquiryMsg('');
+    } catch (e: unknown) { showError(getErrorMessage(e)); }
+    finally { setSendingInquiry(false); }
   };
 
   const regLink = tournament ? `${window.location.origin}/register/${tournament.slug}` : '';
@@ -416,17 +499,24 @@ const TournamentDetail = () => {
 
   const isKnockout = tournament.format === 'knockout';
   const isRR       = tournament.format === 'round_robin';
-  // Creator: must have matching creatorId AND be logged in
-  const isCreator  = !!currentUserId && !!tournament.creatorId &&
-    String(tournament.creatorId) === String(currentUserId);
+  // Creator / delegated organizer check
+  const delegatedList: string[] = Array.isArray(tournament.delegatedOrganizers)
+    ? tournament.delegatedOrganizers.map(String)
+    : [];
+  const isCreator  = !!currentUserId && (
+    (!!tournament.creatorId && String(tournament.creatorId) === String(currentUserId)) ||
+    (!!tournament.createdBy && String(tournament.createdBy) === String(currentUserId)) ||
+    delegatedList.includes(String(currentUserId))
+  );
   const canClose   = isCreator && tournament.status === 'registration_open';
   const canDraw    = isCreator && ['registration_open', 'registration_closed'].includes(tournament.status);
   const hasBracket = bracket.length > 0;
   const winnerP    = participants.find(p => String(p._id) === String(tournament.winner));
 
-  const pendingPs  = participants.filter(p => p.status === 'pending');
-  const acceptedPs = participants.filter(p => ['accepted', 'registered', 'confirmed'].includes(p.status));
-  const rejectedPs = participants.filter(p => p.status === 'rejected');
+  const pendingPs    = participants.filter(p => p.status === 'pending');
+  const acceptedPs   = participants.filter(p => ['accepted', 'registered', 'confirmed'].includes(p.status));
+  const waitlistedPs = participants.filter(p => p.status === 'waitlisted');
+  const rejectedPs   = participants.filter(p => p.status === 'rejected');
 
   // Deadline & capacity helpers
   const activeCount = pendingPs.length + acceptedPs.length;
@@ -438,10 +528,11 @@ const TournamentDetail = () => {
     : null;
 
   const tabs = [
-    { id: 'roster',    label: 'Roster',   show: true },
-    { id: 'bracket',   label: isRR ? 'Fixtures' : 'Bracket', show: hasBracket },
-    { id: 'standings', label: 'Standings', show: isRR && standings.length > 0 },
-    { id: 'manage',    label: `Manage${pendingPs.length > 0 ? ` (${pendingPs.length})` : ''}`, show: isCreator },
+    { id: 'roster',        label: 'Roster',   show: true },
+    { id: 'bracket',       label: isRR ? 'Fixtures' : 'Bracket', show: hasBracket },
+    { id: 'standings',     label: 'Standings', show: isRR && standings.length > 0 },
+    { id: 'announcements', label: `Updates${announcements.length > 0 ? ` (${announcements.length})` : ''}`, show: true },
+    { id: 'manage',        label: `Manage${pendingPs.length > 0 ? ` (${pendingPs.length})` : ''}`, show: isCreator },
   ].filter(t => t.show);
 
   return (
@@ -622,6 +713,61 @@ const TournamentDetail = () => {
               </div>
             )}
 
+            {/* Announcements */}
+            {activeTab === 'announcements' && (
+              <div className="bg-card rounded-2xl border border-border p-6 space-y-5">
+                <div className="flex items-center justify-between border-b border-border pb-3.5">
+                  <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                    <Megaphone className="h-4 w-4 text-sky-500" /> Tournament Announcements
+                  </h3>
+                </div>
+
+                {isCreator && (
+                  <div className="rounded-xl bg-muted/40 border border-border p-4 space-y-3">
+                    <p className="text-xs font-semibold text-foreground">Post Update to Registered Participants</p>
+                    <Input
+                      placeholder="Announcement title (e.g. Court change for Round 2)"
+                      value={announcementForm.title}
+                      onChange={e => setAnnouncementForm(f => ({ ...f, title: e.target.value }))}
+                      className="h-10 rounded-xl bg-background border-border"
+                    />
+                    <Textarea
+                      rows={2}
+                      placeholder="Details, reporting time, shuttle info..."
+                      value={announcementForm.message}
+                      onChange={e => setAnnouncementForm(f => ({ ...f, message: e.target.value }))}
+                      className="rounded-xl bg-background border-border"
+                    />
+                    <div className="flex justify-end">
+                      <Button onClick={handlePostAnnouncement} disabled={postingAnnouncement}
+                        className="h-9 px-4 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-semibold">
+                        {postingAnnouncement ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Publish Update'}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {announcements.length > 0 ? (
+                  <div className="space-y-3">
+                    {announcements.map((a: any) => (
+                      <div key={a._id} className="rounded-xl border border-border bg-background p-4 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-sm font-semibold text-foreground">{a.title}</h4>
+                          <span className="text-[11px] text-muted-foreground shrink-0">
+                            {new Date(a.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground whitespace-pre-line">{a.message}</p>
+                        <p className="text-[11px] text-sky-600 dark:text-sky-400">Posted by {a.authorName || 'Organizer'}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground py-8 text-center">No announcements posted yet.</p>
+                )}
+              </div>
+            )}
+
             {/* Manage — creator only */}
             {activeTab === 'manage' && isCreator && (
               <div className="space-y-5">
@@ -635,20 +781,38 @@ const TournamentDetail = () => {
                     )}
                   </div>
                   {pendingPs.length > 0 ? pendingPs.map(p => (
-                    <div key={String(p._id)} className="flex items-center gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
-                      <div className="h-9 w-9 rounded-full bg-[#0B1F3A] flex items-center justify-center text-sky-400 font-bold text-xs uppercase shrink-0">{p.name[0]}</div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-foreground text-sm truncate">{p.name}</p>
-                        {p.partner_name && <p className="text-xs text-sky-600 dark:text-sky-400 truncate">+ {p.partner_name}</p>}
-                        <p className="text-xs text-muted-foreground">{p.smash_id || '—'} · {p.state || '—'}</p>
+                    <div key={String(p._id)} className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <div className="h-9 w-9 rounded-full bg-[#0B1F3A] flex items-center justify-center text-sky-400 font-bold text-xs uppercase shrink-0">{p.name[0]}</div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="font-semibold text-foreground text-sm truncate">{p.name}</p>
+                            {p.contactConsent === false && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">No contact shared</span>
+                            )}
+                          </div>
+                          {p.partner_name && <p className="text-xs text-sky-600 dark:text-sky-400 truncate">+ {p.partner_name}</p>}
+                          <p className="text-xs text-muted-foreground">{p.smash_id || '—'} · {p.state || '—'}{p.club ? ` · ${p.club}` : ''}</p>
+                          {p.infoRequestNote && (
+                            <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">Info requested: {p.infoRequestNote}</p>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex gap-2 shrink-0">
+                      <div className="flex flex-wrap gap-1.5 shrink-0">
                         <button onClick={() => handleApprove(String(p._id))}
-                          className="h-8 px-3 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 transition flex items-center gap-1">
+                          className="h-8 px-2.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 transition flex items-center gap-1">
                           <CheckCircle2 className="h-3.5 w-3.5" /> Accept
                         </button>
-                        <button onClick={() => handleReject(String(p._id))}
-                          className="h-8 px-3 bg-red-500 text-white rounded-lg text-xs font-semibold hover:bg-red-600 transition flex items-center gap-1">
+                        <button onClick={() => handleWaitlist(String(p._id))}
+                          className="h-8 px-2.5 bg-sky-600 text-white rounded-lg text-xs font-semibold hover:bg-sky-700 transition">
+                          Waitlist
+                        </button>
+                        <button onClick={() => { setInfoModal({ id: String(p._id), name: p.name }); setInfoNote(''); }}
+                          className="h-8 px-2.5 border border-border bg-background text-foreground rounded-lg text-xs font-semibold hover:bg-muted transition">
+                          Ask Info
+                        </button>
+                        <button onClick={() => { setRejectModal({ id: String(p._id), name: p.name }); setRejectReason(''); }}
+                          className="h-8 px-2.5 bg-red-500 text-white rounded-lg text-xs font-semibold hover:bg-red-600 transition flex items-center gap-1">
                           <XCircle className="h-3.5 w-3.5" /> Reject
                         </button>
                       </div>
@@ -657,6 +821,28 @@ const TournamentDetail = () => {
                     <p className="text-xs text-muted-foreground py-4 text-center">No pending applications</p>
                   )}
                 </div>
+
+                {/* Waitlisted */}
+                {waitlistedPs.length > 0 && (
+                  <div className="bg-card rounded-2xl border border-border p-6 space-y-3">
+                    <div className="flex items-center gap-2 border-b border-border pb-3.5">
+                      <Clock className="h-4 w-4 text-sky-500" />
+                      <h3 className="text-sm font-semibold text-foreground">Waitlisted ({waitlistedPs.length})</h3>
+                    </div>
+                    {waitlistedPs.map(p => (
+                      <div key={String(p._id)} className="flex items-center gap-3 p-3 rounded-xl bg-sky-500/10 border border-sky-500/20">
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-foreground text-sm truncate">{p.name}</p>
+                          <p className="text-xs text-muted-foreground">{p.smash_id || '—'}{p.waitlistPosition ? ` · #${p.waitlistPosition}` : ''}</p>
+                        </div>
+                        <button onClick={() => handleApprove(String(p._id))}
+                          className="h-8 px-3 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 transition">
+                          Promote
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {/* Accepted */}
                 <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
@@ -736,15 +922,71 @@ const TournamentDetail = () => {
                 { label: 'Format',    val: tournament.format === 'round_robin' ? 'Round Robin' : 'Knockout' },
                 { label: 'Category',  val: tournament.category },
                 { label: 'Organizer', val: tournament.organizer || '—' },
+                { label: 'Venue',     val: tournament.venue || tournament.city || '—' },
+                { label: 'Timezone',  val: tournament.timezone || 'Asia/Kolkata' },
                 { label: 'Reg. Deadline', val: deadlineLabel || '—' },
                 { label: 'Max Entry', val: tournament.max_participants },
                 { label: 'Entries',   val: activeCount },
+                ...(tournament.courtsCount ? [{ label: 'Courts', val: tournament.courtsCount }] : []),
               ].map(({ label, val }) => (
-                <div key={label} className="flex justify-between items-center py-2 border-b border-border last:border-0">
-                  <span className="text-xs font-medium text-muted-foreground">{label}</span>
-                  <span className="text-xs font-semibold text-foreground capitalize tabular-nums">{val}</span>
+                <div key={label} className="flex justify-between items-center py-2 border-b border-border last:border-0 gap-3">
+                  <span className="text-xs font-medium text-muted-foreground shrink-0">{label}</span>
+                  <span className="text-xs font-semibold text-foreground capitalize tabular-nums text-right truncate">{val}</span>
                 </div>
               ))}
+            </div>
+
+            {/* Organizer Contact Card (strictly honors public consent) */}
+            <div className="bg-card border border-border rounded-2xl p-6 space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-semibold text-muted-foreground">Organizer Contact</h4>
+                <ShieldCheck className="h-4 w-4 text-emerald-500" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-foreground">
+                  {tournament.organizerContact?.displayName || tournament.organizer || 'Tournament Organizer'}
+                </p>
+                {tournament.organizerContact?.organizationName && (
+                  <p className="text-xs text-muted-foreground">{tournament.organizerContact.organizationName}</p>
+                )}
+                {tournament.organizerContact?.availabilityHours && (
+                  <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                    <Clock className="h-3 w-3" /> {tournament.organizerContact.availabilityHours}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {tournament.organizerContact?.officialPhone && (
+                  <a href={`tel:${tournament.organizerContact.officialPhone}`}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground">
+                    <Phone className="h-3.5 w-3.5 text-sky-500" /> Call
+                  </a>
+                )}
+                {tournament.organizerContact?.officialEmail && (
+                  <a href={`mailto:${tournament.organizerContact.officialEmail}`}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground">
+                    <Mail className="h-3.5 w-3.5 text-sky-500" /> Email
+                  </a>
+                )}
+                {tournament.organizerContact?.whatsappNumber && (
+                  <a href={`https://wa.me/${String(tournament.organizerContact.whatsappNumber).replace(/\D/g, '')}`}
+                    target="_blank" rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white">
+                    <MessageSquare className="h-3.5 w-3.5" /> WhatsApp
+                  </a>
+                )}
+              </div>
+
+              {!isCreator && (
+                <Button variant="outline" onClick={() => setInquiryOpen(true)}
+                  className="w-full h-10 rounded-xl text-xs font-semibold gap-1.5 border-border">
+                  <MessageSquare className="h-3.5 w-3.5 text-sky-500" /> Message Organizer In-App
+                </Button>
+              )}
+              <p className="text-[11px] text-muted-foreground">
+                Private contact details are only shown when the organizer explicitly enables public visibility.
+              </p>
             </div>
           </div>
         </div>
@@ -834,6 +1076,25 @@ const TournamentDetail = () => {
                       </div>
                     </div>
                   )}
+
+                  <div className="space-y-2.5 rounded-xl bg-muted/40 border border-border p-3.5">
+                    <label className="flex items-start gap-2 text-xs cursor-pointer">
+                      <Checkbox checked={guestForm.contactConsent}
+                        onCheckedChange={v => setGuestForm(f => ({ ...f, contactConsent: v === true }))} className="mt-0.5" />
+                      <span className="text-foreground">Share my phone/email privately with the tournament organizer for match coordination.</span>
+                    </label>
+                    <label className="flex items-start gap-2 text-xs cursor-pointer">
+                      <Checkbox checked={guestForm.isMinor}
+                        onCheckedChange={v => setGuestForm(f => ({ ...f, isMinor: v === true }))} className="mt-0.5" />
+                      <span className="text-foreground">Participant is under 18 (add guardian contact)</span>
+                    </label>
+                    {guestForm.isMinor && (
+                      <Input value={guestForm.guardianContact}
+                        onChange={e => setGuestForm(f => ({ ...f, guardianContact: e.target.value }))}
+                        className="h-10 rounded-xl bg-background border-border text-xs"
+                        placeholder="Parent / Guardian name & phone" />
+                    )}
+                  </div>
 
                   <Button onClick={handleDirectRegister} disabled={regLoading}
                     className="w-full h-12 bg-sky-500 hover:bg-sky-600 text-white font-semibold text-sm rounded-xl gap-2">
@@ -975,6 +1236,78 @@ const TournamentDetail = () => {
               className="flex-1 h-11 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs hover:bg-[#132d52] dark:hover:bg-sky-600 transition-colors">
               {scheduling ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirm Schedule'}
             </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* In-app Organizer Inquiry Dialog */}
+      <Dialog open={inquiryOpen} onOpenChange={setInquiryOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-foreground">Message Organizer</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Your question is delivered privately in-app without exposing personal contact information.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <Textarea rows={4} value={inquiryMsg} onChange={e => setInquiryMsg(e.target.value)}
+              placeholder="Ask about reporting time, doubles partner pairing, shuttle type..."
+              className="rounded-xl bg-background border-border" />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setInquiryOpen(false)} className="h-10 rounded-xl text-xs">Cancel</Button>
+              <Button onClick={handleSendInquiry} disabled={sendingInquiry}
+                className="h-10 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-semibold">
+                {sendingInquiry ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Send Inquiry'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Rejection Reason Dialog */}
+      <Dialog open={Boolean(rejectModal)} onOpenChange={(o) => { if (!o) setRejectModal(null); }}>
+        <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-foreground">Reject Application</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Optionally share a reason with {rejectModal?.name}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <Textarea rows={3} value={rejectReason} onChange={e => setRejectReason(e.target.value)}
+              placeholder="e.g. Category mismatch or incomplete details..."
+              className="rounded-xl bg-background border-border" />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setRejectModal(null)} className="h-10 rounded-xl text-xs">Cancel</Button>
+              <Button onClick={() => rejectModal && handleReject(rejectModal.id, rejectReason.trim() || undefined)}
+                className="h-10 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold">
+                Confirm Rejection
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Request Info Dialog */}
+      <Dialog open={Boolean(infoModal)} onOpenChange={(o) => { if (!o) setInfoModal(null); }}>
+        <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-foreground">Request More Information</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Send a private note to {infoModal?.name} asking for updated details.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <Textarea rows={3} value={infoNote} onChange={e => setInfoNote(e.target.value)}
+              placeholder="e.g. Please confirm your doubles partner name or age proof..."
+              className="rounded-xl bg-background border-border" />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setInfoModal(null)} className="h-10 rounded-xl text-xs">Cancel</Button>
+              <Button onClick={handleRequestInfo}
+                className="h-10 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-semibold">
+                Send Request
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

@@ -1,15 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import Navbar from '@/components/layout/Navbar';
 import { useParams, useNavigate } from 'react-router-dom';
-import { MatchAPI } from '@/services/api';
+import { MatchAPI, MatchLifecycleAPI } from '@/services/api';
 import {
   ChevronLeft, Trophy, Zap, Target, AlertCircle,
-  Share2, Loader2, Radio, MessageCircle, Sparkles, Shield, Rocket
+  Share2, Loader2, Radio, MessageCircle, Sparkles, Shield, Rocket,
+  CheckCircle2, AlertTriangle, ShieldCheck
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
-import { showSuccess } from '@/utils/toast';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { cn, safeJsonParse } from '@/lib/utils';
+import { showSuccess, showError } from '@/utils/toast';
 import { MatchResultCardModal } from '@/components/share/MatchResultCardModal';
 import { useSmartBack } from '@/hooks/use-smart-back';
 
@@ -41,14 +46,71 @@ const MatchScorecard = () => {
   const [loading, setLoading] = useState(true);
   const [activeGame, setActiveGame] = useState(0);
   const [showCardModal, setShowCardModal] = useState(false);
+  const [verification, setVerification] = useState<{ confirmations: any[]; disputes: any[] }>({ confirmations: [], disputes: [] });
+  const [verifying, setVerifying] = useState(false);
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [disputeReason, setDisputeReason] = useState('incorrect_score');
+  const [disputeNote, setDisputeNote] = useState('');
+  const [submittingDispute, setSubmittingDispute] = useState(false);
+
+  const currentUserId = safeJsonParse<any>(localStorage.getItem('userProfile'), {})?._id || '';
+  const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true' && !!currentUserId;
+
+  const refreshVerification = (matchId: string) => {
+    if (!matchId || matchId.startsWith('local_')) return;
+    MatchLifecycleAPI.getVerification(matchId)
+      .then((res) => setVerification({ confirmations: res.confirmations || [], disputes: res.disputes || [] }))
+      .catch(() => {});
+  };
 
   useEffect(() => {
     if (!id) return;
     MatchAPI.getById(id)
-      .then(data => { setMatch(data); setActiveGame(0); })
+      .then(data => {
+        setMatch(data);
+        setActiveGame(0);
+        if (['completed', 'result_pending', 'verified', 'disputed'].includes(data?.status)) {
+          refreshVerification(id);
+        }
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [id]);
+
+  const handleConfirmResult = async () => {
+    if (!id) return;
+    setVerifying(true);
+    try {
+      const res = await MatchLifecycleAPI.confirmResult(id);
+      setMatch((prev: any) => ({ ...prev, ...(res.match || {}) }));
+      refreshVerification(id);
+      showSuccess(res.verified ? 'Result verified! Rankings updated.' : 'Result confirmed. Waiting for remaining participant.');
+    } catch (e: unknown) {
+      showError(e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' ? e.message : 'Could not confirm result');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleDisputeSubmit = async () => {
+    if (!id) return;
+    setSubmittingDispute(true);
+    try {
+      await MatchLifecycleAPI.disputeResult(id, {
+        reason: disputeReason,
+        explanation: disputeNote.trim() || undefined,
+      });
+      setMatch((prev: any) => ({ ...prev, status: 'disputed', verificationStatus: 'disputed' }));
+      setDisputeOpen(false);
+      setDisputeNote('');
+      refreshVerification(id);
+      showSuccess('Dispute submitted for organizer review.');
+    } catch (e: unknown) {
+      showError(e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' ? e.message : 'Could not submit dispute');
+    } finally {
+      setSubmittingDispute(false);
+    }
+  };
 
   if (loading) return (
     <div className="h-screen flex items-center justify-center bg-slate-50">
@@ -68,8 +130,20 @@ const MatchScorecard = () => {
   const gameScores: any[] = match.game_scores || [];
   const events: any[] = match.events || [];
   const setsWon: [number, number] = match.sets_won || [0, 0];
-  const isDone = match.status === 'completed';
+  const isDone = ['completed', 'result_pending', 'verified', 'disputed'].includes(match.status);
   const isLive = match.status === 'live';
+  const isCompetitive = match.category === 'competitive';
+  const verificationStatus = match.verificationStatus || (match.status === 'verified' ? 'verified' : match.status === 'disputed' ? 'disputed' : isDone ? 'pending' : 'unverified');
+  const participantIds = new Set<string>([
+    ...(Array.isArray(match.playerIds) ? match.playerIds.map(String) : []),
+    match.players?.p1?._id, match.players?.p1?.id,
+    match.players?.p2?._id, match.players?.p2?.id,
+    ...(Array.isArray(match.players?.sideA) ? match.players.sideA.map((p: any) => p?._id || p?.id) : []),
+    ...(Array.isArray(match.players?.sideB) ? match.players.sideB.map((p: any) => p?._id || p?.id) : []),
+  ].filter(Boolean).map(String));
+  const isParticipant = isLoggedIn && participantIds.has(String(currentUserId));
+  const alreadyConfirmed = verification.confirmations.some((c: any) => String(c.userId) === String(currentUserId));
+  const openDisputes = verification.disputes.filter((d: any) => d.status === 'open');
 
   // Group events by game number
   const eventsByGame: Record<number, any[]> = {};
@@ -101,9 +175,9 @@ const MatchScorecard = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-32 md:pb-12">
+    <div className="min-h-screen bg-background text-foreground pb-32 md:pb-12">
       <Navbar />
-      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
+      <main className="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8 space-y-6">
 
         {/* Back + share */}
         <div className="flex items-center justify-between">
@@ -189,6 +263,83 @@ const MatchScorecard = () => {
             </div>
           )}
         </div>
+
+        {/* Competitive Result Verification & Dispute Panel */}
+        {isDone && isCompetitive && !id?.startsWith('local_') && (
+          <section className="app-card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                {verificationStatus === 'verified' ? (
+                  <ShieldCheck className="h-5 w-5 text-emerald-500" />
+                ) : verificationStatus === 'disputed' ? (
+                  <AlertTriangle className="h-5 w-5 text-rose-500" />
+                ) : (
+                  <CheckCircle2 className="h-5 w-5 text-amber-500" />
+                )}
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">Result Verification</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {verificationStatus === 'verified'
+                      ? 'Verified by players / organizer — eligible for rankings.'
+                      : verificationStatus === 'disputed'
+                      ? 'Under dispute — ranking points are paused until resolved.'
+                      : 'Both sides can confirm this competitive result or raise a dispute.'}
+                  </p>
+                </div>
+              </div>
+              <Badge className={cn(
+                'border-none text-[11px] font-semibold capitalize px-3 h-6',
+                verificationStatus === 'verified' && 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+                verificationStatus === 'disputed' && 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+                verificationStatus !== 'verified' && verificationStatus !== 'disputed' && 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+              )}>
+                {verificationStatus === 'verified' ? 'Verified' : verificationStatus === 'disputed' ? 'Disputed' : 'Pending Confirmation'}
+              </Badge>
+            </div>
+
+            {verification.confirmations.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Confirmed by {verification.confirmations.length} participant{verification.confirmations.length > 1 ? 's' : ''}.
+              </p>
+            )}
+
+            {openDisputes.length > 0 && (
+              <div className="space-y-2 rounded-xl bg-rose-500/10 border border-rose-500/20 p-3">
+                {openDisputes.map((d: any, i: number) => (
+                  <div key={d._id || i} className="text-xs">
+                    <p className="font-semibold text-rose-700 dark:text-rose-300 capitalize">
+                      Dispute: {String(d.reason || 'score issue').replace(/_/g, ' ')}
+                    </p>
+                    {d.explanation && <p className="text-muted-foreground mt-0.5">{d.explanation}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {isParticipant && verificationStatus !== 'verified' && (
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                {!alreadyConfirmed && verificationStatus !== 'disputed' && (
+                  <Button onClick={handleConfirmResult} disabled={verifying}
+                    className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold gap-1.5">
+                    {verifying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                    Confirm Result
+                  </Button>
+                )}
+                {alreadyConfirmed && (
+                  <span className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> You confirmed this result
+                  </span>
+                )}
+                {verificationStatus !== 'disputed' && (
+                  <Button variant="outline" onClick={() => setDisputeOpen(true)}
+                    className="h-10 px-4 rounded-xl border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-semibold gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5" /> Raise Dispute
+                  </Button>
+                )}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Game selector tabs */}
         {totalGames > 1 && (
@@ -288,6 +439,44 @@ const MatchScorecard = () => {
         match={match}
         shareUrl={`${window.location.origin}/match/${id}`}
       />
+
+      <Dialog open={disputeOpen} onOpenChange={setDisputeOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-foreground">Raise Result Dispute</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Describe what looks wrong with the recorded score. Ranking updates are paused while an organizer reviews it.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-muted-foreground">Reason</Label>
+              <Select value={disputeReason} onValueChange={setDisputeReason}>
+                <SelectTrigger className="h-10 rounded-xl bg-background border-border"><SelectValue /></SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  <SelectItem value="incorrect_score">Incorrect score</SelectItem>
+                  <SelectItem value="wrong_winner">Wrong winner recorded</SelectItem>
+                  <SelectItem value="unauthorized_scorer">Unauthorized scorer</SelectItem>
+                  <SelectItem value="match_not_played">Match not played / walkover</SelectItem>
+                  <SelectItem value="other">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-muted-foreground">Explanation</Label>
+              <Textarea rows={3} value={disputeNote} onChange={e => setDisputeNote(e.target.value)}
+                className="rounded-xl bg-background border-border" placeholder="Provide game scores or details..." />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setDisputeOpen(false)} className="h-10 rounded-xl text-xs">Cancel</Button>
+              <Button onClick={handleDisputeSubmit} disabled={submittingDispute}
+                className="h-10 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">
+                {submittingDispute ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Submit Dispute'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

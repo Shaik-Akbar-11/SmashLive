@@ -45,7 +45,7 @@ export const USER_PUBLIC_PROJECTION =
   '_id name smashId avatar state district club university gender playingLevel preferredCategory role rankingPoints matchesPlayed matchesWon matchesLost tournamentsPlayed tournamentsWon currentStreak lastMatchAt isPublic followers following createdAt updatedAt';
 
 export const MATCH_SUMMARY_PROJECTION =
-  '_id name match_type category round court tournamentId status winner outcome current_score sets_won total_sets game_scores current_game serving short_game game_points endsFlipped scoreVersion players toss scheduledAt startedAt completedAt last_update createdAt updatedAt createdBy scorerId scorerName';
+  '_id name description match_type category round court venue city country timezone estimatedDurationMin isImmediate tournamentId organizerId status verificationStatus winner outcome current_score sets_won total_sets game_scores current_game serving short_game game_points endsFlipped scoreVersion players playerIds toss scheduledAt startedAt completedAt confirmedAt cancelledAt resultConfirmedAt last_update createdAt updatedAt createdBy scorerId scorerName';
 
 export const MATCH_DETAIL_PROJECTION =
   '-audit_log -processedKeys -scorer_history -reminded30 -reminded5 -remindedNow -__v';
@@ -169,12 +169,21 @@ export function toMatchSummary(m: any) {
   return {
     _id: raw._id,
     name: raw.name,
+    description: raw.description || '',
     match_type: raw.match_type || 'singles',
     category: raw.category || 'friendly',
     round: raw.round,
     court: raw.court,
+    venue: raw.venue || raw.toss?.venue || '',
+    city: raw.city || raw.toss?.city || '',
+    country: raw.country || '',
+    timezone: raw.timezone || 'Asia/Kolkata',
+    estimatedDurationMin: raw.estimatedDurationMin ?? 45,
+    isImmediate: Boolean(raw.isImmediate),
     tournamentId: toPlainId(raw.tournamentId),
+    organizerId: toPlainId(raw.organizerId),
     status: raw.status,
+    verificationStatus: raw.verificationStatus || 'not_required',
     winner: raw.winner ?? null,
     outcome: raw.outcome ?? null,
     current_score: Array.isArray(raw.current_score) ? raw.current_score : [0, 0],
@@ -205,12 +214,16 @@ export function toMatchSummary(m: any) {
     scheduledAt: raw.scheduledAt ?? null,
     startedAt: raw.startedAt ?? null,
     completedAt: raw.completedAt ?? null,
+    confirmedAt: raw.confirmedAt ?? null,
+    cancelledAt: raw.cancelledAt ?? null,
+    resultConfirmedAt: raw.resultConfirmedAt ?? null,
     last_update: raw.last_update ?? raw.updatedAt ?? null,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
     createdBy: toPlainId(raw.createdBy),
     scorerId: toPlainId(raw.scorerId),
     scorerName: raw.scorerName ?? null,
+    playerIds: Array.isArray(raw.playerIds) ? raw.playerIds.map((p: any) => String(p)) : [],
   };
 }
 
@@ -239,6 +252,24 @@ export function toPublicMatchDetail(m: any) {
   };
 }
 
+/** Sanitized public organizer contact — ONLY exposes fields with explicit public consent. */
+export function toPublicOrganizerContact(c: any) {
+  if (!c) return null;
+  return {
+    displayName: c.displayName || '',
+    organizationName: c.organizationName || '',
+    preferredMethod: c.preferredMethod || 'in_app',
+    availabilityHours: c.availabilityHours || '',
+    isYouthManaged: Boolean(c.isYouthManaged),
+    officialEmail: c.showEmailPublicly ? c.officialEmail || null : null,
+    officialPhone: c.showPhonePublicly ? c.officialPhone || null : null,
+    whatsappNumber: c.showWhatsappPublicly ? c.whatsappNumber || null : null,
+    showEmailPublicly: Boolean(c.showEmailPublicly),
+    showPhonePublicly: Boolean(c.showPhonePublicly),
+    showWhatsappPublicly: Boolean(c.showWhatsappPublicly),
+  };
+}
+
 /** Sanitized tournament summary DTO for listings & search. */
 export function toPublicTournamentSummary(t: any) {
   if (!t) return null;
@@ -250,19 +281,32 @@ export function toPublicTournamentSummary(t: any) {
     status: raw.status,
     format: raw.format,
     category: raw.category,
+    categories: Array.isArray(raw.categories) ? raw.categories : [],
     city: raw.city,
+    state: raw.state || '',
+    country: raw.country || 'India',
     venue: raw.venue,
+    publicAddress: raw.publicAddress || '',
     organizer: raw.organizer,
+    organizerContact: toPublicOrganizerContact(raw.organizerContact),
+    reg_open_date: raw.reg_open_date || '',
     start_date: raw.start_date,
     end_date: raw.end_date,
     reg_deadline: raw.reg_deadline,
+    dailyStartTime: raw.dailyStartTime || '',
+    timezone: raw.timezone || 'Asia/Kolkata',
     max_participants: raw.max_participants,
-    courts: raw.courts,
+    courts: raw.courtsCount ?? raw.courts,
+    courtsCount: raw.courtsCount ?? raw.courts ?? 2,
     banner: raw.banner,
     description: raw.description,
-    creatorId: toPlainId(raw.creatorId),
+    rules: raw.rules || '',
+    eligibility: raw.eligibility || '',
+    creatorId: toPlainId(raw.creatorId || raw.createdBy),
+    resultsPublishedAt: raw.resultsPublishedAt ?? null,
     winner: toPlainId(raw.winner),
     participantCount: raw.participantCount ?? 0,
+    pendingCount: raw.pendingCount ?? 0,
     matchCount: raw.matchCount ?? 0,
     completedMatchCount: raw.completedMatchCount ?? 0,
     liveMatchCount: raw.liveMatchCount ?? 0,

@@ -15,6 +15,7 @@ import {
   toPublicMatchDetail,
 } from '../utils/publicDto';
 import { parsePagination } from '../utils/pagination';
+import { extractPlayerUserIds } from '../utils/scheduling';
 
 const PII_KEYS = new Set(['email', 'mobile', 'phone', 'partner_phone', 'tokenVersion', 'password']);
 
@@ -45,26 +46,57 @@ export const matchController = {
       const {
         name, match_type, category, players, court, tournamentId,
         total_sets, scheduledAt, toss, short_game, game_points, round,
+        description, venue, city, country, timezone, estimatedDurationMin, isImmediate,
       } = req.body || {};
-      const allowedStatus = req.body?.status === 'scheduled' || req.body?.status === 'live'
+      const allowedStatus = ['draft', 'invitation_pending', 'scheduled', 'live'].includes(req.body?.status)
         ? req.body.status
         : undefined;
       // If linking a tournament, verify caller owns it (or is admin/referee)
       if (tournamentId) {
         const userRole = (req as any).user?.role;
         const userId = String((req as any).user?._id || '');
-        const t = await Tournament.findById(tournamentId).select('creatorId').lean();
+        const t = await Tournament.findById(tournamentId).select('creatorId createdBy delegatedOrganizers').lean();
         if (!t) return res.status(404).json({ message: 'Tournament not found' });
-        if (userRole !== 'admin' && userRole !== 'referee' && String((t as any).creatorId) !== userId) {
+        const owner = String((t as any).creatorId || (t as any).createdBy || '');
+        const delegated = Array.isArray((t as any).delegatedOrganizers)
+          && (t as any).delegatedOrganizers.some((id: any) => String(id) === userId);
+        if (userRole !== 'admin' && userRole !== 'referee' && owner !== userId && !delegated) {
           return res.status(403).json({ message: 'Only the tournament creator or an admin can attach matches to this tournament' });
         }
       }
 
+      const cleanPlayers = stripPii(players);
+      const isCompetitive = category === 'competitive';
+      const parsedScheduledAt = scheduledAt ? new Date(scheduledAt) : (isImmediate ? new Date() : null);
+      if (parsedScheduledAt && Number.isNaN(parsedScheduledAt.getTime())) {
+        return res.status(400).json({ message: 'Invalid scheduledAt date.' });
+      }
+
       const matchData: any = {
-        name, match_type, category, players: stripPii(players), court, tournamentId,
-        total_sets, scheduledAt, toss, short_game, game_points, round,
+        name,
+        description: typeof description === 'string' ? description.trim().slice(0, 1000) : '',
+        match_type,
+        category: isCompetitive ? 'competitive' : 'friendly',
+        players: cleanPlayers,
+        playerIds: extractPlayerUserIds(cleanPlayers),
+        court,
+        venue: typeof venue === 'string' ? venue.trim() : (toss?.venue || ''),
+        city: typeof city === 'string' ? city.trim() : (toss?.city || ''),
+        country: typeof country === 'string' ? country.trim() : '',
+        timezone: typeof timezone === 'string' && timezone.trim() ? timezone.trim() : 'Asia/Kolkata',
+        estimatedDurationMin: estimatedDurationMin ? Math.max(15, Math.min(240, Number(estimatedDurationMin))) : 45,
+        isImmediate: Boolean(isImmediate),
+        verificationStatus: isCompetitive ? 'pending' : 'not_required',
+        tournamentId,
+        total_sets,
+        scheduledAt: parsedScheduledAt,
+        toss,
+        short_game,
+        game_points,
+        round,
         ...(allowedStatus ? { status: allowedStatus } : {}),
         createdBy: (req as any).user?._id || null,
+        organizerId: (req as any).user?._id || null,
       };
       const match = await MatchService.createMatch(matchData);
       const safeDetail = toPublicMatchDetail(match);

@@ -93,10 +93,17 @@ export const TournamentCard: React.FC<TournamentCardProps> = React.memo(
               <Trophy className="h-5 w-5" />
             </div>
             <div className="relative z-10 flex flex-col items-end gap-1">
-              <Badge className={cn('h-6 px-3 border-none text-[10px] font-black uppercase tracking-wider rounded-full', statusInfo.className)}>
-                {isOngoing && <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse mr-1.5" />}
-                {statusInfo.label}
-              </Badge>
+              <div className="flex items-center gap-1.5">
+                {canManage && (
+                  <Badge className="h-6 px-2.5 border border-sky-400/40 bg-sky-500/20 text-sky-200 text-[10px] font-semibold rounded-full">
+                    Your Tournament
+                  </Badge>
+                )}
+                <Badge className={cn('h-6 px-3 border-none text-[10px] font-black uppercase tracking-wider rounded-full', statusInfo.className)}>
+                  {isOngoing && <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse mr-1.5" />}
+                  {statusInfo.label}
+                </Badge>
+              </div>
               <span className="text-[10px] font-bold text-white/60 uppercase tracking-wider">
                 ID: {String(t.id || t._id).slice(-6).toUpperCase()}
               </span>

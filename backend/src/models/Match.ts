@@ -53,11 +53,26 @@ const scorerHistorySchema = new mongoose.Schema({
   assignedAt:     { type: Date, default: Date.now },
 }, { _id: true });
 
+// Schedule change audit entry
+const scheduleHistorySchema = new mongoose.Schema({
+  previousScheduledAt: { type: Date, default: null },
+  newScheduledAt:      { type: Date, default: null },
+  previousCourt:       { type: String, default: null },
+  newCourt:            { type: String, default: null },
+  previousVenue:       { type: String, default: null },
+  newVenue:            { type: String, default: null },
+  changedBy:           { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  changedByName:       { type: String },
+  reason:              { type: String },
+  changedAt:           { type: Date, default: Date.now },
+}, { _id: true });
+
 const matchSchema = new mongoose.Schema({
-  matchId:    { type: String, index: false },
-  name:       { type: String },
-  match_type: { type: String, enum: ['singles', 'doubles', 'mixed'], default: 'singles' },
-  category:   { type: String, enum: ['friendly', 'competitive'], default: 'friendly' },
+  matchId:     { type: String, index: false },
+  name:        { type: String },
+  description: { type: String, default: '' },
+  match_type:  { type: String, enum: ['singles', 'doubles', 'mixed'], default: 'singles' },
+  category:    { type: String, enum: ['friendly', 'competitive'], default: 'friendly' },
 
   // players: { p1, p2 } for singles | { sideA: [], sideB: [] } for doubles
   players: { type: mongoose.Schema.Types.Mixed, default: {} },
@@ -81,10 +96,48 @@ const matchSchema = new mongoose.Schema({
 
   status: {
     type: String,
-    enum: ['scheduled', 'live', 'paused', 'completed', 'abandoned', 'walkover', 'retired', 'disqualified'],
+    enum: [
+      'draft',
+      'invitation_pending',
+      'confirmed',
+      'scheduled',
+      'live',
+      'paused',
+      'completed',
+      'result_pending',
+      'verified',
+      'disputed',
+      'cancelled',
+      'abandoned',
+      'walkover',
+      'retired',
+      'disqualified',
+    ],
     default: 'scheduled',
     index: true,
   },
+
+  verificationStatus: {
+    type: String,
+    enum: ['not_required', 'pending', 'verified', 'disputed'],
+    default: 'not_required',
+    index: true,
+  },
+
+  // Scheduling & venue metadata (all timestamps stored in UTC)
+  venue:                { type: String, default: '' },
+  city:                 { type: String, default: '' },
+  country:              { type: String, default: '' },
+  timezone:             { type: String, default: 'Asia/Kolkata' },
+  estimatedDurationMin: { type: Number, default: 45 },
+  isImmediate:          { type: Boolean, default: false },
+  scheduleHistory:      { type: [scheduleHistorySchema], default: [] },
+  confirmedAt:          { type: Date, default: null },
+  cancelledAt:          { type: Date, default: null },
+  cancellationReason:   { type: String, default: '' },
+  resultConfirmedAt:    { type: Date, default: null },
+  verifiedBy:           { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  organizerId:          { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 
   winner:        { type: Number, enum: [1, 2], default: null },
   outcome:       { type: String, enum: ['normal', 'walkover', 'retirement', 'disqualification', 'abandoned', null], default: null },
@@ -175,5 +228,8 @@ const matchSchema = new mongoose.Schema({
 matchSchema.index({ status: 1, scheduledAt: 1 });
 matchSchema.index({ status: 1, updatedAt: -1 });
 matchSchema.index({ tournamentId: 1, createdAt: -1 });
+matchSchema.index({ createdBy: 1, status: 1, createdAt: -1 });
+matchSchema.index({ playerIds: 1, status: 1, scheduledAt: -1 });
+matchSchema.index({ court: 1, scheduledAt: 1 });
 
 export const Match = mongoose.model('Match', matchSchema);

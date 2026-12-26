@@ -1,36 +1,63 @@
-import { Request, Response, NextFunction } from 'express';
+import { Response, NextFunction } from 'express';
 import { Match } from '../models/Match';
 import { Tournament } from '../models/Tournament';
 
+/** Helper: checks whether userId owns or is delegated to manage a tournament. */
+export function isTournamentManagerDoc(t: any, userId: string, role?: string): boolean {
+  if (!t || !userId) return false;
+  if (role === 'admin') return true;
+  if (t.creatorId && String(t.creatorId) === userId) return true;
+  if (t.createdBy && String(t.createdBy) === userId) return true;
+  if (Array.isArray(t.delegatedOrganizers) && t.delegatedOrganizers.some((id: any) => String(id) === userId)) {
+    return true;
+  }
+  return false;
+}
+
+/** Helper: checks whether userId is a participant listed on match.playerIds. */
+export function isMatchParticipantDoc(m: any, userId: string): boolean {
+  if (!m || !userId) return false;
+  if (Array.isArray(m.playerIds) && m.playerIds.some((id: any) => String(id) === userId)) {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Checks if the user is authorized to control the match.
- * Authorized if any of:
- *   - match has no createdBy (legacy)
- *   - user is the creator
- *   - user is the current assigned scorer (scorerId)
- *   - user role is 'admin' or 'referee'
+ * Checks if the user is authorized to score/control the match:
+ *   - admin or referee
+ *   - match creator (createdBy) or organizerId
+ *   - current assigned scorer (scorerId)
  */
 export const matchOwner = async (req: any, res: Response, next: NextFunction) => {
   try {
     const match = await Match.findById(req.params.id).lean();
     if (!match) return res.status(404).json({ message: 'Match not found' });
 
-    const userId  = String(req.user._id);
-    const role    = req.user.role;
+    const userId = String(req.user._id);
+    const role = req.user.role;
 
-    // Admins and referees always pass
-    if (role === 'admin' || role === 'referee') return next();
-
-    // No creator set — fail closed (admin/referee only)
-    if (!(match as any).createdBy) {
-      return res.status(403).json({ message: 'Only a referee or admin can control legacy matches without an owner' });
+    if (role === 'admin' || role === 'referee') {
+      req.matchDoc = match;
+      return next();
     }
 
-    // Creator passes
-    if (String((match as any).createdBy) === userId) return next();
-
-    // Assigned scorer passes
-    if ((match as any).scorerId && String((match as any).scorerId) === userId) return next();
+    const m: any = match;
+    if (!m.createdBy && !m.organizerId) {
+      return res.status(403).json({ message: 'Only a referee or admin can control legacy matches without an owner' });
+    }
+    if (m.createdBy && String(m.createdBy) === userId) {
+      req.matchDoc = match;
+      return next();
+    }
+    if (m.organizerId && String(m.organizerId) === userId) {
+      req.matchDoc = match;
+      return next();
+    }
+    if (m.scorerId && String(m.scorerId) === userId) {
+      req.matchDoc = match;
+      return next();
+    }
 
     return res.status(403).json({ message: 'Only the match creator, assigned scorer, or a referee/admin can perform this action' });
   } catch (err: any) {
@@ -39,8 +66,8 @@ export const matchOwner = async (req: any, res: Response, next: NextFunction) =>
 };
 
 /**
- * Stricter check — only creator, admin, or referee may perform administrative actions
- * (scorer transfer, walkover, disqualification, settings changes).
+ * Stricter check — only creator, organizer, admin, or referee may perform administrative actions
+ * (scorer transfer, reschedule, cancel, walkover, disqualification, settings changes).
  */
 export const matchAdmin = async (req: any, res: Response, next: NextFunction) => {
   try {
@@ -48,13 +75,24 @@ export const matchAdmin = async (req: any, res: Response, next: NextFunction) =>
     if (!match) return res.status(404).json({ message: 'Match not found' });
 
     const userId = String(req.user._id);
-    const role   = req.user.role;
+    const role = req.user.role;
+    const m: any = match;
 
-    if (role === 'admin' || role === 'referee') return next();
-    if (!(match as any).createdBy) {
+    if (role === 'admin' || role === 'referee') {
+      req.matchDoc = match;
+      return next();
+    }
+    if (!m.createdBy && !m.organizerId) {
       return res.status(403).json({ message: 'Only a referee or admin can manage legacy matches without an owner' });
     }
-    if (String((match as any).createdBy) === userId) return next();
+    if (m.createdBy && String(m.createdBy) === userId) {
+      req.matchDoc = match;
+      return next();
+    }
+    if (m.organizerId && String(m.organizerId) === userId) {
+      req.matchDoc = match;
+      return next();
+    }
 
     return res.status(403).json({ message: 'Only the match creator, referee, or admin can perform this action' });
   } catch (err: any) {
@@ -62,22 +100,47 @@ export const matchAdmin = async (req: any, res: Response, next: NextFunction) =>
   }
 };
 
+/** Allows match participants, creator, organizer, referee, or admin. */
+export const matchParticipant = async (req: any, res: Response, next: NextFunction) => {
+  try {
+    const match = await Match.findById(req.params.id).lean();
+    if (!match) return res.status(404).json({ message: 'Match not found' });
+
+    const userId = String(req.user._id);
+    const role = req.user.role;
+    const m: any = match;
+
+    if (
+      role === 'admin' ||
+      role === 'referee' ||
+      (m.createdBy && String(m.createdBy) === userId) ||
+      (m.organizerId && String(m.organizerId) === userId) ||
+      isMatchParticipantDoc(m, userId)
+    ) {
+      req.matchDoc = match;
+      return next();
+    }
+
+    return res.status(403).json({ message: 'Only match participants or officials can perform this action' });
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+};
+
 /**
- * Middleware to check if the logged-in user created this tournament.
+ * Unified tournament ownership / management guard.
+ * Safely checks `creatorId`, legacy `createdBy`, `delegatedOrganizers[]`, or `admin`.
  */
 export const tournamentOwner = async (req: any, res: Response, next: NextFunction) => {
   try {
     const tournament = await Tournament.findById(req.params.id).lean();
     if (!tournament) return res.status(404).json({ message: 'Tournament not found' });
 
-    // If no createdBy, deny access
-    if (!(tournament as any).createdBy) {
-      return res.status(403).json({ message: 'Only the tournament creator can perform this action' });
+    const userId = String(req.user._id);
+    if (!isTournamentManagerDoc(tournament, userId, req.user.role)) {
+      return res.status(403).json({ message: 'Only the tournament organizer can perform this action' });
     }
-
-    if (String((tournament as any).createdBy) !== String(req.user._id)) {
-      return res.status(403).json({ message: 'Only the tournament creator can perform this action' });
-    }
+    req.tournamentDoc = tournament;
     next();
   } catch (err: any) {
     res.status(400).json({ message: err.message });
