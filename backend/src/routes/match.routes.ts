@@ -43,7 +43,7 @@ router.get('/mine', protect, async (req: any, res) => {
       .sort({ scheduledAt: -1, updatedAt: -1 })
       .limit(100)
       .lean();
-    res.json({ matches: matches.map((m) => toMatchSummary(m)) });
+    res.json({ matches: matches.map((m) => toMatchSummary(m, String(uid))) });
   } catch (err: any) {
     res.status(400).json({ message: err.message });
   }
@@ -374,15 +374,53 @@ router.post('/:id/resolve-dispute', protect, async (req: any, res) => {
   }
 });
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-router.delete('/:id', protect, matchAdmin, async (req: any, res) => {
+// ── Delete (strict creator-only, atomic lifecycle & dependency guard) ─────────
+router.delete('/:id', protect, async (req: any, res) => {
   try {
-    const { Match } = await import('../models/Match');
-    const match = await Match.findByIdAndDelete(req.params.id);
-    if (!match) return res.status(404).json({ message: 'Match not found' });
-    res.json({ message: 'Match deleted' });
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ message: 'Match not found.' });
+    }
+    const { evaluateMatchDeletion, DELETABLE_MATCH_STATUSES } = await import('../utils/matchDeletion');
+    const existing: any = await Match.findById(req.params.id)
+      .select('_id createdBy status tournamentId')
+      .lean();
+    if (!existing) {
+      return res.status(404).json({ message: 'Match not found.' });
+    }
+
+    const acceptedInvitesCount = await MatchInvitation.countDocuments({
+      matchId: existing._id,
+      status: 'accepted',
+    });
+
+    const check = evaluateMatchDeletion(existing, String(req.user._id), acceptedInvitesCount);
+    if (!check.allowed) {
+      return res.status(check.statusCode).json({
+        message: check.message,
+        ...(check.code ? { code: check.code } : {}),
+      });
+    }
+
+    // Atomic conditional delete prevents race where match starts/completes or gains tournamentId mid-request
+    const deleted = await Match.findOneAndDelete({
+      _id: req.params.id,
+      createdBy: req.user._id,
+      status: { $in: [...DELETABLE_MATCH_STATUSES] },
+      $or: [{ tournamentId: null }, { tournamentId: { $exists: false } }],
+    });
+    if (!deleted) {
+      return res.status(409).json({
+        code: 'STATE_CHANGED',
+        message: 'Match status changed before deletion could complete. Refresh and try again.',
+      });
+    }
+
+    // Clean up any unaccepted invitations tied to the deleted match
+    await MatchInvitation.deleteMany({ matchId: deleted._id, status: { $ne: 'accepted' } }).catch(() => {});
+
+    return res.json({ message: 'Match deleted.' });
   } catch (err: any) {
-    res.status(400).json({ message: err.message });
+    return res.status(400).json({ message: err.message });
   }
 });
 

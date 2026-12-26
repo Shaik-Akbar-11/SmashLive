@@ -22,6 +22,7 @@ import { cn, safeJsonParse } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { INDIAN_STATES, STATE_DISTRICTS } from '@/data/locations';
 import { useSmartBack } from '@/hooks/use-smart-back';
+import { getTournamentRegUrl, getTournamentUrl, getQrCodeUrl } from '@/utils/publicUrl';
 const getErrorMessage = (error: unknown): string => typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string' ? error.message : '';
 
 // ── Status badge colours ───────────────────────────────────────────────────
@@ -447,8 +448,9 @@ const TournamentDetail = () => {
     finally { setSendingInquiry(false); }
   };
 
-  const regLink = tournament ? `${window.location.origin}/register/${tournament.slug}` : '';
-  const qrUrl   = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(regLink)}`;
+  const regLink = tournament ? getTournamentRegUrl(tournament.slug) : '';
+  const tourneyUrl = tournament ? getTournamentUrl(tournament.id || tournament._id || tournament.slug) : '';
+  const qrUrl   = regLink ? getQrCodeUrl(regLink, 320) : '';
 
   const downloadQR = async () => {
     try {
@@ -534,10 +536,12 @@ const TournamentDetail = () => {
     : 0;
 
   const handleShareTournament = async () => {
-    const shareUrl = `${window.location.origin}/register/${tournament.slug}`;
+    const shareUrl = tournament.status === 'registration_open' ? regLink : tourneyUrl;
     const shareData = {
       title: tournament.name,
-      text: `Register for ${tournament.name} on SmashLive!`,
+      text: tournament.status === 'registration_open'
+        ? `Register for ${tournament.name} on SmashLive!`
+        : `Check out ${tournament.name} on SmashLive!`,
       url: shareUrl,
     };
     if (navigator.share) {
@@ -545,7 +549,7 @@ const TournamentDetail = () => {
     }
     try {
       await navigator.clipboard.writeText(shareUrl);
-      showSuccess('Registration link copied!');
+      showSuccess(tournament.status === 'registration_open' ? 'Registration link copied!' : 'Tournament link copied!');
     } catch {
       showError('Could not copy link');
     }
@@ -587,8 +591,13 @@ const TournamentDetail = () => {
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-foreground">{tournament.name}</h1>
             <div className="flex flex-wrap gap-4 text-xs text-muted-foreground font-medium">
-              {tournament.city      && <span className="flex items-center gap-1.5"><MapPin     className="h-3.5 w-3.5 text-sky-500" /> {tournament.city}</span>}
-              {tournament.start_date && <span className="flex items-center gap-1.5"><Calendar   className="h-3.5 w-3.5 text-sky-500" /> {tournament.start_date}</span>}
+              {(tournament.venue || tournament.city) && (
+                <span className="flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 text-sky-500" />
+                  {[tournament.venue, tournament.city].filter(Boolean).join(', ')}
+                </span>
+              )}
+              {tournament.start_date && <span className="flex items-center gap-1.5"><Calendar   className="h-3.5 w-3.5 text-sky-500" /> {tournament.start_date}{tournament.end_date && tournament.end_date !== tournament.start_date ? ` – ${tournament.end_date}` : ''}</span>}
               <span className="flex items-center gap-1.5 tabular-nums">
                 <Users className="h-3.5 w-3.5 text-sky-500" />
                 {activeCount}{tournament.max_participants ? ` / ${tournament.max_participants}` : ''} registered
@@ -632,12 +641,16 @@ const TournamentDetail = () => {
                 <div className={cn('h-10 px-4 rounded-xl font-semibold text-xs flex items-center gap-2',
                   myParticipant.status === 'pending'   && 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
                   ['accepted','registered','confirmed'].includes(myParticipant.status) && 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+                  myParticipant.status === 'waitlisted' && 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
                   myParticipant.status === 'rejected'  && 'bg-red-500/15 text-red-600 dark:text-red-400',
+                  myParticipant.status === 'withdrawn' && 'bg-muted text-muted-foreground',
                 )}>
-                  <CheckCircle2 className="h-4 w-4" />
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
                   {myParticipant.status === 'pending'   && 'Application Pending'}
                   {['accepted','registered','confirmed'].includes(myParticipant.status) && 'Registered'}
+                  {myParticipant.status === 'waitlisted' && 'Waitlisted'}
                   {myParticipant.status === 'rejected'  && 'Application Rejected'}
+                  {myParticipant.status === 'withdrawn' && 'Withdrawn'}
                 </div>
               ) : tournament.status !== 'registration_open' ? (
                 <div className="h-10 px-4 rounded-xl font-semibold text-xs flex items-center gap-2 bg-muted text-muted-foreground">
@@ -661,42 +674,145 @@ const TournamentDetail = () => {
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-8 space-y-6">
+        <div className="space-y-6">
+          {/* Tabs */}
+          {tabs.length > 1 && (
+            <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+              {tabs.map(tab => (
+                <button key={tab.id} onClick={() => setActiveTab(tab.id as any)}
+                  className={cn('px-4 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap',
+                    activeTab === tab.id ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white' : 'bg-card text-muted-foreground border border-border hover:text-foreground')}>
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
 
-            {/* Tabs */}
-            {tabs.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-                {tabs.map(tab => (
-                  <button key={tab.id} onClick={() => setActiveTab(tab.id as any)}
-                    className={cn('px-4 py-2 rounded-xl text-xs font-semibold transition-colors',
-                      activeTab === tab.id ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white' : 'bg-card text-muted-foreground border border-border hover:text-foreground')}>
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            )}
+          {/* Public Overview — balanced 2-column layout, NO private Entry Roster shown publicly */}
+          {activeTab === 'overview' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left Column: Tournament Info, Description/Rules, Organizer Contact */}
+              <div className="lg:col-span-7 space-y-6">
+                <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
+                    <h3 className="text-sm font-semibold text-foreground">Tournament Overview</h3>
+                    <span className="text-[11px] font-medium text-muted-foreground">Key Details</span>
+                  </div>
 
-            {/* Public Overview — NO private Entry Roster shown publicly */}
-            {activeTab === 'overview' && (
-              <div className="bg-card rounded-2xl border border-border p-6 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
-                  <h3 className="text-sm font-semibold text-foreground">Tournament Overview</h3>
-                  <Button variant="outline" size="sm" onClick={handleShareTournament} className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5">
-                    <Globe className="h-3.5 w-3.5 text-sky-500" /> Share Tournament
-                  </Button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
+                    {[
+                      { label: 'Format',        val: tournament.format === 'round_robin' ? 'Round Robin' : 'Knockout' },
+                      { label: 'Category',      val: tournament.category },
+                      { label: 'Organizer',     val: tournament.organizer || '—' },
+                      { label: 'Venue',         val: [tournament.venue, tournament.city].filter(Boolean).join(', ') || '—' },
+                      { label: 'Date',          val: tournament.start_date ? `${tournament.start_date}${tournament.end_date && tournament.end_date !== tournament.start_date ? ` – ${tournament.end_date}` : ''}` : '—' },
+                      { label: 'Reg. Deadline', val: deadlineLabel || '—' },
+                      { label: 'Timezone',      val: tournament.timezone || 'Asia/Kolkata' },
+                      { label: 'Capacity',      val: tournament.max_participants ? `${activeCount} / ${tournament.max_participants}` : `${activeCount} registered` },
+                      ...(spotsRemaining !== null ? [{ label: 'Remaining Spots', val: String(spotsRemaining) }] : []),
+                      ...(tournament.courtsCount ? [{ label: 'Courts', val: String(tournament.courtsCount) }] : []),
+                    ].map(({ label, val }) => (
+                      <div key={label} className="flex justify-between items-center py-2.5 border-b border-border/70 gap-3">
+                        <span className="text-xs font-medium text-muted-foreground shrink-0">{label}</span>
+                        <span className="text-xs font-semibold text-foreground capitalize tabular-nums text-right truncate">{val}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {tournament.description && (
+                    <div className="space-y-1.5 pt-2">
+                      <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">About</h4>
+                      <p className="text-sm text-foreground whitespace-pre-line leading-relaxed">{tournament.description}</p>
+                    </div>
+                  )}
+
+                  {tournament.rules && (
+                    <div className="space-y-1.5 pt-1">
+                      <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Rules &amp; Format</h4>
+                      <p className="text-sm text-foreground whitespace-pre-line leading-relaxed">{tournament.rules}</p>
+                    </div>
+                  )}
+
+                  {tournament.eligibility && (
+                    <div className="space-y-1.5 pt-1">
+                      <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Eligibility</h4>
+                      <p className="text-sm text-foreground whitespace-pre-line leading-relaxed">{tournament.eligibility}</p>
+                    </div>
+                  )}
+
+                  {!tournament.description && !tournament.rules && !tournament.eligibility && (
+                    <p className="text-xs text-muted-foreground pt-1">
+                      Participant details remain private to the tournament organizer. Competition brackets and results appear publicly once the draw is published.
+                    </p>
+                  )}
                 </div>
 
-                {/* Registration progress summary */}
-                <div className="rounded-xl bg-muted/40 border border-border p-4 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs font-semibold">
-                    <span className="text-foreground">Registrations</span>
-                    <span className="font-mono tabular-nums text-sky-600 dark:text-sky-400">
+                {/* Organizer Contact Card (strictly honors public consent) */}
+                <div className="bg-card border border-border rounded-2xl p-6 space-y-3.5">
+                  <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+                    <h4 className="text-sm font-semibold text-foreground">Organizer Contact</h4>
+                    <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-foreground">
+                        {tournament.organizerContact?.displayName || tournament.organizer || 'Tournament Organizer'}
+                      </p>
+                      {tournament.organizerContact?.organizationName && (
+                        <p className="text-xs text-muted-foreground">{tournament.organizerContact.organizationName}</p>
+                      )}
+                      {tournament.organizerContact?.availabilityHours && (
+                        <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                          <Clock className="h-3 w-3" /> {tournament.organizerContact.availabilityHours}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {tournament.organizerContact?.officialPhone && (
+                        <a href={`tel:${tournament.organizerContact.officialPhone}`}
+                          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground">
+                          <Phone className="h-3.5 w-3.5 text-sky-500" /> Call
+                        </a>
+                      )}
+                      {tournament.organizerContact?.officialEmail && (
+                        <a href={`mailto:${tournament.organizerContact.officialEmail}`}
+                          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground">
+                          <Mail className="h-3.5 w-3.5 text-sky-500" /> Email
+                        </a>
+                      )}
+                      {tournament.organizerContact?.whatsappNumber && (
+                        <a href={`https://wa.me/${String(tournament.organizerContact.whatsappNumber).replace(/\D/g, '')}`}
+                          target="_blank" rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white">
+                          <MessageSquare className="h-3.5 w-3.5" /> WhatsApp
+                        </a>
+                      )}
+                      {!isCreator && (
+                        <Button variant="outline" onClick={() => setInquiryOpen(true)}
+                          className="h-9 px-3.5 rounded-xl text-xs font-semibold gap-1.5 border-border">
+                          <MessageSquare className="h-3.5 w-3.5 text-sky-500" /> Message Organizer
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Private contact details are only shown when the organizer explicitly enables public visibility.
+                  </p>
+                </div>
+              </div>
+
+              {/* Right Column: Registration Progress + QR Code + Shareable Entry Link */}
+              <div className="lg:col-span-5 space-y-6">
+                <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-foreground">Registration Status</h3>
+                    <span className="font-mono tabular-nums text-sm font-bold text-sky-600 dark:text-sky-400">
                       {activeCount}{tournament.max_participants ? ` / ${tournament.max_participants}` : ''}
                     </span>
                   </div>
                   {tournament.max_participants > 0 && (
-                    <div className="h-2 rounded-full bg-muted overflow-hidden">
+                    <div className="h-2.5 rounded-full bg-muted overflow-hidden">
                       <div className="h-full rounded-full bg-sky-500 transition-all" style={{ width: `${regPct}%` }} />
                     </div>
                   )}
@@ -707,36 +823,105 @@ const TournamentDetail = () => {
                         ? `${spotsRemaining} spot${spotsRemaining === 1 ? '' : 's'} remaining · Rejected and withdrawn entries are excluded.`
                         : 'Tournament capacity reached.'}
                   </p>
+                  {myParticipant && (
+                    <div className={cn('rounded-xl px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2',
+                      myParticipant.status === 'pending' && 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+                      ['accepted', 'registered', 'confirmed'].includes(myParticipant.status) && 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+                      myParticipant.status === 'rejected' && 'bg-red-500/15 text-red-600 dark:text-red-400',
+                      myParticipant.status === 'waitlisted' && 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
+                    )}>
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span>
+                        {myParticipant.status === 'pending' && 'Your status: Application Pending'}
+                        {['accepted', 'registered', 'confirmed'].includes(myParticipant.status) && 'Your status: Registered'}
+                        {myParticipant.status === 'rejected' && 'Your status: Application Rejected'}
+                        {myParticipant.status === 'waitlisted' && 'Your status: Waitlisted'}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
-                {tournament.description && (
-                  <div className="space-y-1.5">
-                    <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">About</h4>
-                    <p className="text-sm text-foreground whitespace-pre-line leading-relaxed">{tournament.description}</p>
-                  </div>
-                )}
+                {tournament.status === 'registration_open' ? (
+                  <div className="bg-[#0B1F3A] p-6 rounded-2xl text-white space-y-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold text-white">Athlete Entry &amp; QR</h3>
+                        <p className="text-xs text-white/70">Scan or share the official registration link.</p>
+                      </div>
+                      <Trophy className="h-6 w-6 text-sky-400 shrink-0" />
+                    </div>
 
-                {tournament.rules && (
-                  <div className="space-y-1.5">
-                    <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Rules & Format</h4>
-                    <p className="text-sm text-foreground whitespace-pre-line leading-relaxed">{tournament.rules}</p>
-                  </div>
-                )}
+                    <div className="flex justify-center">
+                      <div className="bg-white p-3.5 rounded-xl relative w-full max-w-[200px] shadow-sm">
+                        <img
+                          src={qrUrl}
+                          alt="Tournament registration QR code"
+                          className="w-full aspect-square rounded-lg block"
+                        />
+                        <Button onClick={downloadQR} aria-label="Download QR code" className="absolute -bottom-2.5 -right-2.5 h-9 w-9 bg-sky-500 hover:bg-sky-600 text-white rounded-lg p-0 shadow-md">
+                          <Download className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
 
-                {tournament.eligibility && (
-                  <div className="space-y-1.5">
-                    <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Eligibility</h4>
-                    <p className="text-sm text-foreground whitespace-pre-line leading-relaxed">{tournament.eligibility}</p>
-                  </div>
-                )}
+                    <div className="space-y-2">
+                      <p className="text-xs text-white/75 font-medium">Athlete Entry Link</p>
+                      <div className="flex gap-2">
+                        <div className="flex-1 h-10 bg-white/10 rounded-lg px-3 flex items-center overflow-hidden border border-white/10">
+                          <span className="text-xs font-mono text-white/90 truncate">{regLink}</span>
+                        </div>
+                        <Button
+                          aria-label="Copy registration link"
+                          onClick={() => {
+                            navigator.clipboard.writeText(regLink);
+                            setCopied(true);
+                            showSuccess('Registration link copied!');
+                            setTimeout(() => setCopied(false), 2000);
+                          }}
+                          className="h-10 w-10 bg-sky-500 hover:bg-sky-600 text-white rounded-lg shrink-0 p-0"
+                        >
+                          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                        </Button>
+                      </div>
+                    </div>
 
-                {!tournament.description && !tournament.rules && !tournament.eligibility && (
-                  <p className="text-xs text-muted-foreground">
-                    Participant details remain private to the tournament organizer. Competition brackets and results appear publicly once the draw is published.
-                  </p>
+                    <div className="flex gap-2.5">
+                      <Button onClick={handleShareTournament} className="flex-1 h-10 rounded-xl bg-white text-[#0B1F3A] hover:bg-white/90 text-xs font-semibold gap-1.5">
+                        <Globe className="h-3.5 w-3.5" /> Share Tournament
+                      </Button>
+                      <Button onClick={downloadQR} variant="outline" className="h-10 px-4 rounded-xl border-white/25 bg-white/5 hover:bg-white/15 text-white text-xs font-semibold gap-1.5">
+                        <Download className="h-3.5 w-3.5" /> Save QR
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-card rounded-2xl border border-border p-6 space-y-3">
+                    <h3 className="text-sm font-semibold text-foreground">Share Tournament</h3>
+                    <div className="flex gap-2">
+                      <div className="flex-1 h-10 bg-muted rounded-lg px-3 flex items-center overflow-hidden">
+                        <span className="text-xs font-mono text-muted-foreground truncate">{tourneyUrl}</span>
+                      </div>
+                      <Button
+                        aria-label="Copy tournament link"
+                        onClick={() => {
+                          navigator.clipboard.writeText(tourneyUrl);
+                          setCopied(true);
+                          showSuccess('Tournament link copied!');
+                          setTimeout(() => setCopied(false), 2000);
+                        }}
+                        className="h-10 w-10 bg-[#0B1F3A] dark:bg-sky-500 text-white rounded-lg shrink-0 p-0"
+                      >
+                        {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                      </Button>
+                    </div>
+                    <Button onClick={handleShareTournament} variant="outline" className="w-full h-10 rounded-xl text-xs font-semibold gap-1.5">
+                      <Globe className="h-3.5 w-3.5 text-sky-500" /> Share Tournament
+                    </Button>
+                  </div>
                 )}
               </div>
-            )}
+            </div>
+          )}
 
             {/* Bracket */}
             {activeTab === 'bracket' && hasBracket && (
@@ -974,108 +1159,6 @@ const TournamentDetail = () => {
               </div>
               );
             })()}
-          </div>
-
-          {/* Sidebar — QR / registration */}
-          <div className="lg:col-span-4 space-y-5">
-            {tournament.status === 'registration_open' && (
-              <div className="bg-[#0B1F3A] p-6 rounded-2xl text-white space-y-4">
-                <Trophy className="h-7 w-7 text-sky-400" />
-                <div className="bg-white p-3 rounded-xl inline-block relative">
-                  <img src={qrUrl} alt="Tournament registration QR code" className="w-full aspect-square rounded-lg" />
-                  <Button onClick={downloadQR} aria-label="Download QR code" className="absolute -bottom-2 -right-2 h-9 w-9 bg-sky-500 hover:bg-sky-600 text-white rounded-lg p-0">
-                    <Download className="h-4 w-4" />
-                  </Button>
-                </div>
-                <div className="space-y-2">
-                  <p className="text-xs text-white/70 font-medium">Athlete Entry Link</p>
-                  <div className="flex gap-2">
-                    <div className="flex-1 h-10 bg-white/10 rounded-lg px-3 flex items-center overflow-hidden">
-                      <span className="text-xs font-mono text-white/80 truncate">{regLink}</span>
-                    </div>
-                    <Button aria-label="Copy registration link" onClick={() => { navigator.clipboard.writeText(regLink); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
-                      className="h-10 w-10 bg-sky-500 hover:bg-sky-600 text-white rounded-lg shrink-0 p-0">
-                      {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Tournament info card */}
-            <div className="bg-card border border-border rounded-2xl p-6 space-y-3">
-              <h4 className="text-xs font-semibold text-muted-foreground">Tournament Info</h4>
-              {[
-                { label: 'Format',    val: tournament.format === 'round_robin' ? 'Round Robin' : 'Knockout' },
-                { label: 'Category',  val: tournament.category },
-                { label: 'Organizer', val: tournament.organizer || '—' },
-                { label: 'Venue',     val: tournament.venue || tournament.city || '—' },
-                { label: 'Timezone',  val: tournament.timezone || 'Asia/Kolkata' },
-                { label: 'Reg. Deadline', val: deadlineLabel || '—' },
-                { label: 'Max Entry', val: tournament.max_participants },
-                { label: 'Entries',   val: activeCount },
-                ...(tournament.courtsCount ? [{ label: 'Courts', val: tournament.courtsCount }] : []),
-              ].map(({ label, val }) => (
-                <div key={label} className="flex justify-between items-center py-2 border-b border-border last:border-0 gap-3">
-                  <span className="text-xs font-medium text-muted-foreground shrink-0">{label}</span>
-                  <span className="text-xs font-semibold text-foreground capitalize tabular-nums text-right truncate">{val}</span>
-                </div>
-              ))}
-            </div>
-
-            {/* Organizer Contact Card (strictly honors public consent) */}
-            <div className="bg-card border border-border rounded-2xl p-6 space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-semibold text-muted-foreground">Organizer Contact</h4>
-                <ShieldCheck className="h-4 w-4 text-emerald-500" />
-              </div>
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-foreground">
-                  {tournament.organizerContact?.displayName || tournament.organizer || 'Tournament Organizer'}
-                </p>
-                {tournament.organizerContact?.organizationName && (
-                  <p className="text-xs text-muted-foreground">{tournament.organizerContact.organizationName}</p>
-                )}
-                {tournament.organizerContact?.availabilityHours && (
-                  <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                    <Clock className="h-3 w-3" /> {tournament.organizerContact.availabilityHours}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {tournament.organizerContact?.officialPhone && (
-                  <a href={`tel:${tournament.organizerContact.officialPhone}`}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground">
-                    <Phone className="h-3.5 w-3.5 text-sky-500" /> Call
-                  </a>
-                )}
-                {tournament.organizerContact?.officialEmail && (
-                  <a href={`mailto:${tournament.organizerContact.officialEmail}`}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground">
-                    <Mail className="h-3.5 w-3.5 text-sky-500" /> Email
-                  </a>
-                )}
-                {tournament.organizerContact?.whatsappNumber && (
-                  <a href={`https://wa.me/${String(tournament.organizerContact.whatsappNumber).replace(/\D/g, '')}`}
-                    target="_blank" rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white">
-                    <MessageSquare className="h-3.5 w-3.5" /> WhatsApp
-                  </a>
-                )}
-              </div>
-
-              {!isCreator && (
-                <Button variant="outline" onClick={() => setInquiryOpen(true)}
-                  className="w-full h-10 rounded-xl text-xs font-semibold gap-1.5 border-border">
-                  <MessageSquare className="h-3.5 w-3.5 text-sky-500" /> Message Organizer In-App
-                </Button>
-              )}
-              <p className="text-[11px] text-muted-foreground">
-                Private contact details are only shown when the organizer explicitly enables public visibility.
-              </p>
-            </div>
-          </div>
         </div>
       </main>
 

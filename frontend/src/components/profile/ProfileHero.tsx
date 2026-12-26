@@ -4,6 +4,7 @@ import { Share2, Edit3, LogOut, Flag, MapPin } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { showSuccess, showError } from '@/utils/toast';
 import { copyToClipboard } from '@/utils/share';
+import { getPlayerProfileUrl } from '@/utils/publicUrl';
 import { cn } from '@/lib/utils';
 import { AuthService } from '@/services/auth.service';
 
@@ -95,7 +96,7 @@ const ProfileHero: React.FC<ProfileHeroProps> = ({ profile, isOwnProfile }) => {
           onClick={async () => {
             const playerId = smashId || profile?._id;
             const shareUrl = playerId
-              ? `${window.location.origin}/player/${playerId}`
+              ? getPlayerProfileUrl(String(playerId))
               : window.location.href;
             const ok = await copyToClipboard(shareUrl);
             if (ok) showSuccess('Profile link copied!');

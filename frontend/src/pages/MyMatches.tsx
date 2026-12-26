@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { OrganizerAPI, InvitationAPI, MatchLifecycleAPI } from '@/services/api';
 import { showError, showSuccess } from '@/utils/toast';
+import { getBroadcastUrl } from '@/utils/publicUrl';
 import { cn, safeJsonParse } from '@/lib/utils';
 import {
   Swords,
@@ -100,7 +101,7 @@ const MyMatches = () => {
   };
 
   const handleShare = (m: any) => {
-    const url = `${window.location.origin}/broadcast/${m._id}`;
+    const url = getBroadcastUrl(m._id);
     if (navigator.share) {
       navigator.share({ title: m.name || 'SmashLive Match', url }).catch(() => {});
     } else {

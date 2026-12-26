@@ -10,6 +10,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { TournamentAPI } from '@/services/api';
 import { showSuccess, showError } from '@/utils/toast';
+import { getTournamentRegUrl } from '@/utils/publicUrl';
 import { cn, safeJsonParse } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -61,7 +62,7 @@ const BroadcastCenter = () => {
 
   const copyLink = (slug: string, id: string) => {
     const key = slug || id;
-    navigator.clipboard.writeText(`${window.location.origin}/register/${key}`);
+    navigator.clipboard.writeText(getTournamentRegUrl(key));
     setCopied(key);
     showSuccess('Registration link copied!');
     setTimeout(() => setCopied(null), 2000);

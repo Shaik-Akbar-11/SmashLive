@@ -250,14 +250,40 @@ export const TournamentService = {
 
   async deleteTournament(id: string) {
     const q = resolveQuery(id);
-    const t = mongoose.isValidObjectId(id)
-      ? await Tournament.findByIdAndDelete(id)
-      : await Tournament.findOneAndDelete(q);
+    const existing = mongoose.isValidObjectId(id)
+      ? await Tournament.findById(id)
+      : await Tournament.findOne(q);
+    if (!existing) throw new Error('Tournament not found');
+
+    // Protect historical integrity: never delete tournaments with active/completed/verified matches
+    const protectedCount = await Match.countDocuments({
+      tournamentId: existing._id,
+      status: {
+        $in: [
+          'live',
+          'paused',
+          'completed',
+          'result_pending',
+          'verified',
+          'disputed',
+          'walkover',
+          'retired',
+          'disqualified',
+        ],
+      },
+    });
+    if (protectedCount > 0) {
+      throw new Error(
+        'Cannot delete a tournament that has live, completed, or verified matches. Cancel the tournament instead to preserve records.'
+      );
+    }
+
+    const t = await Tournament.findByIdAndDelete(existing._id);
     if (!t) throw new Error('Tournament not found');
     // Clean up orphaned participants & unstarted scheduled matches for this tournament
     await Promise.all([
       Participant.deleteMany({ tournament_id: t._id }),
-      Match.deleteMany({ tournamentId: t._id, status: 'scheduled' }),
+      Match.deleteMany({ tournamentId: t._id, status: { $in: ['draft', 'scheduled'] } }),
     ]);
     return { message: 'Deleted' };
   },
@@ -677,7 +703,7 @@ export const TournamentService = {
       .select(MATCH_SUMMARY_PROJECTION)
       .sort({ createdAt: -1, _id: -1 })
       .lean();
-    return rows.map(toMatchSummary);
+    return rows.map((m) => toMatchSummary(m));
   },
 
   // ── Standings (Round Robin) ────────────────────────────────────────────────

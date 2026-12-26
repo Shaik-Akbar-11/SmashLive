@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { BackButton } from '@/components/layout/BackButton';
 import { MatchAPI, UserAPI, InvitationAPI } from '@/services/api';
 import { safeJsonParse } from '@/lib/utils';
+import { getInvitationUrl } from '@/utils/publicUrl';
 import EntitySearch from '@/components/ui/EntitySearch';
 
 // ── Reused PlayerSlot component (unchanged) ─────────────────────────────────
@@ -336,7 +337,7 @@ const CreateIndividualMatch = () => {
             });
             createdInvites.push({
               name: target.p.name || 'Player',
-              link: `${window.location.origin}${inv.invitePath}`,
+              link: getInvitationUrl(inv.invitePath),
             });
           } catch {
             // Continue creating remaining invitations

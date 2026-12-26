@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Camera, Check, Loader2, ArrowRight, ArrowLeft, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -32,30 +32,65 @@ const INTERESTS = [
 const Onboarding = () => {
   const navigate = useNavigate();
   const profile = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
+  const draftKey = profile?._id ? `smashlive_onboarding_${profile._id}` : null;
+  const savedDraft = draftKey ? safeJsonParse<any>(sessionStorage.getItem(draftKey), {}) : {};
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState<number>(() => {
+    const n = Number(savedDraft?.step);
+    return Number.isInteger(n) && n >= 0 && n < STEPS.length ? n : 0;
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Step 1: Identity
-  const [name, setName] = useState<string>(profile?.name || '');
-  const [username, setUsername] = useState<string>(profile?.username || '');
-  const [avatar, setAvatar] = useState<string>(profile?.avatar || '');
+  // Step 1: Identity (restored from sessionStorage draft on mid-onboarding refresh)
+  const [name, setName] = useState<string>(savedDraft?.name ?? profile?.name ?? '');
+  const [username, setUsername] = useState<string>(savedDraft?.username ?? profile?.username ?? '');
+  const [avatar, setAvatar] = useState<string>(savedDraft?.avatar ?? profile?.avatar ?? '');
 
   // Step 2: Badminton profile (all optional)
-  const [country, setCountry] = useState<string>(profile?.country || 'India');
-  const [state, setState] = useState<string>(profile?.state || '');
-  const [district, setDistrict] = useState<string>(profile?.district || '');
-  const [playingLevel, setPlayingLevel] = useState<string>(profile?.playingLevel || '');
-  const [preferredCategory, setPreferredCategory] = useState<string>(profile?.preferredCategory || '');
-  const [dominantHand, setDominantHand] = useState<string>(profile?.dominantHand || '');
-  const [club, setClub] = useState<string>(profile?.club || '');
+  const [country, setCountry] = useState<string>(savedDraft?.country ?? profile?.country ?? 'India');
+  const [state, setState] = useState<string>(savedDraft?.state ?? profile?.state ?? '');
+  const [district, setDistrict] = useState<string>(savedDraft?.district ?? profile?.district ?? '');
+  const [playingLevel, setPlayingLevel] = useState<string>(savedDraft?.playingLevel ?? profile?.playingLevel ?? '');
+  const [preferredCategory, setPreferredCategory] = useState<string>(savedDraft?.preferredCategory ?? profile?.preferredCategory ?? '');
+  const [dominantHand, setDominantHand] = useState<string>(savedDraft?.dominantHand ?? profile?.dominantHand ?? '');
+  const [club, setClub] = useState<string>(savedDraft?.club ?? profile?.club ?? '');
 
   // Step 3: Interests (profile preference only — never grants privileged roles)
   const [interests, setInterests] = useState<string[]>(
-    Array.isArray(profile?.interests) ? profile.interests : ['player']
+    Array.isArray(savedDraft?.interests)
+      ? savedDraft.interests
+      : Array.isArray(profile?.interests)
+        ? profile.interests
+        : ['player']
   );
+
+  // Persist non-sensitive onboarding draft across browser refreshes
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          step,
+          name,
+          username,
+          avatar,
+          country,
+          state,
+          district,
+          playingLevel,
+          preferredCategory,
+          dominantHand,
+          club,
+          interests,
+        })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [draftKey, step, name, username, avatar, country, state, district, playingLevel, preferredCategory, dominantHand, club, interests]);
 
   const toggleInterest = (id: string) => {
     setInterests((prev) =>
@@ -81,6 +116,9 @@ const Onboarding = () => {
         club: club.trim(),
         interests,
       });
+      if (draftKey) {
+        try { sessionStorage.removeItem(draftKey); } catch { /* ignore */ }
+      }
       showSuccess('Welcome to SmashLive! Your profile is ready.');
       navigate('/dashboard', { replace: true });
     } catch (err) {
@@ -99,6 +137,9 @@ const Onboarding = () => {
     } catch {
       AuthService.setLocalSession({ ...profile, onboardingComplete: true });
     } finally {
+      if (draftKey) {
+        try { sessionStorage.removeItem(draftKey); } catch { /* ignore */ }
+      }
       setSaving(false);
       navigate('/dashboard', { replace: true });
     }

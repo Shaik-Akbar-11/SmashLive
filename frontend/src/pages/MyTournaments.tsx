@@ -7,6 +7,7 @@ import { OrganizerAPI } from '@/services/api';
 import { cn } from '@/lib/utils';
 import { Trophy, Plus, Loader2, Calendar, MapPin, Users, Share2 } from 'lucide-react';
 import { showSuccess } from '@/utils/toast';
+import { getTournamentUrl } from '@/utils/publicUrl';
 
 const STATUS_FILTERS = [
   { id: 'all', label: 'All' },
@@ -132,7 +133,7 @@ const MyTournaments = () => {
                       variant="outline"
                       aria-label="Share tournament"
                       onClick={() => {
-                        navigator.clipboard.writeText(`${window.location.origin}/tournament/${t._id}`);
+                        navigator.clipboard.writeText(getTournamentUrl(t._id));
                         showSuccess('Tournament link copied!');
                       }}
                       className="h-9 w-9 rounded-lg border-border"

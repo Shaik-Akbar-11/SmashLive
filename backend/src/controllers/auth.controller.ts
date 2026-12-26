@@ -3,6 +3,7 @@ import { AuthService, AuthError, buildSelfProfile } from '../services/auth.servi
 import { sendOtp, verifyOtp } from '../services/otp.service';
 import {
   SessionService,
+  SessionError,
   setAuthCookies,
   clearAuthCookies,
   extractSessionMeta,
@@ -201,11 +202,15 @@ export const authController = {
     try {
       const rawRefresh = req.cookies?.[config.cookieNameRefresh];
       if (!rawRefresh) {
-        return res.status(401).json({ message: 'No active session.' });
+        return res.status(401).json({ message: 'No active session.', code: 'NO_SESSION' });
       }
-      // Double-submit CSRF check when sl_csrf cookie is present
+      // Double-submit CSRF check when sl_csrf cookie is present.
+      // Do NOT clear sl_refresh on CSRF failure so a stale tab cannot destroy a valid session.
       if (req.cookies?.[config.cookieNameCsrf] && !verifyCsrfToken(req)) {
-        return res.status(403).json({ message: 'CSRF validation failed.' });
+        return res.status(403).json({
+          message: 'CSRF validation failed.',
+          code: 'CSRF_FAILED',
+        });
       }
 
       const rotated = await SessionService.rotateSession(
@@ -220,8 +225,18 @@ export const authController = {
         user: buildSelfProfile(rotated.user),
       });
     } catch (error) {
-      clearAuthCookies(res, req);
-      sendAuthError(res, error, 'Session expired. Please sign in again.', 401);
+      if (error instanceof SessionError) {
+        if (error.clearCookies) clearAuthCookies(res, req);
+        return res.status(error.status).json({
+          message: error.message,
+          code: error.code,
+        });
+      }
+      // Unexpected server/DB error — preserve auth cookies so the user can retry cleanly!
+      return res.status(503).json({
+        message: 'Session service temporarily unavailable. Please retry.',
+        code: 'SESSION_TEMP_ERROR',
+      });
     }
   },
 

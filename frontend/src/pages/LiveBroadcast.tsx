@@ -13,6 +13,7 @@ import { MatchAPI } from '@/services/api';
 import { getSocket } from '@/hooks/use-socket';
 import { analyzeMatch, formatMatchSideName } from '@/utils/commentaryEngine';
 import { useSmartBack } from '@/hooks/use-smart-back';
+import { getBroadcastUrl } from '@/utils/publicUrl';
 
 // ── Component ──────────────────────────────────────────────────────────────
 const LiveBroadcast = () => {
@@ -205,7 +206,7 @@ const LiveBroadcast = () => {
               const p1 = matchData?.players?.p1?.name || matchData?.players?.sideA?.[0]?.name || 'Side A';
               const p2 = matchData?.players?.p2?.name || matchData?.players?.sideB?.[0]?.name || 'Side B';
               const sc = score || [0, 0];
-              const url = `${window.location.origin}/broadcast/${id}`;
+              const url = getBroadcastUrl(id || '');
               const text = `🏸 LIVE: ${matchData?.name || 'SmashLive Match'}\n${p1} ${sc[0]}-${sc[1]} ${p2}\nWatch live: ${url}`;
               window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
             }}
@@ -317,7 +318,7 @@ const LiveBroadcast = () => {
         open={showCardModal}
         onClose={() => setShowCardModal(false)}
         match={matchData}
-        shareUrl={`${window.location.origin}/broadcast/${id}`}
+        shareUrl={getBroadcastUrl(id || '')}
       />
     </div>
   );

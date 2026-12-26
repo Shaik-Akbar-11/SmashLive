@@ -235,6 +235,19 @@
   @apply bg-card/80 backdrop-blur-xl border border-border/50 shadow-sm;
 }
 
+/* ── Centralized Responsive Grid System ─────────────────────────────────── */
+.app-grid-cards {
+  @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5 items-stretch;
+}
+
+.app-grid-compact {
+  @apply grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 items-stretch;
+}
+
+.app-grid-2col {
+  @apply grid grid-cols-1 lg:grid-cols-2 gap-5 items-start;
+}
+
 /* ── Desktop typography readability for wide website content ────────────── */
 @media (min-width: 768px) {
   main h1 {

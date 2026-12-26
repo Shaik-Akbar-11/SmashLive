@@ -10,6 +10,9 @@ import { useNavigate } from 'react-router-dom';
 import { OrganizerAPI, InvitationAPI } from '@/services/api';
 import { cn, safeJsonParse } from '@/lib/utils';
 import { useSocketEvent } from '@/hooks/use-socket';
+import { MatchHistoryCard } from '@/components/cards/MatchHistoryCard';
+import { getMatchUrl } from '@/utils/publicUrl';
+import { showSuccess } from '@/utils/toast';
 
 const REG_BADGE: Record<string, string> = {
   pending: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
@@ -276,19 +279,26 @@ const MyCircuits = () => {
                     Full history →
                   </button>
                 </div>
-                {completedMatches.length > 0 ? completedMatches.slice(0, 6).map((m) => (
-                  <div
-                    key={m._id}
-                    onClick={() => navigate(`/match/${m._id}`)}
-                    className="bg-card border border-border rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer hover:border-sky-500/40"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-foreground text-sm truncate">{m.name || 'Match'}</p>
-                      <p className="text-xs text-muted-foreground truncate">{getP1(m)} vs {getP2(m)}</p>
-                    </div>
-                    <span className="font-semibold font-mono text-xs text-foreground tabular-nums shrink-0">{getScore(m)}</span>
+                {completedMatches.length > 0 ? (
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                    {completedMatches.slice(0, 6).map((m) => (
+                      <MatchHistoryCard
+                        key={m._id}
+                        match={m}
+                        onView={() => navigate(`/match/${m._id}`)}
+                        onShare={() => {
+                          const url = getMatchUrl(m._id);
+                          if (navigator.share) {
+                            navigator.share({ title: m.name || 'SmashLive Match', url }).catch(() => {});
+                          } else {
+                            navigator.clipboard?.writeText(url);
+                            showSuccess('Match link copied!');
+                          }
+                        }}
+                      />
+                    ))}
                   </div>
-                )) : (
+                ) : (
                   <div className="py-8 text-center border border-dashed border-border rounded-2xl bg-card">
                     <p className="text-xs text-muted-foreground">No completed matches yet</p>
                   </div>

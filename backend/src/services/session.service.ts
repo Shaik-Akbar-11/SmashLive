@@ -7,6 +7,21 @@ import { config } from '../config';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export class SessionError extends Error {
+  status: number;
+  code: string;
+  clearCookies: boolean;
+
+  constructor(message: string, status: number, code: string, clearCookies: boolean) {
+    super(message);
+    Object.setPrototypeOf(this, new.target.prototype);
+    this.name = 'SessionError';
+    this.status = status;
+    this.code = code;
+    this.clearCookies = clearCookies;
+  }
+}
+
 export function hashToken(raw: string): string {
   return crypto.createHash('sha256').update(raw).digest('hex');
 }
@@ -30,17 +45,26 @@ export function generateAccessToken(userId: string, tokenVersion = 0, sessionId?
   );
 }
 
-/** Detect whether the incoming request is truly cross-site vs same-origin/dev proxy. */
+/** Detect whether the incoming request is truly cross-site vs same-origin/Vercel/dev proxy. */
 function isCrossSiteRequest(req?: Request): boolean {
   if (!req || !config.isProd) return false;
   const origin = req.headers.origin;
-  const host = req.headers['x-forwarded-host'] || req.headers.host;
-  if (!origin || !host) return false;
+  const forwardedHost = req.headers['x-forwarded-host'];
+  const host = forwardedHost || req.headers.host;
+  if (!origin) return false;
   try {
     const originHost = new URL(origin).host.toLowerCase();
+    // If Vercel proxies `/api/*` → Render, `x-vercel-id` is set and origin matches our trusted frontendUrl
+    if (req.headers['x-vercel-id']) {
+      try {
+        const frontendHost = new URL(config.frontendUrl).host.toLowerCase();
+        if (originHost === frontendHost) return false;
+      } catch {
+        // ignore invalid frontendUrl
+      }
+    }
+    if (!host) return false;
     const requestHost = String(host).split(',')[0].trim().toLowerCase();
-    // If frontend is proxied through Vercel (/api rewrite), origin matches x-forwarded-host
-    // or is the trusted Vercel frontend origin talking directly to Render.
     return originHost !== requestHost;
   } catch {
     return false;
@@ -114,8 +138,8 @@ export interface SessionMeta {
 }
 
 export function extractSessionMeta(req: Request): SessionMeta {
-  const ua = String(req.headers['user-agent'] || '').slice(0, 240);
-  const ip = String(req.ip || req.socket.remoteAddress || '').slice(0, 64);
+  const ua = String(req.headers?.['user-agent'] || '').slice(0, 240);
+  const ip = String(req.ip || req.socket?.remoteAddress || '').slice(0, 64);
   return { userAgent: ua, ip };
 }
 
@@ -153,36 +177,43 @@ export const SessionService = {
    */
   async rotateSession(rawRefreshToken: string, meta: SessionMeta = {}) {
     if (!rawRefreshToken) {
-      throw new Error('Refresh token missing.');
+      throw new SessionError('Refresh token missing.', 401, 'NO_SESSION', true);
     }
 
     const oldHash = hashToken(rawRefreshToken);
     const existing = await Session.findOne({ tokenHash: oldHash });
 
     if (!existing) {
-      throw new Error('Invalid or expired session.');
+      throw new SessionError('Invalid or expired session.', 401, 'SESSION_INVALID', true);
     }
 
-    // Reuse detection: token already consumed or explicitly revoked -> nuke entire family
+    // Strict reuse detection: any replay of an already-rotated or revoked token revokes the entire family.
+    // Simultaneous multi-tab requests are serialized client-side (Web Locks + BroadcastChannel) and
+    // atomic DB write races below return non-destructive 409 REFRESH_IN_PROGRESS.
     if (existing.revokedAt || existing.replacedByHash) {
       await Session.updateMany(
         { familyId: existing.familyId, revokedAt: null },
         { $set: { revokedAt: new Date() } }
       );
-      throw new Error('Session security alert: please sign in again.');
+      throw new SessionError(
+        'Session security alert: please sign in again.',
+        401,
+        'SESSION_REUSE_DETECTED',
+        true
+      );
     }
 
     if (existing.expiresAt.getTime() <= Date.now()) {
       existing.revokedAt = new Date();
       await existing.save();
-      throw new Error('Session expired. Please sign in again.');
+      throw new SessionError('Session expired. Please sign in again.', 401, 'SESSION_EXPIRED', true);
     }
 
     const user = await User.findById(existing.userId).select('-passwordHash -googleSub');
     if (!user || user.accountStatus === 'deleted' || user.accountStatus === 'suspended') {
       existing.revokedAt = new Date();
       await existing.save();
-      throw new Error('Account unavailable. Please sign in again.');
+      throw new SessionError('Account unavailable. Please sign in again.', 401, 'ACCOUNT_UNAVAILABLE', true);
     }
 
     // Atomic single-use claim to prevent concurrent rotation race conditions
@@ -206,11 +237,13 @@ export const SessionService = {
     );
 
     if (!claimed) {
-      await Session.updateMany(
-        { familyId: existing.familyId, revokedAt: null },
-        { $set: { revokedAt: new Date() } }
+      // Another request claimed the token concurrently between findOne and findOneAndUpdate.
+      throw new SessionError(
+        'Session refresh already in progress.',
+        409,
+        'REFRESH_IN_PROGRESS',
+        false
       );
-      throw new Error('Session expired. Please sign in again.');
     }
 
     const nextSession = await Session.create({

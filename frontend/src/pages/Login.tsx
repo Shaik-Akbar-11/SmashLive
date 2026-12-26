@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { AuthCardLayout } from '@/components/auth/AuthCardLayout';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { AuthService, AuthRequestError } from '@/services/auth.service';
+import { useAuth } from '@/contexts/AuthContext';
 import { showSuccess } from '@/utils/toast';
 
 function getSafeRedirect(state: unknown): string {
@@ -29,6 +30,7 @@ function getSafeRedirect(state: unknown): string {
 const Login = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { status: authStatus } = useAuth();
   const returnTo = useMemo(() => getSafeRedirect(location.state), [location.state]);
 
   const [email, setEmail] = useState('');
@@ -41,10 +43,10 @@ const Login = () => {
   const [resendMessage, setResendMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (AuthService.isLoggedIn() && AuthService.getToken()) {
+    if (authStatus === 'authenticated') {
       navigate(returnTo, { replace: true });
     }
-  }, [navigate, returnTo]);
+  }, [authStatus, navigate, returnTo]);
 
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();

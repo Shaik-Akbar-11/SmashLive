@@ -162,8 +162,10 @@ function toPlainId(val: any): string | null {
   return String(val);
 }
 
+import { evaluateMatchDeletion } from './matchDeletion';
+
 /** Lightweight match summary DTO for list endpoints & match cards. */
-export function toMatchSummary(m: any) {
+export function toMatchSummary(m: any, viewerUserId?: string) {
   if (!m) return null;
   const raw = typeof m.toObject === 'function' ? m.toObject() : m;
   return {
@@ -224,6 +226,13 @@ export function toMatchSummary(m: any) {
     scorerId: toPlainId(raw.scorerId),
     scorerName: raw.scorerName ?? null,
     playerIds: Array.isArray(raw.playerIds) ? raw.playerIds.map((p: any) => String(p)) : [],
+    ...(typeof viewerUserId === 'string' && viewerUserId
+      ? {
+          capabilities: {
+            canDelete: evaluateMatchDeletion(raw, viewerUserId, 0).allowed,
+          },
+        }
+      : {}),
   };
 }
 

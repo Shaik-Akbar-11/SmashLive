@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { AuthCardLayout } from '@/components/auth/AuthCardLayout';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { AuthService } from '@/services/auth.service';
+import { useAuth } from '@/contexts/AuthContext';
 import { showSuccess } from '@/utils/toast';
 
 const MIN_PASSWORD_LEN = 8;
@@ -14,6 +15,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const Register = () => {
   const navigate = useNavigate();
+  const { status: authStatus } = useAuth();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -26,10 +28,10 @@ const Register = () => {
   const [submittedMsg, setSubmittedMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (AuthService.isLoggedIn() && AuthService.getToken()) {
+    if (authStatus === 'authenticated') {
       navigate('/dashboard', { replace: true });
     }
-  }, [navigate]);
+  }, [authStatus, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

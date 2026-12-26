@@ -1,14 +1,15 @@
-import React, { Suspense, lazy, useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useNotifications } from "@/hooks/use-notifications";
 import { startKeepAlive } from "@/hooks/use-keep-alive";
-import { AuthService } from "@/services/auth.service";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/use-theme";
-import { Loader2 } from "lucide-react";
+import { Loader2, RefreshCw, WifiOff } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import Index from "./pages/Index";
 import AppShell from "./components/layout/AppShell";
 import { safeJsonParse } from "@/lib/utils";
@@ -60,20 +61,51 @@ const RouteFallback = () => (
   </div>
 );
 
-const ProtectedRoute = ({
-  children,
-  bootstrapping,
-}: {
-  children: React.ReactNode;
-  bootstrapping: boolean;
-}) => {
+const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
-  if (bootstrapping) return <RouteFallback />;
-  const isLoggedIn = AuthService.isLoggedIn() && Boolean(AuthService.getToken());
-  if (!isLoggedIn) {
-    const from = `${location.pathname}${location.search}`;
+  const { status, error, retrySession } = useAuth();
+
+  if (status === 'initializing') {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="h-7 w-7 animate-spin text-sky-500" />
+        <span className="text-xs font-medium text-muted-foreground">
+          Restoring session...
+        </span>
+      </div>
+    );
+  }
+
+  // Temporary connectivity / cold-start failure — NEVER redirect or clear session!
+  if (status === 'error') {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center px-4">
+        <div className="max-w-md w-full rounded-2xl border border-border bg-card p-6 text-center space-y-4">
+          <div className="mx-auto h-11 w-11 rounded-full bg-amber-500/15 flex items-center justify-center">
+            <WifiOff className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-foreground">Connection interrupted</h2>
+            <p className="text-xs text-muted-foreground">
+              {error || 'Unable to verify your session right now. Your sign-in has not been cleared.'}
+            </p>
+          </div>
+          <Button
+            onClick={() => { void retrySession(); }}
+            className="h-10 px-5 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-semibold gap-2"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Retry Connection
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'unauthenticated') {
+    const from = `${location.pathname}${location.search}${location.hash}`;
     return <Navigate to="/login" state={{ from }} replace />;
   }
+
   return <>{children}</>;
 };
 
@@ -81,9 +113,6 @@ const AppInner = () => {
   useNotifications();
   useTheme();
   const location = useLocation();
-  const navigate = useNavigate();
-  // Bootstrap silent HttpOnly refresh cookie session before gating protected routes
-  const [bootstrapping, setBootstrapping] = useState<boolean>(() => AuthService.isLoggedIn());
 
   // Dynamic page title based on route
   useEffect(() => {
@@ -146,46 +175,8 @@ const AppInner = () => {
     }
   }, []);
 
-  // Restore session silently via Secure HttpOnly refresh cookie on browser reload / restart
-  useEffect(() => {
-    let active = true;
-    const bootstrap = async () => {
-      try {
-        const profile = await AuthService.getMe();
-        if (!active) return;
-        if (profile) {
-          AuthService.setLocalSession(profile);
-        } else if (AuthService.isLoggedIn()) {
-          AuthService.logout();
-          const publicPaths = [
-            '/', '/login', '/register', '/verify-email', '/forgot-password',
-            '/reset-password', '/migrate-account', '/tournaments', '/players',
-            '/rankings', '/news', '/live-match/active', '/privacy', '/terms', '/support',
-          ];
-          const p = window.location.pathname;
-          const isPublic =
-            publicPaths.includes(p) ||
-            p.startsWith('/tournament/') ||
-            p.startsWith('/broadcast/') ||
-            p.startsWith('/match/') ||
-            p.startsWith('/register/') ||
-            (p.startsWith('/player/') && p !== '/player/me' && p !== '/player/edit');
-          if (!isPublic) navigate('/login', { replace: true });
-        }
-      } catch {
-        // Network error / backend starting up — preserve state gracefully
-      } finally {
-        if (active) setBootstrapping(false);
-      }
-    };
-    bootstrap();
-    return () => {
-      active = false;
-    };
-  }, [navigate]);
-
   const protect = (el: React.ReactNode) => (
-    <ProtectedRoute bootstrapping={bootstrapping}>{el}</ProtectedRoute>
+    <ProtectedRoute>{el}</ProtectedRoute>
   );
 
   return (
@@ -245,7 +236,9 @@ const App = () => (
         <Sonner position="top-center" />
         <BrowserRouter>
           <ErrorBoundary>
-            <AppInner />
+            <AuthProvider>
+              <AppInner />
+            </AuthProvider>
           </ErrorBoundary>
         </BrowserRouter>
       </TooltipProvider>

@@ -12,6 +12,7 @@ import { useSmartBack } from '@/hooks/use-smart-back';
 import { TournamentAPI } from '@/services/api';
 import { showSuccess, showError } from '@/utils/toast';
 import { safeJsonParse } from '@/lib/utils';
+import { getTournamentRegUrl, getQrCodeUrl } from '@/utils/publicUrl';
 import { motion, AnimatePresence } from 'framer-motion';
 import EntitySearch from '@/components/ui/EntitySearch';
 
@@ -146,8 +147,8 @@ const CreateTournament = () => {
     }
   };
 
-  const regLink = `${window.location.origin}/register/${slug}`;
-  const qrUrl   = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(regLink)}`;
+  const regLink = getTournamentRegUrl(slug);
+  const qrUrl   = getQrCodeUrl(regLink, 320);
 
   const downloadQR = async () => {
     try {

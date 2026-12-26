@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn, safeJsonParse } from '@/lib/utils';
+import { getMatchUrl } from '@/utils/publicUrl';
 import { showSuccess, showError } from '@/utils/toast';
 import { MatchResultCardModal } from '@/components/share/MatchResultCardModal';
 import { useSmartBack } from '@/hooks/use-smart-back';
@@ -157,7 +158,7 @@ const MatchScorecard = () => {
   const gameNumbers = Array.from({ length: totalGames }, (_, i) => i + 1);
 
   const shareScorecard = () => {
-    const url = `${window.location.origin}/match/${id}`;
+    const url = getMatchUrl(id || '');
     const p1 = match?.players?.p1?.name || match?.players?.sideA?.[0]?.name || 'Side A';
     const p2 = match?.players?.p2?.name || match?.players?.sideB?.[0]?.name || 'Side B';
     const setsWon = match?.sets_won || [0, 0];
@@ -170,7 +171,7 @@ const MatchScorecard = () => {
     if (id?.startsWith('local_')) {
       showSuccess('Note: This match is stored locally — link only works on this device');
     }
-    await navigator.clipboard.writeText(`${window.location.origin}/match/${id}`);
+    await navigator.clipboard.writeText(getMatchUrl(id || ''));
     showSuccess('Scorecard link copied!');
   };
 
@@ -437,7 +438,7 @@ const MatchScorecard = () => {
         open={showCardModal}
         onClose={() => setShowCardModal(false)}
         match={match}
-        shareUrl={`${window.location.origin}/match/${id}`}
+        shareUrl={getMatchUrl(id || '')}
       />
 
       <Dialog open={disputeOpen} onOpenChange={setDisputeOpen}>

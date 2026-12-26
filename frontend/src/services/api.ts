@@ -4,9 +4,7 @@
 
 import { safeJsonParse } from '@/lib/utils';
 import { AuthService } from '@/services/auth.service';
-
-const RAW_API_URL = String(import.meta.env.VITE_API_URL || '').trim().replace(/[.\s]+$/, '').replace(/\/+$/, '');
-const API_URL = RAW_API_URL || '/api';
+import { API_URL } from '@/utils/apiBase';
 
 const getToken = () => AuthService.getToken();
 
@@ -43,13 +41,18 @@ async function request<T>(path: string, options: RequestInit = {}, _retried = fa
       }
     }
     if (!res.ok) {
-      // Transparently rotate refresh cookie & retry once on 401 for non-auth requests
+      // Transparently rotate refresh cookie & retry once on 401 for non-auth requests.
+      // NEVER log out on transient refresh errors (offline, timeout, cold start, 5xx, 429).
       if (res.status === 401 && !isAuthPath && !_retried && AuthService.isLoggedIn()) {
-        const renewed = await AuthService.refreshAccessToken();
-        if (renewed) {
+        const refresh = await AuthService.refreshSession();
+        if (refresh.status === 'ok') {
           return request<T>(path, options, true);
         }
-        AuthService.logout();
+        if (refresh.status === 'unauthenticated') {
+          AuthService.logout();
+        } else {
+          throw new Error(refresh.reason || 'Unable to renew your session right now. Please try again.');
+        }
       }
       throw new Error(data?.message || `Request failed (${res.status}): ${path}`);
     }

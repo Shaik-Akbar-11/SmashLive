@@ -17,6 +17,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { Input } from '@/components/ui/input';
 import { cn, safeJsonParse } from '@/lib/utils';
+import { canDeleteMatchUi, getBroadcastUrl, getMatchUrl } from '@/utils/publicUrl';
 import { MatchAPI, TournamentAPI } from '@/services/api';
 import { useSocketEvent, useSocketStatus } from '@/hooks/use-socket';
 import { showError } from '@/utils/toast';
@@ -175,6 +176,8 @@ const LiveMatch = () => {
           ? err.message
           : 'Failed to delete match'
       );
+      // Refresh authoritative server state in case the match lifecycle changed concurrently
+      fetchData().catch(() => {});
     } finally {
       setDeleting(null);
     }
@@ -371,7 +374,7 @@ const LiveMatch = () => {
                         match={m}
                         variant="live"
                         canScore={canControlMatch(m)}
-                        canDelete={canControlMatch(m)}
+                        canDelete={canDeleteMatchUi(m, currentUserId)}
                         isDeleting={deleting === m.id}
                         disconnected={!connected}
                         lastSyncedAt={lastSyncedAt}
@@ -424,7 +427,7 @@ const LiveMatch = () => {
                   match={m}
                   variant="scheduled"
                   canScore={canControlMatch(m)}
-                  canDelete={canControlMatch(m)}
+                  canDelete={canDeleteMatchUi(m, currentUserId)}
                   isDeleting={deleting === m.id}
                   isStarting={starting === m.id}
                   isEligible={isEligible(m)}
@@ -449,7 +452,7 @@ const LiveMatch = () => {
                 key={m.id}
                 match={m}
                 variant="completed"
-                canDelete={canControlMatch(m)}
+                canDelete={canDeleteMatchUi(m, currentUserId)}
                 isDeleting={deleting === m.id}
                 onPrimaryAction={() => navigate(`/match/${m.id}`)}
                 onShare={() => setShareMatch(m)}
@@ -472,15 +475,26 @@ const LiveMatch = () => {
           open={Boolean(shareMatch)}
           onClose={() => setShareMatch(null)}
           match={shareMatch}
-          shareUrl={`${window.location.origin}/match/${shareMatch.id || shareMatch._id}`}
+          shareUrl={getMatchUrl(shareMatch.id || shareMatch._id)}
         />
       )}
 
       <ConfirmDialog
         open={Boolean(deleteTargetId)}
         onOpenChange={(open) => { if (!open) setDeleteTargetId(null); }}
-        title="Delete match?"
-        description="This permanently removes the match and its recorded scores. This action cannot be undone."
+        title="Delete uncommitted match?"
+        description={(() => {
+          const t = [...liveMatches, ...scheduledMatches, ...completedMatches].find(
+            (m) => (m._id || m.id) === deleteTargetId
+          );
+          if (!t) {
+            return 'Only eligible draft or uncommitted scheduled matches may be deleted. This action cannot be undone.';
+          }
+          const p1 = t.players?.p1?.name || t.players?.sideA?.[0]?.name || 'Side A';
+          const p2 = t.players?.p2?.name || t.players?.sideB?.[0]?.name || 'Side B';
+          const when = t.scheduledAt ? ` · Scheduled ${new Date(t.scheduledAt).toLocaleString()}` : '';
+          return `This permanently removes "${t.name || 'Untitled Match'}" (${p1} vs ${p2}${when}) and any pending invitations. Live, completed, and tournament matches cannot be deleted.`;
+        })()}
         confirmLabel="Delete Match"
         destructive
         onConfirm={() => {

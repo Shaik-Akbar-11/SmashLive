@@ -95,7 +95,7 @@ router.get('/', async (req: Request, res: Response) => {
 
     res.json({
       players: players.map(toPublicPlayerSummary),
-      matches: matches.map(toMatchSummary),
+      matches: matches.map((m) => toMatchSummary(m)),
       tournaments: tournaments.map(toPublicTournamentSummary),
       entities: entities.map((e: any) => ({
         _id: e._id,
