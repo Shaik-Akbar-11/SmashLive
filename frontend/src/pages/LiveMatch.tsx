@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Navbar from '@/components/layout/Navbar';
 import { Button } from '@/components/ui/button';
 import {
@@ -367,7 +367,7 @@ const LiveMatch = () => {
             {filteredLive.length > 0 || filteredLiveTourneys.length > 0 ? (
               <>
                 {filteredLive.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch">
                     {filteredLive.map((m) => (
                       <MatchCard
                         key={m.id}
@@ -391,7 +391,7 @@ const LiveMatch = () => {
                     <h2 className="text-xs font-black text-muted-foreground uppercase tracking-widest px-1">
                       Ongoing Tournaments
                     </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch">
                       {filteredLiveTourneys.map((t) => (
                         <TournamentCard
                           key={t.id}
@@ -420,7 +420,7 @@ const LiveMatch = () => {
           </div>
         ) : activeTab === 'scheduled' ? (
           filteredScheduled.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch">
               {filteredScheduled.map((m) => (
                 <MatchCard
                   key={m.id}
@@ -446,7 +446,7 @@ const LiveMatch = () => {
             </div>
           )
         ) : filteredCompleted.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch">
             {filteredCompleted.map((m) => (
               <MatchCard
                 key={m.id}

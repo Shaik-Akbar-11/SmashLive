@@ -47,10 +47,19 @@ export const matchController = {
         name, match_type, category, players, court, tournamentId,
         total_sets, scheduledAt, toss, short_game, game_points, round,
         description, venue, city, country, timezone, estimatedDurationMin, isImmediate,
+        requiresInvitations, customRulesConfirmed,
       } = req.body || {};
-      const allowedStatus = ['draft', 'invitation_pending', 'scheduled', 'live'].includes(req.body?.status)
+      const creatorId = (req as any).user?._id ? String((req as any).user._id) : '';
+      const cleanPlayers = stripPii(players);
+      const playerIds = extractPlayerUserIds(cleanPlayers);
+      const isCreatorPlaying = Boolean(creatorId && playerIds.includes(creatorId));
+      const needsInvites = Boolean(requiresInvitations) && !tournamentId;
+
+      // Never allow client to bypass invitations directly to `live` when invitations are required
+      const requestedStatus = ['draft', 'invitation_pending', 'scheduled', 'live'].includes(req.body?.status)
         ? req.body.status
         : undefined;
+      const allowedStatus = needsInvites ? 'invitation_pending' : requestedStatus;
       // If linking a tournament, verify caller owns it (or is admin/referee)
       if (tournamentId) {
         const userRole = (req as any).user?.role;
@@ -65,32 +74,45 @@ export const matchController = {
         }
       }
 
-      const cleanPlayers = stripPii(players);
       const isCompetitive = category === 'competitive';
       const parsedScheduledAt = scheduledAt ? new Date(scheduledAt) : (isImmediate ? new Date() : null);
       if (parsedScheduledAt && Number.isNaN(parsedScheduledAt.getTime())) {
         return res.status(400).json({ message: 'Invalid scheduledAt date.' });
       }
+      if (needsInvites && (!name || !String(name).trim())) {
+        return res.status(400).json({ message: 'Match title is required.' });
+      }
+      if (needsInvites && !(typeof venue === 'string' && venue.trim())) {
+        return res.status(400).json({ message: 'Venue is required.' });
+      }
+      const durationVal = estimatedDurationMin !== undefined ? Number(estimatedDurationMin) : 45;
+      if (!Number.isFinite(durationVal) || durationVal < 15 || durationVal > 240) {
+        return res.status(400).json({ message: 'Estimated duration must be between 15 and 240 minutes.' });
+      }
 
       const matchData: any = {
-        name,
+        name: typeof name === 'string' ? name.trim() : name,
         description: typeof description === 'string' ? description.trim().slice(0, 1000) : '',
         match_type,
         category: isCompetitive ? 'competitive' : 'friendly',
         players: cleanPlayers,
-        playerIds: extractPlayerUserIds(cleanPlayers),
+        playerIds,
         court,
         venue: typeof venue === 'string' ? venue.trim() : (toss?.venue || ''),
         city: typeof city === 'string' ? city.trim() : (toss?.city || ''),
         country: typeof country === 'string' ? country.trim() : '',
         timezone: typeof timezone === 'string' && timezone.trim() ? timezone.trim() : 'Asia/Kolkata',
-        estimatedDurationMin: estimatedDurationMin ? Math.max(15, Math.min(240, Number(estimatedDurationMin))) : 45,
+        estimatedDurationMin: Math.round(durationVal),
         isImmediate: Boolean(isImmediate),
+        requiresInvitations: needsInvites,
+        creatorAccepted: isCreatorPlaying,
+        configVersion: 1,
+        customRulesConfirmed: customRulesConfirmed !== false,
         verificationStatus: isCompetitive ? 'pending' : 'not_required',
         tournamentId,
         total_sets,
         scheduledAt: parsedScheduledAt,
-        toss,
+        toss: needsInvites ? undefined : toss,
         short_game,
         game_points,
         round,
@@ -133,7 +155,11 @@ export const matchController = {
       const match = await MatchService.getMatchById(req.params.id);
       res.json(match);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -149,7 +175,11 @@ export const matchController = {
       }
       res.json(safeDetail);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -222,7 +252,11 @@ export const matchController = {
       }
       res.json(safeDetail);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -239,7 +273,11 @@ export const matchController = {
       if (io) broadcastMatchEvent(io, req.params.id, 'match:score_corrected', safeDetail);
       res.json(safeDetail);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -273,7 +311,11 @@ export const matchController = {
       }
       res.json({ match: safeDetail, penalty: safePenalty });
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -282,7 +324,11 @@ export const matchController = {
       const penalties = await MatchService.getPenalties(req.params.id);
       res.json(penalties);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -299,7 +345,11 @@ export const matchController = {
       if (io) broadcastMatchEvent(io, req.params.id, 'match:scorer_changed', safeDetail);
       res.json(safeDetail);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -316,7 +366,11 @@ export const matchController = {
       if (io) broadcastMatchEvent(io, req.params.id, 'match:paused', safeDetail);
       res.json(safeDetail);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -329,7 +383,11 @@ export const matchController = {
       if (io) broadcastMatchEvent(io, req.params.id, 'match:resumed', safeDetail);
       res.json(safeDetail);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -346,7 +404,11 @@ export const matchController = {
       if (io) broadcastMatchEvent(io, req.params.id, 'match:court_changed', safeDetail);
       res.json(safeDetail);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -360,7 +422,11 @@ export const matchController = {
       if (io) broadcastMatchEvent(io, req.params.id, 'match:ends_changed', safeDetail);
       res.json(safeDetail);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -376,7 +442,11 @@ export const matchController = {
       updateRankingsForMatch(String(match._id)).catch(() => {});
       res.json(toPublicMatchDetail(match));
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -390,7 +460,11 @@ export const matchController = {
       if (io) broadcastMatchAbandoned(io, safeSummary);
       res.json(toPublicMatchDetail(match));
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -406,7 +480,11 @@ export const matchController = {
       updateRankingsForMatch(String(match._id)).catch((e) => console.error('[Rankings] walkover update failed:', e?.message));
       res.json(safeDetail);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -422,7 +500,11 @@ export const matchController = {
       updateRankingsForMatch(String(match._id)).catch((e) => console.error('[Rankings] retire update failed:', e?.message));
       res.json(safeDetail);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -437,7 +519,11 @@ export const matchController = {
       if (io) broadcastMatchEvent(io, req.params.id, 'match:disqualified', safeDetail);
       res.json(safeDetail);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -450,7 +536,11 @@ export const matchController = {
       if (io) broadcastMatchEvent(io, req.params.id, 'match:settings_changed', safeDetail);
       res.json(safeDetail);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 
@@ -461,7 +551,11 @@ export const matchController = {
       const log = await MatchService.getAuditLog(req.params.id);
       res.json(log);
     } catch (err: any) {
-      res.status(err.message === 'Match not found' ? 404 : 400).json({ message: err.message });
+      const code = err?.status || (err.message === 'Match not found' ? 404 : 400);
+      res.status(code).json({
+        message: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   },
 };

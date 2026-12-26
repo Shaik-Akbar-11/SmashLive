@@ -109,9 +109,9 @@ export const MatchCard: React.FC<MatchCardProps> = React.memo(
     return (
       <article
         onClick={onPrimaryAction}
-        className="app-card p-5 flex flex-col justify-between gap-4 cursor-pointer hover:border-sky-500/50 hover:shadow-md transition-all h-full group"
+        className="app-card p-4 sm:p-5 flex flex-col gap-3.5 cursor-pointer hover:border-sky-500/50 hover:shadow-md transition-all h-full group"
       >
-        <div className="space-y-3.5">
+        <div className="flex-1 flex flex-col gap-3">
           {/* Header row */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -291,8 +291,8 @@ export const MatchCard: React.FC<MatchCardProps> = React.memo(
             </div>
           )}
 
-          {/* Meta row */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-muted-foreground">
+          {/* Meta row — min height reserves uniform slot so cards align across every row */}
+          <div className="mt-auto min-h-[20px] flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-muted-foreground">
             {variant === 'scheduled' && (
               <span className="inline-flex items-center gap-1">
                 <Calendar className="h-3.5 w-3.5 text-sky-500" />
@@ -327,7 +327,7 @@ export const MatchCard: React.FC<MatchCardProps> = React.memo(
 
         {/* Action footer */}
         <div
-          className="flex items-center gap-2 pt-3 border-t border-border"
+          className="mt-auto flex items-center gap-2 pt-3 border-t border-border"
           onClick={(e) => e.stopPropagation()}
         >
           {variant === 'live' && (

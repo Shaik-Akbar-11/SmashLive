@@ -6,6 +6,7 @@ export type NotificationType =
   | 'invitation_declined'
   | 'reschedule_requested'
   | 'match_scheduled'
+  | 'match_confirmed'
   | 'match_rescheduled'
   | 'match_cancelled'
   | 'match_reminder'

@@ -237,7 +237,7 @@
 
 /* ── Centralized Responsive Grid System ─────────────────────────────────── */
 .app-grid-cards {
-  @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5 items-stretch;
+  @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch;
 }
 
 .app-grid-compact {
@@ -245,42 +245,47 @@
 }
 
 .app-grid-2col {
-  @apply grid grid-cols-1 lg:grid-cols-2 gap-5 items-start;
+  @apply grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-start;
 }
 
-/* ── Desktop typography readability for wide website content ────────────── */
+/* ── Desktop typography scale — balanced, compact readability ─────────────── */
+@media (min-width: 1024px) {
+  html {
+    font-size: 14.5px;
+  }
+}
+
 @media (min-width: 768px) {
   main h1 {
-    font-size: clamp(2rem, 2.5vw, 3rem);
-    line-height: 1.05;
+    font-size: clamp(1.45rem, 1.8vw, 1.95rem);
+    line-height: 1.1;
   }
   main table thead th {
-    font-size: 0.78rem;
-    line-height: 1.15rem;
-    letter-spacing: 0.08em;
-    padding-top: 1rem;
-    padding-bottom: 1rem;
+    font-size: 0.7rem;
+    line-height: 1rem;
+    letter-spacing: 0.06em;
+    padding-top: 0.65rem;
+    padding-bottom: 0.65rem;
   }
   main table tbody td {
-    font-size: 0.95rem;
-    line-height: 1.45rem;
-    padding-top: 1.15rem;
-    padding-bottom: 1.15rem;
+    font-size: 0.85rem;
+    line-height: 1.35rem;
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
   }
   main table tbody td button {
-    font-size: 0.78rem;
+    font-size: 0.75rem;
   }
-  /* Prevent microscopic 8-10px labels inside desktop main content */
   main [class~="text-[8px]"],
   main [class~="text-[9px]"],
   main [class~="text-[10px]"] {
-    font-size: 0.75rem;
-    line-height: 1.1rem;
+    font-size: 0.6875rem;
+    line-height: 1rem;
   }
   main input[type="text"],
   main input[type="search"],
   main input:not([type]),
   main select {
-    font-size: 0.9rem;
+    font-size: 0.84rem;
   }
 }

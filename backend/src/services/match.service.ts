@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 import { Match } from '../models/Match';
+import { MatchInvitation } from '../models/MatchInvitation';
+import { evaluateMatchReadiness } from '../utils/invitationReadiness';
 import {
   MATCH_DETAIL_PROJECTION,
   MATCH_SUMMARY_PROJECTION,
@@ -82,16 +84,30 @@ export const MatchService = {
 
   async createMatch(data: {
     name?: string;
+    description?: string;
     match_type?: string;
     category?: string;
     players: any;
+    playerIds?: string[];
     court?: string;
+    venue?: string;
+    city?: string;
+    country?: string;
+    timezone?: string;
+    estimatedDurationMin?: number;
+    isImmediate?: boolean;
+    requiresInvitations?: boolean;
+    creatorAccepted?: boolean;
+    configVersion?: number;
+    customRulesConfirmed?: boolean;
+    verificationStatus?: string;
     tournamentId?: string;
     total_sets?: number;
-    scheduledAt?: string | Date;
+    scheduledAt?: string | Date | null;
     toss?: any;
     status?: string;
     createdBy?: any;
+    organizerId?: any;
     short_game?: boolean;
     game_points?: number;
     round?: string;
@@ -100,25 +116,48 @@ export const MatchService = {
     const playerErr = validatePlayers(matchType, data.players);
     if (playerErr) throw new Error(playerErr);
 
+    const totalSets = Number(data.total_sets ?? 3);
+    if (!VALID_TOTAL_SETS.has(totalSets)) {
+      throw new Error('Unsupported number of games — choose Best of 1, 3, or 5.');
+    }
+
     const scheduledAt = data.scheduledAt ? new Date(data.scheduledAt) : null;
-    const defaultStatus = scheduledAt && scheduledAt > new Date() ? 'scheduled' : 'live';
+    const defaultStatus = data.requiresInvitations
+      ? 'invitation_pending'
+      : scheduledAt && scheduledAt > new Date()
+        ? 'scheduled'
+        : 'live';
 
     const match = new Match({
-      name:         data.name || 'Match',
-      match_type:   matchType,
-      category:     data.category || 'friendly',
-      players:      data.players,
-      court:        data.court,
-      tournamentId: data.tournamentId,
-      total_sets:   data.total_sets || 3,
-      toss:         data.toss,
-      status:       data.status || defaultStatus,
+      name:                 data.name || 'Match',
+      description:          data.description || '',
+      match_type:           matchType,
+      category:             data.category || 'friendly',
+      players:              data.players,
+      playerIds:            Array.isArray(data.playerIds) ? data.playerIds : [],
+      court:                data.court,
+      venue:                data.venue || '',
+      city:                 data.city || '',
+      country:              data.country || '',
+      timezone:             data.timezone || 'Asia/Kolkata',
+      estimatedDurationMin: data.estimatedDurationMin ?? 45,
+      isImmediate:          Boolean(data.isImmediate),
+      requiresInvitations:  Boolean(data.requiresInvitations),
+      creatorAccepted:      Boolean(data.creatorAccepted),
+      configVersion:        data.configVersion ?? 1,
+      customRulesConfirmed: data.customRulesConfirmed !== false,
+      verificationStatus:   data.verificationStatus || (data.category === 'competitive' ? 'pending' : 'not_required'),
+      tournamentId:         data.tournamentId,
+      total_sets:           totalSets,
+      toss:                 data.toss,
+      status:               data.status || defaultStatus,
       scheduledAt,
-      createdBy:    data.createdBy || null,
-      scorerId:     data.createdBy || null,
-      short_game:   data.short_game || false,
-      game_points:  data.game_points || (data.short_game ? 15 : DEFAULT_GAME_POINTS),
-      round:        data.round,
+      createdBy:            data.createdBy || null,
+      organizerId:          data.organizerId || data.createdBy || null,
+      scorerId:             data.createdBy || null,
+      short_game:           Boolean(data.short_game),
+      game_points:          data.game_points || (data.short_game ? 15 : DEFAULT_GAME_POINTS),
+      round:                data.round,
       current_score: [0, 0],
       sets_won:      [0, 0],
       game_scores:   [],
@@ -172,6 +211,20 @@ export const MatchService = {
     if (st === 'completed') throw new Error('Match is already completed');
     if (st === 'live') throw new Error('Match is already live');
     if (TERMINAL_STATUSES.has(st)) throw new Error(`Cannot start match — match is ${st}`);
+
+    // Strict backend pre-toss / invitation gate: block starting until all required players accept.
+    if ((match as any).requiresInvitations || st === 'invitation_pending') {
+      const invitations = await MatchInvitation.find({ matchId: match._id }).lean();
+      const readiness = evaluateMatchReadiness(match, invitations);
+      if (!readiness.readyForToss) {
+        const err: any = new Error(
+          readiness.blockReason || 'All required players must accept their invitations before starting.'
+        );
+        err.status = 409;
+        err.code = 'PRE_TOSS_BLOCKED';
+        throw err;
+      }
+    }
 
     match.status = 'live';
     if (!(match as any).startedAt) (match as any).startedAt = new Date();

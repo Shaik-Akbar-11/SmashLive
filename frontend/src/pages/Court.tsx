@@ -47,11 +47,11 @@ const Court = () => {
     }
 
     try {
-      const [activeMatches, activeTourneys, analytics, completedMatches] = await Promise.all([
-        MatchAPI.getAll('live'),
-        TournamentAPI.getAll(),
+      const [activeMatches, liveTourneys, analytics, completedMatches] = await Promise.all([
+        MatchAPI.getAll('live', { page: 1, limit: 4 }),
+        TournamentAPI.getAll('in_progress', { page: 1, limit: 4 }),
         AnalyticsAPI.getStats(),
-        MatchAPI.getAll('completed').catch(() => []),
+        MatchAPI.getAll('completed', { page: 1, limit: 5 }).catch(() => []),
       ]);
 
       // Merge with local matches — only truly live ones created in last 24h
@@ -63,14 +63,22 @@ const Court = () => {
           !m.matchCompleted &&
           new Date(m.createdAt || 0).getTime() > oneDayAgo
       );
-      const backendIds = new Set(activeMatches.map((m: any) => m._id || m.id));
+      const backendLive = (Array.isArray(activeMatches) ? activeMatches : []).filter(
+        (m: any) => m.status === 'live'
+      );
+      const backendIds = new Set(backendLive.map((m: any) => m._id || m.id));
       const merged = [
-        ...activeMatches,
+        ...backendLive,
         ...localMatches.filter((m: any) => !backendIds.has(m.id)),
-      ];
+      ].slice(0, 4);
 
-      setMatches(merged.slice(0, 6));
-      setTournaments(activeTourneys.slice(0, 5));
+      // Strictly only live (in_progress) tournaments — never registration_open
+      const onlyLiveTourneys = (Array.isArray(liveTourneys) ? liveTourneys : [])
+        .filter((t: any) => t.status === 'in_progress')
+        .slice(0, 4);
+
+      setMatches(merged);
+      setTournaments(onlyLiveTourneys);
       setRecentResults((completedMatches || []).slice(0, 5));
       setSiteStats(analytics);
 
@@ -103,15 +111,26 @@ const Court = () => {
     fetchData();
   }, [fetchData]);
 
-  // Real-time score updates on dashboard match cards & table
+  // Real-time score updates on dashboard live rows
   useSocketEvent('feed:score_update', (payload) => {
     setMatches((prev) =>
       prev.map((m) =>
         (m._id || m.id) === payload.matchId
-          ? { ...m, current_score: payload.current_score }
+          ? {
+              ...m,
+              current_score: payload.current_score,
+              sets_won: payload.sets_won ?? m.sets_won,
+              current_game: payload.current_game ?? m.current_game,
+              game_scores: payload.game_scores ?? m.game_scores,
+              serving: payload.serving ?? m.serving,
+            }
           : m
       )
     );
+  });
+
+  useSocketEvent('feed:match_started', () => {
+    fetchData();
   });
 
   useSocketEvent('feed:match_created', () => {

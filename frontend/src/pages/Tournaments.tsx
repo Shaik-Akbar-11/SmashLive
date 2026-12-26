@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Navbar from '@/components/layout/Navbar';
 import { Button } from '@/components/ui/button';
 import { Trophy, Search, Plus, AlertCircle, RefreshCw } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cn, safeJsonParse } from '@/lib/utils';
 import { TournamentAPI } from '@/services/api';
 import { showSuccess, showError } from '@/utils/toast';
@@ -21,8 +21,13 @@ const STATUS_TABS = [
 
 const Tournaments = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialStatus = searchParams.get('status') || 'All';
+  const validStatuses = new Set<string>(STATUS_TABS.map((t) => t.id));
   const [query, setQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<string>('All');
+  const [activeTab, setActiveTab] = useState<string>(
+    validStatuses.has(initialStatus) ? initialStatus : 'All'
+  );
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [formatFilter, setFormatFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'date' | 'popular'>('newest');

@@ -42,7 +42,11 @@ const InvitationPage = () => {
       if (action === 'accept') {
         await InvitationAPI.accept(token, note || undefined);
         showSuccess('Invitation accepted!');
-        navigate('/my-matches');
+        if (inv?.matchId) {
+          navigate(`/match/${inv.matchId}/confirmation`);
+        } else {
+          navigate('/my-matches');
+        }
       } else if (action === 'decline') {
         await InvitationAPI.decline(token, note || undefined);
         showSuccess('Invitation declined.');
@@ -91,19 +95,34 @@ const InvitationPage = () => {
           </div>
 
           <div className="rounded-xl border border-border bg-muted/40 p-4 space-y-2 text-xs text-muted-foreground">
+            {inv.match && (
+              <div className="space-y-1 pb-2 border-b border-border/70">
+                <p className="text-foreground font-semibold">
+                  {inv.match.players?.p1?.name || (inv.match.players?.sideA || []).map((p: any) => p.name).join(' / ') || 'Side A'}
+                  <span className="text-muted-foreground font-normal mx-1.5">vs</span>
+                  {inv.match.players?.p2?.name || (inv.match.players?.sideB || []).map((p: any) => p.name).join(' / ') || 'Side B'}
+                </p>
+                <p>
+                  Scoring: Best of {inv.match.total_sets || 3} · {inv.match.game_points || 21} points per game
+                  {inv.match.estimatedDurationMin ? ` · Est. ${inv.match.estimatedDurationMin} min` : ''}
+                </p>
+              </div>
+            )}
             {inv.scheduledAt && (
               <p className="flex items-center gap-2 text-foreground font-medium">
                 <Calendar className="h-4 w-4 text-sky-500" />
-                {new Date(inv.scheduledAt).toLocaleString()}
+                {new Date(inv.scheduledAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                {inv.match?.timezone ? ` (${inv.match.timezone})` : ''}
               </p>
             )}
-            {inv.venue && (
+            {(inv.venue || inv.match?.venue || inv.match?.city) && (
               <p className="flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-sky-500" />
-                {inv.venue}
+                {[inv.venue || inv.match?.venue, inv.match?.city].filter(Boolean).join(', ')}
+                {inv.match?.court ? ` · Court ${inv.match.court}` : ''}
               </p>
             )}
-            <p>Expires: {new Date(inv.expiresAt).toLocaleString()}</p>
+            <p>Expires: {new Date(inv.expiresAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
           </div>
 
           {error && (

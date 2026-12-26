@@ -12,6 +12,7 @@ import { Loader2, RefreshCw, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Index from "./pages/Index";
 import AppShell from "./components/layout/AppShell";
+import { ScrollManager } from "./components/layout/ScrollManager";
 import { safeJsonParse } from "@/lib/utils";
 
 // Route-level code splitting keeps the initial landing bundle fast
@@ -44,6 +45,7 @@ const Players = lazy(() => import("./pages/Players"));
 const OrganizerWorkspace = lazy(() => import("./pages/OrganizerWorkspace"));
 const MyMatches = lazy(() => import("./pages/MyMatches"));
 const MyTournaments = lazy(() => import("./pages/MyTournaments"));
+const MatchConfirmation = lazy(() => import("./pages/MatchConfirmation"));
 const InvitationPage = lazy(() => import("./pages/InvitationPage"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Terms = lazy(() => import("./pages/Terms"));
@@ -195,6 +197,7 @@ const AppInner = () => {
           <Route path="/organizer"           element={protect(<OrganizerWorkspace />)} />
           <Route path="/my-matches"          element={protect(<MyMatches />)} />
           <Route path="/my-tournaments"      element={protect(<MyTournaments />)} />
+          <Route path="/match/:matchId/confirmation" element={protect(<MatchConfirmation />)} />
           <Route path="/invitations/:token"  element={<InvitationPage />} />
           <Route path="/dashboard"           element={protect(<Court />)} />
           <Route path="/court"               element={<Navigate to="/dashboard" replace />} />
@@ -235,6 +238,7 @@ const App = () => (
       <TooltipProvider>
         <Sonner position="top-center" />
         <BrowserRouter>
+          <ScrollManager />
           <ErrorBoundary>
             <AuthProvider>
               <AppInner />

@@ -402,6 +402,15 @@ export const InvitationAPI = {
     }),
   cancel: (id: string) =>
     request<{ message: string }>(`/invitations/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+  getMatchReadiness: (matchId: string) =>
+    request<{ match: any; readiness: any; isCreator: boolean }>(
+      `/invitations/match/${encodeURIComponent(matchId)}/readiness`
+    ),
+  resend: (id: string) =>
+    request<{ message: string; invitation: any; inviteToken: string; invitePath: string }>(
+      `/invitations/${encodeURIComponent(id)}/resend`,
+      { method: 'POST' }
+    ),
 };
 
 // ── Notifications ────────────────────────────────────────────────────────────

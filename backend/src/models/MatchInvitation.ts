@@ -24,6 +24,8 @@ export interface IMatchInvitation extends Document {
   proposedScheduledAt?: Date | null;
   expiresAt: Date;
   respondedAt?: Date | null;
+  configVersion?: number;
+  remindedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -50,6 +52,8 @@ const matchInvitationSchema = new mongoose.Schema<IMatchInvitation>(
     proposedScheduledAt: { type: Date, default: null },
     expiresAt:           { type: Date, required: true },
     respondedAt:         { type: Date, default: null },
+    configVersion:       { type: Number, default: 1 },
+    remindedAt:          { type: Date, default: null },
   },
   { timestamps: true }
 );

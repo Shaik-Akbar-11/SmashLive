@@ -150,12 +150,37 @@ const PhaseBar = ({ phase }: { phase: number }) => (
   </div>
 );
 
+const Req = () => <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>;
+
+function getDefaultDateTime() {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const hh = String(now.getHours()).padStart(2, '0');
+  const min = String(now.getMinutes()).padStart(2, '0');
+  return { date: `${yyyy}-${mm}-${dd}`, time: `${hh}:${min}` };
+}
+
 // ── Main component ─────────────────────────────────────────────────────────────
 const CreateIndividualMatch = () => {
   const navigate     = useNavigate();
-  const [phase, setPhase]           = useState(0);  // 0=players 1=config 2=toss
+  const myProfile    = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
+  const myUserId     = myProfile?._id || '';
+  const detectedTz   = (() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata';
+    } catch {
+      return 'Asia/Kolkata';
+    }
+  })();
+  const defaults     = getDefaultDateTime();
+
+  const [phase, setPhase]           = useState(0);  // 0=players 1=config 2=toss (guest-only)
   const [isCreating, setIsCreating] = useState(false);
   const [registeredAthletes, setRegisteredAthletes] = useState<any[]>([]);
+  const [includeMe, setIncludeMe]   = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   // Phase 1 state
   const [matchType, setMatchType] = useState<'singles' | 'doubles' | 'mixed'>('singles');
@@ -170,8 +195,8 @@ const CreateIndividualMatch = () => {
   const [config, setConfig] = useState({
     name: 'Friendly Match', category: 'Friendly', sets: '3',
     court: '', courtType: '', city: '', venue: '',
-    date: '', time: '', official: '',
-    description: '', timezone: 'Asia/Kolkata', estimatedDurationMin: '45',
+    date: defaults.date, time: defaults.time, official: '',
+    description: '', timezone: detectedTz, estimatedDurationMin: '45',
     sendInvites: true,
     short_game: false,
   });
@@ -262,31 +287,94 @@ const CreateIndividualMatch = () => {
     }, 1300);
   };
 
-  // ── Phase 2 → next: detect future vs now ───────────────────────────────────
-  const goPhase2 = () => {
-    if (!config.name) { showError('Match name required'); return; }
+  // Compute whether registered players require invitations before Toss
+  const getRegisteredInviteTargets = () => {
+    const isDoubles = matchType !== 'singles';
+    const slots = isDoubles
+      ? [
+          { p: selectedPlayers.tA1, side: 1 as const, role: 'partner' as const },
+          { p: selectedPlayers.tA2, side: 1 as const, role: 'partner' as const },
+          { p: selectedPlayers.tB1, side: 2 as const, role: 'opponent' as const },
+          { p: selectedPlayers.tB2, side: 2 as const, role: 'opponent' as const },
+        ]
+      : [
+          { p: selectedPlayers.p1, side: 1 as const, role: 'opponent' as const },
+          { p: selectedPlayers.p2, side: 2 as const, role: 'opponent' as const },
+        ];
+    return slots.filter(
+      ({ p }) => p && !p.isGuest && (p._id || p.id) && String(p._id || p.id) !== String(myUserId)
+    );
+  };
 
-    // If both date and time are set and the datetime is in the future, skip Toss
-    if (config.date && config.time) {
-      const scheduledAt = new Date(`${config.date}T${config.time}:00`);
-      if (scheduledAt > new Date()) {
-        handleScheduleMatch(scheduledAt);
-        return;
-      }
+  const toggleIncludeMe = (enabled: boolean) => {
+    setIncludeMe(enabled);
+    if (!myUserId) return;
+    const meObj = {
+      _id: myUserId,
+      id: myUserId,
+      name: myProfile?.name || 'Me',
+      smashId: myProfile?.smashId || myProfile?.smash_id || '',
+      avatar: myProfile?.avatar || '',
+    };
+    const key = matchType === 'singles' ? 'p1' : 'tA1';
+    setSelectedPlayers((prev) => ({
+      ...prev,
+      [key]: enabled ? meObj : (prev[key]?._id === myUserId ? null : prev[key]),
+    }));
+  };
+
+  // ── Phase 2 → next: validate all mandatory fields & enforce invitation-first flow ─
+  const goPhase2 = () => {
+    const errs: Record<string, string> = {};
+    if (!config.name.trim()) errs.name = 'Match title is required.';
+    if (!config.venue.trim()) errs.venue = 'Venue is required.';
+    if (!config.date) errs.date = 'Match date is required.';
+    if (!config.time) errs.time = 'Start time is required.';
+    const dur = parseInt(config.estimatedDurationMin, 10);
+    if (!Number.isFinite(dur) || dur < 15 || dur > 240) {
+      errs.estimatedDurationMin = 'Duration must be between 15 and 240 minutes.';
     }
-    // Current/past time or no date → proceed to Toss
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      showError(Object.values(errs)[0]);
+      return;
+    }
+
+    const targets = getRegisteredInviteTargets();
+    const isCompetitive = config.category === 'Competitive';
+    const scheduledAt = new Date(`${config.date}T${config.time}:00`);
+    if (Number.isNaN(scheduledAt.getTime())) {
+      setFieldErrors({ date: 'Please enter a valid date and time.' });
+      showError('Please enter a valid date and time.');
+      return;
+    }
+
+    // Competitive OR any registered players with invites enabled MUST complete invitations before Toss!
+    const requiresInvites = targets.length > 0 && (isCompetitive || config.sendInvites);
+    const isFuture = scheduledAt.getTime() > Date.now() + 60_000;
+
+    if (requiresInvites || isFuture) {
+      handleScheduleMatch(scheduledAt, requiresInvites, !isFuture);
+      return;
+    }
+
+    // Pure guest-only casual practice scoring proceeds directly to Toss
     setPhase(2);
   };
 
-  // ── Create a SCHEDULED match (future date) ────────────────────────────────
-  const handleScheduleMatch = async (scheduledAt: Date) => {
+  // ── Create match & send player invitations (redirects to Match Confirmation) ──
+  const handleScheduleMatch = async (
+    scheduledAt: Date,
+    requiresInvitations = true,
+    isImmediate = false
+  ) => {
+    if (isCreating) return;
     setIsCreating(true);
     const isDoubles = matchType !== 'singles';
     const finalPlayers = isDoubles
       ? { sideA: [selectedPlayers.tA1, selectedPlayers.tA2], sideB: [selectedPlayers.tB1, selectedPlayers.tB2] }
       : { p1: selectedPlayers.p1, p2: selectedPlayers.p2 };
 
-    const myUserId = safeJsonParse<any>(localStorage.getItem('userProfile'), {})?._id || '';
     const slotList = isDoubles
       ? [
           { p: selectedPlayers.tA1, side: 1 as const, role: 'partner' as const },
@@ -299,10 +387,10 @@ const CreateIndividualMatch = () => {
           { p: selectedPlayers.p2, side: 2 as const, role: 'opponent' as const },
         ];
     const registeredTargets = slotList.filter(
-      ({ p }) => p && !p.isGuest && p._id && String(p._id) !== String(myUserId)
+      ({ p }) => p && !p.isGuest && (p._id || p.id) && String(p._id || p.id) !== String(myUserId)
     );
     const playerIds = slotList
-      .map(({ p }) => (p && !p.isGuest && p._id ? String(p._id) : null))
+      .map(({ p }) => (p && !p.isGuest && (p._id || p.id) ? String(p._id || p.id) : null))
       .filter(Boolean) as string[];
 
     try {
@@ -316,22 +404,24 @@ const CreateIndividualMatch = () => {
         court:      config.court.trim() || undefined,
         venue:      config.venue.trim() || undefined,
         city:       config.city.trim() || undefined,
-        timezone:   config.timezone || 'Asia/Kolkata',
-        estimatedDurationMin: Math.max(15, parseInt(config.estimatedDurationMin, 10) || 45),
+        timezone:   config.timezone || detectedTz,
+        estimatedDurationMin: Math.max(15, Math.min(240, parseInt(config.estimatedDurationMin, 10) || 45)),
         total_sets: parseInt(config.sets, 10),
         scheduledAt: scheduledAt.toISOString(),
-        isImmediate: false,
+        isImmediate,
+        requiresInvitations,
         short_game: config.short_game,
+        game_points: config.short_game ? 15 : 21,
       });
       const matchId = created._id || created.id;
       const createdInvites: { name: string; link: string }[] = [];
 
-      if (config.sendInvites && matchId && registeredTargets.length > 0) {
+      if (requiresInvitations && matchId && registeredTargets.length > 0) {
         for (const target of registeredTargets) {
           try {
             const inv = await InvitationAPI.create({
               matchId,
-              invitedUserId: String(target.p._id),
+              invitedUserId: String(target.p._id || target.p.id),
               side: target.side,
               role: target.role,
             });
@@ -345,14 +435,9 @@ const CreateIndividualMatch = () => {
         }
       }
 
-      if (createdInvites.length > 0) {
-        setScheduledResult({
-          matchId,
-          name: config.name.trim(),
-          scheduledAt: scheduledAt.toISOString(),
-          invites: createdInvites,
-        });
-        showSuccess(`Match scheduled & ${createdInvites.length} invitation(s) sent!`);
+      if (requiresInvitations && matchId) {
+        showSuccess(`Match created & ${createdInvites.length} invitation(s) sent!`);
+        navigate(`/match/${matchId}/confirmation`, { replace: true });
       } else {
         showSuccess('Match scheduled!');
         navigate('/my-matches', { replace: true });
@@ -464,6 +549,9 @@ const CreateIndividualMatch = () => {
           </div>
           <h1 className="text-4xl font-black text-[#0B1F3A] uppercase italic leading-none">New Match</h1>
           <p className="text-[10px] font-black text-sky-600 uppercase tracking-[0.4em]">{PHASES[phase]}</p>
+          <p className="text-xs text-muted-foreground pt-1">
+            Fields marked with <span className="text-red-500 font-semibold">*</span> are required.
+          </p>
         </div>
 
         <PhaseBar phase={phase} />
@@ -521,7 +609,7 @@ const CreateIndividualMatch = () => {
               className="space-y-6">
               <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 space-y-5 shadow-sm">
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-black uppercase text-slate-400">Match Type</Label>
+                  <Label className="text-[10px] font-black uppercase text-slate-400">Match Category <Req /></Label>
                   <Select value={matchType} onValueChange={(v: any) => setMatchType(v)}>
                     <SelectTrigger className="h-12 bg-slate-50 border-slate-100 rounded-xl font-bold"><SelectValue /></SelectTrigger>
                     <SelectContent className="rounded-xl">
@@ -531,6 +619,23 @@ const CreateIndividualMatch = () => {
                     </SelectContent>
                   </Select>
                 </div>
+
+                {myUserId && (
+                  <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3 cursor-pointer">
+                    <div>
+                      <p className="text-xs font-semibold text-foreground">Include me as a player</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Places your profile on Side A and confirms your participation automatically.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={includeMe}
+                      onChange={(e) => toggleIncludeMe(e.target.checked)}
+                      className="h-4 w-4 accent-sky-500 shrink-0"
+                    />
+                  </label>
+                )}
 
                 {matchType === 'singles' ? (
                   <div className="grid gap-6">
@@ -586,14 +691,15 @@ const CreateIndividualMatch = () => {
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5 col-span-2">
-                    <Label className="text-[10px] font-black uppercase text-slate-400">Match Name</Label>
-                    <Input value={config.name} onChange={e => setConfig(c => ({ ...c, name: e.target.value }))}
-                      className="h-12 bg-slate-50 border-slate-100 rounded-xl font-bold" />
+                    <Label className="text-[10px] font-black uppercase text-slate-400">Match Title <Req /></Label>
+                    <Input value={config.name} onChange={e => { setConfig(c => ({ ...c, name: e.target.value })); setFieldErrors(fe => ({ ...fe, name: '' })); }}
+                      className={cn('h-12 bg-slate-50 border-slate-100 rounded-xl font-bold', fieldErrors.name && 'border-red-500')} />
+                    {fieldErrors.name && <p className="text-[11px] text-red-500">{fieldErrors.name}</p>}
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-[10px] font-black uppercase text-slate-400">Category</Label>
-                    <Select value={config.category} onValueChange={v => setConfig(c => ({ ...c, category: v }))}>
+                    <Label className="text-[10px] font-black uppercase text-slate-400">Match Type <Req /></Label>
+                    <Select value={config.category} onValueChange={v => setConfig(c => ({ ...c, category: v, sendInvites: v === 'Competitive' ? true : c.sendInvites }))}>
                       <SelectTrigger className="h-12 bg-slate-50 border-slate-100 rounded-xl font-bold"><SelectValue /></SelectTrigger>
                       <SelectContent className="rounded-xl">
                         <SelectItem value="Friendly">Friendly</SelectItem>
@@ -603,11 +709,11 @@ const CreateIndividualMatch = () => {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-[10px] font-black uppercase text-slate-400">Sets</Label>
+                    <Label className="text-[10px] font-black uppercase text-slate-400">Number of Games <Req /></Label>
                     <Select value={config.sets} onValueChange={v => setConfig(c => ({ ...c, sets: v }))}>
                       <SelectTrigger className="h-12 bg-slate-50 border-slate-100 rounded-xl font-bold"><SelectValue /></SelectTrigger>
                       <SelectContent className="rounded-xl">
-                        <SelectItem value="1">1 Set</SelectItem>
+                        <SelectItem value="1">Best of 1</SelectItem>
                         <SelectItem value="3">Best of 3</SelectItem>
                         <SelectItem value="5">Best of 5</SelectItem>
                       </SelectContent>
@@ -615,19 +721,22 @@ const CreateIndividualMatch = () => {
                   </div>
 
                   <EntitySearch
-                    type="city" label="City / Town"
+                    type="city" label="City / Town (optional)"
                     value={config.city}
                     onChange={v => setConfig(c => ({ ...c, city: v }))}
                     placeholder="e.g. Mumbai"
                   />
 
-                  <EntitySearch
-                    type="venue" label="Venue / Ground"
-                    value={config.venue}
-                    onChange={v => setConfig(c => ({ ...c, venue: v }))}
-                    placeholder="e.g. Nehru Stadium"
-                    context={{ city: config.city }}
-                  />
+                  <div className="space-y-1.5">
+                    <EntitySearch
+                      type="venue" label="Venue / Ground *"
+                      value={config.venue}
+                      onChange={v => { setConfig(c => ({ ...c, venue: v })); setFieldErrors(fe => ({ ...fe, venue: '' })); }}
+                      placeholder="e.g. Nehru Stadium"
+                      context={{ city: config.city }}
+                    />
+                    {fieldErrors.venue && <p className="text-[11px] text-red-500">{fieldErrors.venue}</p>}
+                  </div>
 
                   <div className="space-y-1.5">
                     <Label className="text-[10px] font-black uppercase text-slate-400">Court No.</Label>
@@ -649,15 +758,17 @@ const CreateIndividualMatch = () => {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-[10px] font-black uppercase text-slate-400">Date</Label>
-                    <Input type="date" value={config.date} onChange={e => setConfig(c => ({ ...c, date: e.target.value }))}
-                      className="h-12 bg-slate-50 border-slate-100 rounded-xl font-bold" />
+                    <Label className="text-[10px] font-black uppercase text-slate-400">Date <Req /></Label>
+                    <Input type="date" value={config.date} onChange={e => { setConfig(c => ({ ...c, date: e.target.value })); setFieldErrors(fe => ({ ...fe, date: '' })); }}
+                      className={cn('h-12 bg-slate-50 border-slate-100 rounded-xl font-bold', fieldErrors.date && 'border-red-500')} />
+                    {fieldErrors.date && <p className="text-[11px] text-red-500">{fieldErrors.date}</p>}
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-[10px] font-black uppercase text-slate-400">Time</Label>
-                    <Input type="time" value={config.time} onChange={e => setConfig(c => ({ ...c, time: e.target.value }))}
-                      className="h-12 bg-slate-50 border-slate-100 rounded-xl font-bold" />
+                    <Label className="text-[10px] font-black uppercase text-slate-400">Start Time <Req /></Label>
+                    <Input type="time" value={config.time} onChange={e => { setConfig(c => ({ ...c, time: e.target.value })); setFieldErrors(fe => ({ ...fe, time: '' })); }}
+                      className={cn('h-12 bg-slate-50 border-slate-100 rounded-xl font-bold', fieldErrors.time && 'border-red-500')} />
+                    {fieldErrors.time && <p className="text-[11px] text-red-500">{fieldErrors.time}</p>}
                   </div>
 
                   <div className="space-y-1.5 col-span-2">
@@ -667,10 +778,11 @@ const CreateIndividualMatch = () => {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-[10px] font-black uppercase text-slate-400">Duration (mins)</Label>
-                    <Input type="number" min="15" max="180" value={config.estimatedDurationMin}
-                      onChange={e => setConfig(c => ({ ...c, estimatedDurationMin: e.target.value }))}
-                      className="h-12 bg-slate-50 border-slate-100 rounded-xl font-bold" />
+                    <Label className="text-[10px] font-black uppercase text-slate-400">Estimated Duration (mins) <Req /></Label>
+                    <Input type="number" min="15" max="240" value={config.estimatedDurationMin}
+                      onChange={e => { setConfig(c => ({ ...c, estimatedDurationMin: e.target.value })); setFieldErrors(fe => ({ ...fe, estimatedDurationMin: '' })); }}
+                      className={cn('h-12 bg-slate-50 border-slate-100 rounded-xl font-bold', fieldErrors.estimatedDurationMin && 'border-red-500')} />
+                    {fieldErrors.estimatedDurationMin && <p className="text-[11px] text-red-500">{fieldErrors.estimatedDurationMin}</p>}
                   </div>
 
                   <div className="space-y-1.5">
@@ -744,12 +856,15 @@ const CreateIndividualMatch = () => {
                 <Button onClick={() => setPhase(0)} variant="outline" className="h-16 px-6 rounded-[2rem] font-black text-[10px] uppercase border-slate-200 gap-2">
                   <ChevronLeft className="h-4 w-4" /> Back
                 </Button>
-                <Button onClick={goPhase2}
-                  className="flex-1 h-16 bg-[#0B1F3A] text-white font-black text-lg rounded-[2rem] shadow-xl hover:bg-sky-500 transition-all gap-2">
-                  {config.date && config.time && new Date(`${config.date}T${config.time}:00`) > new Date()
-                    ? <><Calendar className="h-5 w-5" /> Schedule Match</>
-                    : <>Next: Toss <ChevronRight className="h-5 w-5" /></>
-                  }
+                <Button onClick={goPhase2} disabled={isCreating}
+                  className="flex-1 h-16 bg-[#0B1F3A] text-white font-black text-base sm:text-lg rounded-[2rem] shadow-xl hover:bg-sky-500 transition-all gap-2">
+                  {isCreating ? (
+                    <><Loader2 className="h-5 w-5 animate-spin" /> Creating...</>
+                  ) : getRegisteredInviteTargets().length > 0 && (config.category === 'Competitive' || config.sendInvites) ? (
+                    <><Calendar className="h-5 w-5" /> Create Match &amp; Send Invitations</>
+                  ) : (
+                    <>Proceed to Toss (Guest) <ChevronRight className="h-5 w-5" /></>
+                  )}
                 </Button>
               </div>
             </motion.div>

@@ -117,110 +117,124 @@ export const CourtMobileView: React.FC<CourtViewProps> = ({
         ))}
       </div>
 
-      {/* 4. Live Feed */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="uppercase italic text-sm font-black text-foreground flex items-center gap-2">
-            <span className="h-2 w-2 bg-red-500 rounded-full animate-pulse" /> Live Now
+      {/* 4. Live Matches — compact divider-separated horizontal rows (max 4, no cards) */}
+      <section className="space-y-1">
+        <div className="flex items-center justify-between px-1 py-1.5 border-b border-border">
+          <h2 className="text-xs font-bold text-foreground flex items-center gap-2">
+            <span className="h-2 w-2 bg-red-500 rounded-full animate-pulse" />
+            Live Matches
+            {matches.length > 0 && (
+              <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+                {matches.length}
+              </span>
+            )}
           </h2>
-          <Link to="/live-match/active" className="text-[11px] font-black text-sky-600 uppercase">
+          <Link to="/live-match/active" className="text-xs font-semibold text-sky-600 dark:text-sky-400">
             View All
           </Link>
         </div>
 
-        <div className="flex flex-col gap-2">
-          {loading ? (
-            Array.from({ length: 2 }).map((_, i) => <MatchCardSkeleton key={i} />)
-          ) : matches.length > 0 ? (
-            matches.map((match, i) => {
+        {loading ? (
+          <div className="divide-y divide-border">
+            {Array.from({ length: 2 }).map((_, i) => (
+              <div key={i} className="h-12 flex items-center gap-2.5 px-1 animate-pulse">
+                <div className="h-6 w-6 rounded-full bg-muted shrink-0" />
+                <div className="h-3.5 flex-1 rounded bg-muted" />
+                <div className="h-4 w-12 rounded bg-muted shrink-0" />
+              </div>
+            ))}
+          </div>
+        ) : matches.length > 0 ? (
+          <div className="divide-y divide-border border-b border-border">
+            {matches.slice(0, 4).map((match, i) => {
               const { p1, p2 } = getMatchPlayers(match);
               const score = match.current_score || [0, 0];
               const location = getMatchLocation(match);
               const link = getMatchLink(match);
-              const isMyMatch = myId && match.createdBy && String(match.createdBy) === String(myId);
+              const meta = [match.category, match.court ? `Court ${match.court}` : location]
+                .filter(Boolean)
+                .join(' · ');
 
               return (
-                <Link to={link} key={match._id || match.id || i} className="app-card p-4 space-y-2 block active-press">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="h-1.5 w-1.5 bg-red-500 rounded-full animate-pulse shrink-0" />
-                        <p className="text-[9px] font-black text-slate-400 uppercase truncate">
-                          {match.name || 'Friendly Match'}
-                        </p>
-                        {location && (
-                          <span className="text-[8px] font-bold text-slate-300 uppercase truncate">
-                            · {location}
-                          </span>
-                        )}
-                        {isMyMatch && (
-                          <span className="text-[8px] font-black text-sky-500 uppercase shrink-0">· You</span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 min-w-0">
-                          <p className="font-black text-sm text-[#0B1F3A] uppercase truncate">{p1}</p>
-                          <p className="font-black text-sm text-[#0B1F3A] uppercase truncate">{p2}</p>
-                        </div>
-                        <div className="bg-[#0B1F3A] px-4 py-2 rounded-xl text-center shrink-0 min-w-[64px]">
-                          <p className="text-lg font-black font-mono text-sky-400 leading-none">
-                            {score[0]}-{score[1]}
-                          </p>
-                          <p className="text-[7px] font-black text-sky-600 uppercase mt-0.5">
-                            {match.category || 'Live'}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
+                <Link
+                  to={link}
+                  key={match._id || match.id || i}
+                  className="flex items-center gap-2.5 px-1 py-2.5 hover:bg-muted/50 transition-colors"
+                >
+                  <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-semibold text-foreground truncate">
+                      {p1} <span className="text-muted-foreground font-normal">vs</span> {p2}
+                    </p>
+                    {meta && (
+                      <p className="text-[11px] text-muted-foreground truncate capitalize">{meta}</p>
+                    )}
                   </div>
+                  <span className="font-mono font-bold text-sm text-foreground tabular-nums text-right min-w-[44px] shrink-0">
+                    {score[0]}–{score[1]}
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground/50 shrink-0" />
                 </Link>
               );
-            })
-          ) : (
-            <div className="py-8 text-center bg-white/50 border border-dashed rounded-xl border-slate-200">
-              <p className="text-[11px] font-black text-slate-400 uppercase italic">
-                No active matches in network
-              </p>
-            </div>
-          )}
-        </div>
+            })}
+          </div>
+        ) : (
+          <p className="py-3 px-1 text-xs text-muted-foreground border-b border-border">
+            No live matches right now.
+          </p>
+        )}
       </section>
 
-      {/* 5. Featured Circuits */}
-      <section className="space-y-3">
-        <h2 className="uppercase italic text-sm font-black text-foreground flex items-center gap-2 px-1">
-          <Trophy className="h-4 w-4 text-amber-500" /> Featured Circuits
-        </h2>
-        <div className="flex flex-col gap-2">
-          {tournaments.length > 0 ? (
-            tournaments.map((t, i) => (
+      {/* 5. Live Tournaments — compact divider-separated horizontal rows (max 4, no cards) */}
+      <section className="space-y-1">
+        <div className="flex items-center justify-between px-1 py-1.5 border-b border-border">
+          <h2 className="text-xs font-bold text-foreground flex items-center gap-2">
+            <Trophy className="h-3.5 w-3.5 text-amber-500" />
+            Live Tournaments
+          </h2>
+          <Link to="/tournaments?status=in_progress" className="text-xs font-semibold text-sky-600 dark:text-sky-400">
+            View All
+          </Link>
+        </div>
+        {loading ? (
+          <div className="divide-y divide-border">
+            {Array.from({ length: 2 }).map((_, i) => (
+              <div key={i} className="h-12 flex items-center gap-2.5 px-1 animate-pulse">
+                <div className="h-7 w-7 rounded-lg bg-muted shrink-0" />
+                <div className="h-3.5 flex-1 rounded bg-muted" />
+              </div>
+            ))}
+          </div>
+        ) : tournaments.length > 0 ? (
+          <div className="divide-y divide-border border-b border-border">
+            {tournaments.slice(0, 4).map((t, i) => (
               <Link
                 to={`/tournament/${t._id || t.id}`}
                 key={t._id || t.id || i}
-                className="app-card flex items-center justify-between p-3 active-press"
+                className="flex items-center gap-2.5 px-1 py-2.5 hover:bg-muted/50 transition-colors"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-[#0B1F3A] flex items-center justify-center text-sky-400 shrink-0">
-                    <Trophy className="h-5 w-5" />
-                  </div>
-                  <div className="overflow-hidden">
-                    <h3 className="uppercase italic text-sm font-black text-foreground leading-tight mb-0.5 truncate max-w-[180px]">
-                      {t.name}
-                    </h3>
-                    <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest truncate">
-                      {t.city || '—'} • {t.status?.replace(/_/g, ' ') || 'Open'}
-                    </p>
-                  </div>
+                <div className="h-7 w-7 rounded-lg bg-[#0B1F3A] flex items-center justify-center text-sky-400 shrink-0">
+                  <Trophy className="h-3.5 w-3.5" />
                 </div>
-                <ChevronRight className="h-4 w-4 text-slate-300 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-foreground truncate">{t.name}</p>
+                  <p className="text-[11px] text-muted-foreground truncate">
+                    {t.venue || t.city || '—'} · {t.participantCount || 0} entries
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-red-600 dark:text-red-400 shrink-0">
+                  <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" />
+                  Live
+                </span>
+                <ChevronRight className="h-4 w-4 text-muted-foreground/50 shrink-0" />
               </Link>
-            ))
-          ) : (
-            <div className="py-8 text-center bg-white/50 border border-dashed rounded-xl border-slate-200">
-              <p className="text-[11px] font-black text-slate-400 uppercase italic">No circuits found</p>
-            </div>
-          )}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <p className="py-3 px-1 text-xs text-muted-foreground border-b border-border">
+            No live tournaments right now.
+          </p>
+        )}
       </section>
 
       {/* 6. Recent Results */}

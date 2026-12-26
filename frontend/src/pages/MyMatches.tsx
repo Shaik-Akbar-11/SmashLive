@@ -161,7 +161,7 @@ const MyMatches = () => {
             <Loader2 className="h-8 w-8 animate-spin text-sky-500" />
           </div>
         ) : tab === 'received' ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch">
             {receivedInvites.length ? receivedInvites.map((inv) => (
               <div key={inv._id} className="bg-card border border-border rounded-2xl p-5 space-y-3">
                 <div className="flex items-start justify-between gap-2">
@@ -194,7 +194,7 @@ const MyMatches = () => {
             )}
           </div>
         ) : tab === 'sent' ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch">
             {sentInvites.length ? sentInvites.map((inv) => (
               <div key={inv._id} className="bg-card border border-border rounded-2xl p-5 space-y-3">
                 <div className="flex items-start justify-between gap-2">
@@ -226,7 +226,7 @@ const MyMatches = () => {
             )}
           </div>
         ) : filteredMatches.length ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch">
             {filteredMatches.map((m) => {
               const isOwner = String(m.createdBy) === myId || String(m.organizerId) === myId;
               const isDone = ['completed', 'verified', 'walkover', 'retired', 'cancelled', 'abandoned'].includes(m.status);
