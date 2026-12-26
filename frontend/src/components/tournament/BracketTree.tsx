@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Trophy, Calendar } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 interface BracketSlot {
   _id: string;
@@ -65,24 +66,25 @@ const MatchCard = ({
     pAId === currentParticipantId || pBId === currentParticipantId
   );
   const canBye = isMyMatch && !!onBye;
+  const [confirmBye, setConfirmBye] = useState(false);
 
   return (
     <div className="relative flex flex-col items-start gap-1">
       {/* Match card */}
       <div className={cn(
-        'w-44 rounded-2xl overflow-hidden border shadow-sm bg-white',
-        isDone ? 'border-slate-100 opacity-90' : 'border-sky-200'
+        'w-48 rounded-xl overflow-hidden border bg-card',
+        isDone ? 'border-border opacity-90' : 'border-sky-500/40'
       )}>
         {/* Side A */}
         <div className={cn(
           'px-3 py-2.5 flex items-center justify-between gap-2 border-b',
-          winnerId === pAId ? 'bg-sky-50 border-sky-100' : 'border-slate-50'
+          winnerId === pAId ? 'bg-sky-500/10 border-sky-500/20' : 'border-border'
         )}>
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            {winnerId === pAId && <Trophy className="h-3 w-3 text-yellow-500 shrink-0" />}
+            {winnerId === pAId && <Trophy className="h-3.5 w-3.5 text-amber-500 shrink-0" />}
             <span className={cn(
-              'text-[10px] font-black uppercase truncate',
-              winnerId === pAId ? 'text-sky-600' : pA ? 'text-[#0B1F3A]' : 'text-slate-300'
+              'text-xs font-semibold truncate',
+              winnerId === pAId ? 'text-sky-600 dark:text-sky-400' : pA ? 'text-foreground' : 'text-muted-foreground/50'
             )}>
               {getName(pA)}
             </span>
@@ -90,22 +92,22 @@ const MatchCard = ({
           {canScore && (
             <button
               onClick={() => onResult!(String(match._id), pAId!)}
-              className="text-[7px] font-black bg-sky-500 text-white px-1.5 py-0.5 rounded-md shrink-0 hover:bg-sky-600"
+              className="text-xs font-semibold bg-sky-500 text-white px-2 py-0.5 rounded-md shrink-0 hover:bg-sky-600"
             >
-              WIN
+              Win
             </button>
           )}
         </div>
         {/* Side B */}
         <div className={cn(
           'px-3 py-2.5 flex items-center justify-between gap-2',
-          winnerId === pBId ? 'bg-sky-50' : ''
+          winnerId === pBId ? 'bg-sky-500/10' : ''
         )}>
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            {winnerId === pBId && <Trophy className="h-3 w-3 text-yellow-500 shrink-0" />}
+            {winnerId === pBId && <Trophy className="h-3.5 w-3.5 text-amber-500 shrink-0" />}
             <span className={cn(
-              'text-[10px] font-black uppercase truncate',
-              winnerId === pBId ? 'text-sky-600' : pB ? 'text-[#0B1F3A]' : 'text-slate-300'
+              'text-xs font-semibold truncate',
+              winnerId === pBId ? 'text-sky-600 dark:text-sky-400' : pB ? 'text-foreground' : 'text-muted-foreground/50'
             )}>
               {getName(pB)}
             </span>
@@ -113,9 +115,9 @@ const MatchCard = ({
           {canScore && (
             <button
               onClick={() => onResult!(String(match._id), pBId!)}
-              className="text-[7px] font-black bg-sky-500 text-white px-1.5 py-0.5 rounded-md shrink-0 hover:bg-sky-600"
+              className="text-xs font-semibold bg-sky-500 text-white px-2 py-0.5 rounded-md shrink-0 hover:bg-sky-600"
             >
-              WIN
+              Win
             </button>
           )}
         </div>
@@ -123,25 +125,32 @@ const MatchCard = ({
 
       {/* BYE button — only for the player whose match this is */}
       {canBye && (
-        <button
-          onClick={() => {
-            if (confirm('Give a Bye? Your opponent will be declared the winner and advance. This cannot be undone.')) {
-              onBye!(String(match._id));
-            }
-          }}
-          className="w-44 text-[8px] font-black text-red-400 border border-red-100 bg-red-50 hover:bg-red-100 rounded-xl py-1.5 uppercase tracking-widest transition"
-        >
-          🚫 Give Bye (Forfeit)
-        </button>
+        <>
+          <button
+            onClick={() => setConfirmBye(true)}
+            className="w-48 text-xs font-medium text-red-600 dark:text-red-400 border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 rounded-lg py-1.5 transition-colors"
+          >
+            Give Bye (Forfeit)
+          </button>
+          <ConfirmDialog
+            open={confirmBye}
+            onOpenChange={setConfirmBye}
+            title="Give a Bye (Forfeit)?"
+            description="Your opponent will be declared the winner and advance. This cannot be undone."
+            confirmLabel="Give Bye"
+            destructive
+            onConfirm={() => onBye!(String(match._id))}
+          />
+        </>
       )}
 
       {/* Schedule button — only for creator, only if both players known, not done */}
       {!isDone && pA && pB && onSchedule && (
         <button
           onClick={() => onSchedule(String(match._id))}
-          className="w-44 text-[8px] font-black text-sky-600 border border-sky-100 bg-sky-50 hover:bg-sky-100 rounded-xl py-1.5 uppercase tracking-widest transition flex items-center justify-center gap-1"
+          className="w-48 text-xs font-medium text-sky-600 dark:text-sky-400 border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 rounded-lg py-1.5 transition-colors flex items-center justify-center gap-1.5"
         >
-          <Calendar className="h-3 w-3" />
+          <Calendar className="h-3.5 w-3.5" />
           {(match as any).scheduledAt ? 'Reschedule' : 'Schedule'}
         </button>
       )}
@@ -150,15 +159,15 @@ const MatchCard = ({
       {!isDone && pA && pB && onStart && match.matchId && (
         <button
           onClick={() => onStart(String(match._id), String(match.matchId))}
-          className="w-44 text-[8px] font-black text-white bg-[#0B1F3A] hover:bg-sky-500 rounded-xl py-1.5 uppercase tracking-widest transition flex items-center justify-center gap-1"
+          className="w-48 text-xs font-semibold text-white bg-[#0B1F3A] dark:bg-sky-500 hover:bg-[#132d52] dark:hover:bg-sky-600 rounded-lg py-1.5 transition-colors flex items-center justify-center gap-1"
         >
-          <span>▶</span> Start Match
+          Start Match
         </button>
       )}
 
       {/* Show scheduled time if set */}
       {(match as any).scheduledAt && (
-        <p className="text-[8px] font-black text-sky-500 uppercase tracking-widest w-44 text-center">
+        <p className="text-xs font-medium text-sky-600 dark:text-sky-400 w-48 text-center">
           {new Date((match as any).scheduledAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })}
           {(match as any).court && ` · Court ${(match as any).court}`}
         </p>

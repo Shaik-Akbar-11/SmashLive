@@ -23,6 +23,7 @@ import { showError } from '@/utils/toast';
 import { MatchCard } from '@/components/cards/MatchCard';
 import { TournamentCard } from '@/components/cards/TournamentCard';
 import { MatchResultCardModal } from '@/components/share/MatchResultCardModal';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 const LiveMatch = () => {
   const navigate = useNavigate();
@@ -139,6 +140,7 @@ const LiveMatch = () => {
 
   const [starting, setStarting] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [now, setNow] = useState(new Date());
 
   const currentUser = useMemo(
@@ -155,9 +157,12 @@ const LiveMatch = () => {
         (currentUserId && m?.scorerId && String(m.scorerId) === String(currentUserId))
     );
 
-  const handleDeleteMatch = async (matchId: string, e: React.MouseEvent) => {
+  const handleDeleteMatch = (matchId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!confirm('Delete this match permanently? This cannot be undone.')) return;
+    setDeleteTargetId(matchId);
+  };
+
+  const confirmDeleteMatch = async (matchId: string) => {
     setDeleting(matchId);
     try {
       await MatchAPI.delete(matchId);
@@ -470,6 +475,18 @@ const LiveMatch = () => {
           shareUrl={`${window.location.origin}/match/${shareMatch.id || shareMatch._id}`}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTargetId)}
+        onOpenChange={(open) => { if (!open) setDeleteTargetId(null); }}
+        title="Delete match?"
+        description="This permanently removes the match and its recorded scores. This action cannot be undone."
+        confirmLabel="Delete Match"
+        destructive
+        onConfirm={() => {
+          if (deleteTargetId) return confirmDeleteMatch(deleteTargetId);
+        }}
+      />
     </div>
   );
 };

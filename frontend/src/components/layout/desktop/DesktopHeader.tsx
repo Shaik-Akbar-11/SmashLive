@@ -32,15 +32,15 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
     .toUpperCase() || 'A';
 
   return (
-    <header className="hidden md:flex sticky top-0 z-[60] h-[76px] shrink-0 items-center justify-between gap-6 px-6 lg:px-8 xl:px-10 border-b border-border bg-background shadow-sm">
+    <header className="hidden md:flex sticky top-0 z-40 h-[76px] shrink-0 items-center justify-between gap-6 px-6 lg:px-8 xl:px-10 border-b border-border bg-background">
       {/* Left: Smart back button (sub-pages) + Page title & context */}
       <div className="min-w-0 shrink-0 py-1 flex items-center gap-3">
         {showBack && <BackButton iconOnly className="h-10 w-10" />}
         <div className="min-w-0">
-          <h1 className="text-2xl font-black tracking-tight text-foreground uppercase italic leading-tight pr-1">
+          <h1 className="text-xl lg:text-2xl font-bold tracking-tight text-foreground leading-tight">
             {meta.title}
           </h1>
-          <p className="text-[13px] font-medium text-muted-foreground mt-0.5 truncate">
+          <p className="text-xs font-medium text-muted-foreground mt-0.5 truncate">
             {meta.subtitle}
           </p>
         </div>
@@ -55,7 +55,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
       <div className="flex items-center gap-2 shrink-0">
         <Link
           to="/live-match/active"
-          className="inline-flex items-center gap-2 h-10 px-4 rounded-xl border border-border bg-card hover:bg-muted transition-colors text-xs font-black uppercase tracking-wider text-foreground"
+          className="inline-flex items-center gap-2 h-9 px-3.5 rounded-xl border border-border bg-card hover:bg-muted transition-colors text-xs font-semibold text-foreground"
         >
           <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
           <Radio className="h-3.5 w-3.5 text-red-500 hidden xl:block" />
@@ -67,7 +67,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
             <Button
               size="sm"
               variant="outline"
-              className="h-9 rounded-xl font-black text-xs uppercase tracking-wider gap-1.5 border-border"
+              className="h-9 rounded-xl font-semibold text-xs gap-1.5 border-border"
             >
               <Plus className="h-3.5 w-3.5 text-sky-500" />
               New Tourney
@@ -97,7 +97,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
           </Link>
         ) : (
           <Link to="/login">
-            <Button size="sm" className="h-9 px-4 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white font-black text-xs uppercase tracking-wider">
+            <Button size="sm" className="h-9 px-4 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 text-white font-semibold text-xs">
               Login
             </Button>
           </Link>

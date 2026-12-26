@@ -8,6 +8,7 @@ import { TournamentAPI } from '@/services/api';
 import { showSuccess, showError } from '@/utils/toast';
 import { TournamentCardSkeleton } from '@/components/ui/skeleton-cards';
 import { TournamentCard, TournamentCardData } from '@/components/cards/TournamentCard';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 const STATUS_TABS = [
   { id: 'All', label: 'All' },
@@ -28,6 +29,7 @@ const Tournaments = () => {
   const [tourneys, setTourneys] = useState<TournamentCardData[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   const profile = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
   const currentUserId = profile?._id || '';
@@ -61,7 +63,6 @@ const Tournaments = () => {
   }, []);
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure? This will remove the tournament.')) return;
     try {
       await TournamentAPI.delete(id);
       showSuccess('Tournament Removed');
@@ -103,36 +104,36 @@ const Tournaments = () => {
   }, [query, tourneys, activeTab, categoryFilter, formatFilter, sortBy]);
 
   return (
-    <div className="min-h-screen bg-white pb-32 md:pb-12">
+    <div className="min-h-screen bg-background pb-32 md:pb-12">
       <Navbar />
       <main className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
         <div className="flex flex-col gap-5">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-1">
-              <h1 className="text-3xl md:text-4xl font-black text-[#0B1F3A] uppercase italic leading-none">
-                Global Circuits
+              <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground leading-tight">
+                Tournaments
               </h1>
-              <p className="text-xs font-black text-sky-600 uppercase tracking-[0.25em]">
-                Operational Registry Hub
+              <p className="text-sm font-medium text-muted-foreground">
+                Discover badminton circuits, check draws, and register directly.
               </p>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3 md:w-auto">
               <div className="relative md:w-96">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 pointer-events-none" />
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                 <input
                   placeholder="Search tournament, city, venue..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  className="w-full h-12 md:h-11 pl-12 pr-4 bg-white border-[1.5px] border-slate-300 dark:border-slate-600 rounded-xl font-semibold text-sm placeholder:text-slate-500 shadow-sm focus:border-sky-500 focus:ring-4 focus:ring-sky-500/20 outline-none transition-all"
+                  className="w-full h-11 pl-11 pr-4 bg-card border border-input rounded-xl font-medium text-sm text-foreground placeholder:text-muted-foreground focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 outline-none transition-colors"
                   aria-label="Search tournaments"
                 />
               </div>
               <Button
                 onClick={() => navigate('/tournaments/create')}
-                className="h-12 md:h-11 w-full sm:w-auto md:px-6 bg-[#0B1F3A] dark:bg-sky-500 text-white rounded-xl font-black text-xs uppercase tracking-wider gap-2 shadow-lg hover:bg-sky-500 transition-all active:scale-95 shrink-0"
+                className="h-11 w-full sm:w-auto md:px-5 bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-semibold text-sm gap-2 shrink-0"
               >
-                <Plus className="h-4 w-4" /> New Circuit
+                <Plus className="h-4 w-4" /> New Tournament
               </Button>
             </div>
           </div>
@@ -145,10 +146,10 @@ const Tournaments = () => {
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
-                    'px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-sm whitespace-nowrap',
+                    'px-4 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap border',
                     activeTab === tab.id
-                      ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white'
-                      : 'bg-white text-slate-600 dark:text-slate-300 border border-slate-200 hover:border-sky-500 hover:text-sky-600'
+                      ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white border-transparent'
+                      : 'bg-card text-muted-foreground border-border hover:border-sky-500/50 hover:text-foreground'
                   )}
                 >
                   {tab.label}
@@ -222,28 +223,40 @@ const Tournaments = () => {
                 canManage={isCreatorOf(t)}
                 onView={() => navigate(`/tournament/${t.id}`)}
                 onRegister={t.slug ? () => navigate(`/register/${t.slug}`) : undefined}
-                onDelete={() => handleDelete(t.id)}
+                onDelete={() => setDeleteTargetId(t.id)}
               />
             ))}
           </div>
         ) : (
-          <div className="app-card py-24 text-center space-y-4 border-2 border-dashed">
-            <Trophy className="h-12 w-12 text-muted-foreground/30 mx-auto" />
+          <div className="app-card py-20 text-center space-y-4 border border-dashed border-border">
+            <Trophy className="h-10 w-10 text-muted-foreground/40 mx-auto" />
             <div className="space-y-1">
-              <p className="text-sm font-black text-foreground uppercase italic">No tournaments found</p>
-              <p className="text-xs font-medium text-muted-foreground">
-                Try adjusting your search or filters, or create a new circuit.
+              <p className="text-base font-semibold text-foreground">No tournaments found</p>
+              <p className="text-sm text-muted-foreground">
+                Try adjusting your search or filters, or create a new tournament.
               </p>
             </div>
             <Button
               onClick={() => navigate('/tournaments/create')}
-              className="h-10 px-5 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-black uppercase tracking-wider gap-2"
+              className="h-10 px-5 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold gap-2"
             >
-              <Plus className="h-4 w-4" /> New Circuit
+              <Plus className="h-4 w-4" /> New Tournament
             </Button>
           </div>
         )}
       </main>
+
+      <ConfirmDialog
+        open={Boolean(deleteTargetId)}
+        onOpenChange={(open) => { if (!open) setDeleteTargetId(null); }}
+        title="Delete Tournament?"
+        description="This permanently removes the tournament and its registration roster. This action cannot be undone."
+        confirmLabel="Delete Tournament"
+        destructive
+        onConfirm={() => {
+          if (deleteTargetId) return handleDelete(deleteTargetId);
+        }}
+      />
     </div>
   );
 };

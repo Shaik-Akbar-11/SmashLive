@@ -235,25 +235,25 @@ const PlayerProfile = () => {
             </div>
 
             {/* Quick stats bar */}
-            <div className="app-card flex divide-x divide-slate-50">
+            <div className="app-card flex divide-x divide-border">
               <div className="flex-1 p-3 text-center">
-                <p className="text-[10px] font-black text-slate-300 uppercase">Matches</p>
-                <p className="text-sm font-black">{stats?.matchesPlayed ?? profileData?.matchesPlayed ?? 0}</p>
+                <p className="text-xs font-medium text-muted-foreground">Matches</p>
+                <p className="text-base font-bold text-foreground tabular-nums mt-0.5">{stats?.matchesPlayed ?? profileData?.matchesPlayed ?? 0}</p>
               </div>
               <div className="flex-1 p-3 text-center">
-                <p className="text-[10px] font-black text-slate-300 uppercase">Streak</p>
-                <p className={cn('text-sm font-black flex items-center justify-center gap-1', streak > 0 ? 'text-orange-500' : 'text-slate-400')}>
-                  <Flame className="h-3 w-3" />
+                <p className="text-xs font-medium text-muted-foreground">Streak</p>
+                <p className={cn('text-base font-bold tabular-nums flex items-center justify-center gap-1 mt-0.5', streak > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
+                  <Flame className="h-3.5 w-3.5" />
                   {streak >= 0 ? `${streak}W` : `${Math.abs(streak)}L`}
                 </p>
               </div>
               <div className="flex-1 p-3 text-center">
-                <p className="text-[10px] font-black text-slate-300 uppercase">Win Rate</p>
-                <p className="text-sm font-black text-sky-600">{winRate}</p>
+                <p className="text-xs font-medium text-muted-foreground">Win Rate</p>
+                <p className="text-base font-bold text-sky-600 dark:text-sky-400 tabular-nums mt-0.5">{winRate}</p>
               </div>
               <div className="flex-1 p-3 text-center">
-                <p className="text-[10px] font-black text-slate-300 uppercase">Followers</p>
-                <p className="text-sm font-black text-sky-500">{followersCount}</p>
+                <p className="text-xs font-medium text-muted-foreground">Followers</p>
+                <p className="text-base font-bold text-foreground tabular-nums mt-0.5">{followersCount}</p>
               </div>
             </div>
 

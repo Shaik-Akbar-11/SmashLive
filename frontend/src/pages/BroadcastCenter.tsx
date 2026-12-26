@@ -10,7 +10,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { TournamentAPI } from '@/services/api';
 import { showSuccess, showError } from '@/utils/toast';
-import { cn } from '@/lib/utils';
+import { cn, safeJsonParse } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 
@@ -37,7 +37,7 @@ const BroadcastCenter = () => {
   const [loading,     setLoading]       = useState(true);
   const [copied,      setCopied]        = useState<string | null>(null);
 
-  const profile = JSON.parse(localStorage.getItem('userProfile') || '{}');
+  const profile = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -92,26 +92,26 @@ const BroadcastCenter = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 md:pb-12">
+    <div className="min-h-screen bg-background text-foreground pb-20 md:pb-12">
       <Navbar />
 
       {/* Header */}
-      <div className="bg-white border-b border-slate-100 p-6 md:px-8 md:py-5">
+      <div className="bg-card border-b border-border p-5 md:px-8 md:py-5">
         <div className="w-full flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="bg-[#0B1F3A] p-2.5 rounded-xl text-sky-400">
-              <Radio className="h-6 w-6 animate-pulse" />
+          <div className="flex items-center gap-3.5">
+            <div className="bg-[#0B1F3A] p-2.5 rounded-xl text-sky-400 shrink-0">
+              <Radio className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-xl font-black tracking-tight uppercase italic text-[#0B1F3A]">Match Center</h1>
-              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                <Calendar className="h-3 w-3" /> {currentTime.toLocaleDateString()}
-                <span className="h-1 w-1 bg-slate-200 rounded-full" />
-                <Clock className="h-3 w-3" /> {currentTime.toLocaleTimeString()}
+              <h1 className="text-xl font-bold tracking-tight text-foreground">Match Center</h1>
+              <p className="text-xs font-medium text-muted-foreground flex items-center gap-2 tabular-nums">
+                <Calendar className="h-3.5 w-3.5" /> {currentTime.toLocaleDateString()}
+                <span className="h-1 w-1 bg-border rounded-full" />
+                <Clock className="h-3.5 w-3.5" /> {currentTime.toLocaleTimeString()}
               </p>
             </div>
           </div>
-          <Badge className="hidden md:inline-flex bg-sky-500/15 text-sky-600 dark:text-sky-400 border-none font-black text-[10px] uppercase tracking-widest px-3 py-1">
+          <Badge className="hidden md:inline-flex bg-sky-500/15 text-sky-700 dark:text-sky-300 border-none font-medium text-xs px-3 py-1">
             Studio Online
           </Badge>
         </div>
@@ -143,20 +143,20 @@ const BroadcastCenter = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Trophy className="h-4 w-4 text-sky-500" />
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#0B1F3A]">My Tournaments</span>
+              <span className="text-sm font-semibold text-foreground">My Tournaments</span>
             </div>
             <button onClick={() => navigate('/tournaments')}
-              className="text-[9px] font-black text-sky-500 uppercase tracking-widest flex items-center gap-1">
-              All <ChevronRight className="h-3 w-3" />
+              className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline flex items-center gap-0.5">
+              All <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
           {loading ? (
             <div className="py-8 flex justify-center"><Loader2 className="animate-spin text-sky-500 h-6 w-6" /></div>
           ) : myTourneys.length === 0 ? (
-            <div className="py-10 text-center border-2 border-dashed border-slate-200 rounded-3xl bg-white/50">
-              <Trophy className="h-8 w-8 text-slate-200 mx-auto mb-2" />
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">No tournaments yet</p>
+            <div className="py-10 text-center border border-dashed border-border rounded-2xl bg-card">
+              <Trophy className="h-7 w-7 text-muted-foreground/40 mx-auto mb-2" />
+              <p className="text-sm text-muted-foreground">No tournaments yet</p>
             </div>
           ) : (
             <>
@@ -171,67 +171,60 @@ const BroadcastCenter = () => {
                   && (t.participantCount || 0) >= 2;
 
                 return (
-                  <div key={tid} className="bg-white border border-slate-100 rounded-[2rem] p-5 shadow-sm space-y-4">
+                  <div key={tid} className="bg-card border border-border rounded-2xl p-4 space-y-3.5">
                     {/* Title row */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="space-y-1 flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <Badge className={cn('text-white border-none font-black text-[8px] uppercase px-2 h-5', STATUS_COLOR[t.status] || 'bg-slate-400')}>
+                          <Badge className={cn('text-white border-none font-medium text-xs px-2 h-5', STATUS_COLOR[t.status] || 'bg-slate-500')}>
                             {STATUS_LABEL[t.status] || t.status}
                           </Badge>
-                          <span className="text-[8px] font-black text-slate-300 uppercase">
+                          <span className="text-xs text-muted-foreground capitalize">
                             {t.format === 'round_robin' ? 'Round Robin' : 'Knockout'} · {t.category}
                           </span>
                         </div>
-                        <h3 className="font-black text-[#0B1F3A] uppercase italic text-sm leading-tight truncate">{t.name}</h3>
-                        <div className="flex items-center gap-3 text-[9px] font-bold text-slate-400 uppercase">
+                        <h3 className="font-semibold text-foreground text-sm leading-tight truncate">{t.name}</h3>
+                        <div className="flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
                           <span className="flex items-center gap-1">
-                            <Users className="h-3 w-3 text-sky-500" />
+                            <Users className="h-3.5 w-3.5 text-sky-500" />
                             {t.participantCount || 0} / {t.max_participants || '—'}
                           </span>
                           {t.start_date && (
                             <span className="flex items-center gap-1">
-                              <Calendar className="h-3 w-3 text-sky-500" /> {t.start_date}
+                              <Calendar className="h-3.5 w-3.5 text-sky-500" /> {t.start_date}
                             </span>
                           )}
                         </div>
                       </div>
-                      <button onClick={() => navigate(`/tournament/${tid}`)}
-                        className="h-10 w-10 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-400 hover:bg-[#0B1F3A] hover:text-white transition-all shrink-0">
+                      <button onClick={() => navigate(`/tournament/${tid}`)} aria-label={`Open ${t.name}`}
+                        className="h-9 w-9 rounded-lg bg-muted/50 border border-border flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors shrink-0">
                         <ChevronRight className="h-4 w-4" />
                       </button>
                     </div>
 
                     {/* Action row */}
-                    <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-50">
-                      {/* Copy registration link */}
+                    <div className="flex flex-wrap gap-2 pt-3 border-t border-border">
                       {canClose && (
                         <Button onClick={() => copyLink(t.slug, tid)} size="sm" variant="outline"
-                          className="h-9 rounded-xl font-black text-[9px] uppercase gap-1.5 border-slate-200 flex-1">
+                          className="h-9 rounded-lg font-medium text-xs gap-1.5 border-border flex-1">
                           {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                           {isCopied ? 'Copied' : 'Copy Entry Link'}
                         </Button>
                       )}
-
-                      {/* Close registration */}
                       {canClose && (
                         <Button onClick={() => handleCloseReg(tid)} size="sm" variant="outline"
-                          className="h-9 rounded-xl font-black text-[9px] uppercase gap-1.5 border-amber-200 text-amber-600 hover:bg-amber-50">
+                          className="h-9 rounded-lg font-medium text-xs gap-1.5 border-amber-500/30 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10">
                           <Lock className="h-3.5 w-3.5" /> Close Reg
                         </Button>
                       )}
-
-                      {/* Generate draw */}
                       {canDraw && (
                         <Button onClick={() => handleGenerateDraw(tid)} size="sm"
-                          className="h-9 rounded-xl bg-[#0B1F3A] text-white font-black text-[9px] uppercase gap-1.5 hover:bg-sky-500 transition-all">
+                          className="h-9 rounded-lg bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs gap-1.5 hover:bg-[#132d52] dark:hover:bg-sky-600 transition-colors">
                           <Shuffle className="h-3.5 w-3.5" /> Generate Draw
                         </Button>
                       )}
-
-                      {/* View roster */}
                       <Button onClick={() => navigate(`/tournament/${tid}`)} size="sm" variant="outline"
-                        className="h-9 rounded-xl font-black text-[9px] uppercase gap-1.5 border-slate-200 flex-1">
+                        className="h-9 rounded-lg font-medium text-xs gap-1.5 border-border flex-1">
                         <Users className="h-3.5 w-3.5" /> View Roster
                       </Button>
                     </div>
@@ -246,12 +239,12 @@ const BroadcastCenter = () => {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-border bg-muted/40">
-                      <th className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Tournament</th>
-                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Status</th>
-                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Format</th>
-                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-center">Entries</th>
-                      <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Start Date</th>
-                      <th className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-right">Controls</th>
+                      <th className="py-3.5 px-6 text-xs font-medium text-muted-foreground">Tournament</th>
+                      <th className="py-3.5 px-4 text-xs font-medium text-muted-foreground">Status</th>
+                      <th className="py-3.5 px-4 text-xs font-medium text-muted-foreground">Format</th>
+                      <th className="py-3.5 px-4 text-xs font-medium text-muted-foreground text-center">Entries</th>
+                      <th className="py-3.5 px-4 text-xs font-medium text-muted-foreground">Start Date</th>
+                      <th className="py-3.5 px-6 text-xs font-medium text-muted-foreground text-right">Controls</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -263,45 +256,45 @@ const BroadcastCenter = () => {
                       const canDraw = ['registration_open', 'registration_closed'].includes(t.status) && (t.participantCount || 0) >= 2;
                       return (
                         <tr key={tid} className="hover:bg-muted/40 transition-colors">
-                          <td className="py-4 px-6 font-black text-xs text-foreground uppercase italic">
-                            <button onClick={() => navigate(`/tournament/${tid}`)} className="hover:text-sky-500 transition-colors text-left">
+                          <td className="py-4 px-6 font-semibold text-sm text-foreground">
+                            <button onClick={() => navigate(`/tournament/${tid}`)} className="hover:text-sky-600 dark:hover:text-sky-400 transition-colors text-left">
                               {t.name}
                             </button>
                           </td>
                           <td className="py-4 px-4">
-                            <Badge className={cn('text-white border-none font-black text-[9px] uppercase px-2.5 h-6', STATUS_COLOR[t.status] || 'bg-slate-400')}>
+                            <Badge className={cn('text-white border-none font-medium text-xs px-2.5 h-6', STATUS_COLOR[t.status] || 'bg-slate-500')}>
                               {STATUS_LABEL[t.status] || t.status}
                             </Badge>
                           </td>
-                          <td className="py-4 px-4 text-[11px] font-bold text-muted-foreground uppercase">
+                          <td className="py-4 px-4 text-xs text-muted-foreground capitalize">
                             {t.format === 'round_robin' ? 'Round Robin' : 'Knockout'} · {t.category}
                           </td>
-                          <td className="py-4 px-4 text-center text-xs font-black text-foreground">
+                          <td className="py-4 px-4 text-center text-sm font-medium text-foreground tabular-nums">
                             {t.participantCount || 0} / {t.max_participants || '—'}
                           </td>
-                          <td className="py-4 px-4 text-xs font-medium text-muted-foreground">
+                          <td className="py-4 px-4 text-xs text-muted-foreground">
                             {t.start_date || '—'}
                           </td>
                           <td className="py-4 px-6 text-right">
                             <div className="inline-flex items-center gap-2">
                               {canClose && (
-                                <Button onClick={() => copyLink(t.slug, tid)} size="sm" variant="outline" className="h-8 rounded-lg font-black text-[9px] uppercase gap-1 border-border">
-                                  {isCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                                <Button onClick={() => copyLink(t.slug, tid)} size="sm" variant="outline" className="h-8 rounded-lg font-medium text-xs gap-1 border-border">
+                                  {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                                   {isCopied ? 'Copied' : 'Link'}
                                 </Button>
                               )}
                               {canClose && (
-                                <Button onClick={() => handleCloseReg(tid)} size="sm" variant="outline" className="h-8 rounded-lg font-black text-[9px] uppercase gap-1 border-amber-200 text-amber-600 hover:bg-amber-50">
-                                  <Lock className="h-3 w-3" /> Close
+                                <Button onClick={() => handleCloseReg(tid)} size="sm" variant="outline" className="h-8 rounded-lg font-medium text-xs gap-1 border-amber-500/30 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10">
+                                  <Lock className="h-3.5 w-3.5" /> Close
                                 </Button>
                               )}
                               {canDraw && (
-                                <Button onClick={() => handleGenerateDraw(tid)} size="sm" className="h-8 rounded-lg bg-[#0B1F3A] dark:bg-sky-500 text-white font-black text-[9px] uppercase gap-1">
-                                  <Shuffle className="h-3 w-3" /> Draw
+                                <Button onClick={() => handleGenerateDraw(tid)} size="sm" className="h-8 rounded-lg bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs gap-1">
+                                  <Shuffle className="h-3.5 w-3.5" /> Draw
                                 </Button>
                               )}
-                              <Button onClick={() => navigate(`/tournament/${tid}`)} size="sm" variant="outline" className="h-8 rounded-lg font-black text-[9px] uppercase gap-1 border-border">
-                                <Users className="h-3 w-3" /> Roster
+                              <Button onClick={() => navigate(`/tournament/${tid}`)} size="sm" variant="outline" className="h-8 rounded-lg font-medium text-xs gap-1 border-border">
+                                <Users className="h-3.5 w-3.5" /> Roster
                               </Button>
                             </div>
                           </td>

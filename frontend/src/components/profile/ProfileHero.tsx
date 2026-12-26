@@ -27,7 +27,7 @@ interface ProfileHeroProps {
   isOwnProfile?: boolean;
 }
 
-const ProfileHero = ({ profile, isOwnProfile }: ProfileHeroProps) => {
+const ProfileHero: React.FC<ProfileHeroProps> = ({ profile, isOwnProfile }) => {
   const navigate = useNavigate();
 
   const handleSignOut = async () => {
@@ -35,45 +35,57 @@ const ProfileHero = ({ profile, isOwnProfile }: ProfileHeroProps) => {
     navigate('/');
   };
 
-  const name = profile?.name || "Athlete";
+  const name = profile?.name || 'Athlete';
   const smashId = profile?.smash_id || profile?.smashId || '';
-  const country = profile?.country || "India";
-  const state = profile?.state || "Regional";
+  const country = profile?.country || 'India';
+  const state = profile?.state || 'Regional';
+  const played = profile?.matchesPlayed ?? 0;
+  const won = profile?.matchesWon ?? 0;
+  const computedWinRate =
+    profile?.winRate ?? (played > 0 ? `${Math.round((won / played) * 100)}%` : '0%');
 
   return (
-    <div className="bg-card rounded-2xl border border-border p-5 space-y-6 shadow-sm">
+    <div className="bg-card rounded-2xl border border-border p-5 space-y-5">
       <div className="flex items-start gap-4">
-        <div className="h-20 w-20 rounded-full p-1 bg-gradient-to-br from-[#0B1F3A] to-sky-500 shadow-lg shrink-0">
-          <div className="h-full w-full rounded-full bg-muted border-2 border-background overflow-hidden flex items-center justify-center">
+        <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-full bg-[#0B1F3A] dark:bg-sky-500/20 border-2 border-border overflow-hidden flex items-center justify-center shrink-0">
           {profile?.image || profile?.avatar ? (
-              <img src={profile.image || profile.avatar} className="w-full h-full object-cover" alt="" />
-            ) : (
-              <span className="text-[20px] font-black text-foreground">{name[0]?.toUpperCase()}</span>
-            )}
-          </div>
+            <img src={profile.image || profile.avatar} className="w-full h-full object-cover" alt={name} />
+          ) : (
+            <span className="text-xl font-bold text-white dark:text-sky-300">
+              {name[0]?.toUpperCase() || 'A'}
+            </span>
+          )}
         </div>
 
-        <div className="flex-1 space-y-1.5 pt-1">
-          <div className="flex items-center justify-between">
-            <h1 className="uppercase italic leading-none">{name}</h1>
-          </div>
-          <p className="text-sky-600 font-mono text-[10px] font-black uppercase tracking-widest italic">{smashId}</p>
-          <div className="flex items-center gap-3 text-[11px] font-bold text-muted-foreground uppercase tracking-tight">
-            <span className="flex items-center gap-1"><Flag className="h-3 w-3 text-sky-500" /> {country}</span>
-            <span className="flex items-center gap-1"><MapPin className="h-3 w-3 text-sky-500" /> {state}</span>
+        <div className="flex-1 min-w-0 space-y-1 pt-0.5">
+          <h1 className="text-xl font-bold tracking-tight text-foreground leading-tight truncate">
+            {name}
+          </h1>
+          {smashId && (
+            <p className="text-sky-600 dark:text-sky-400 font-mono text-xs font-semibold">
+              {smashId}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1">
+              <Flag className="h-3.5 w-3.5 text-sky-500 shrink-0" /> {country}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <MapPin className="h-3.5 w-3.5 text-sky-500 shrink-0" /> {state}
+            </span>
           </div>
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2 border-y border-border py-4">
         {[
-          { label: 'Rank',     val: profile?.rank     ?? profile?.rankingPoints ?? '—',  color: 'text-foreground' },
-          { label: 'Win Rate', val: profile?.winRate  ?? (profile?.matchesPlayed > 0 ? `${Math.round((profile.matchesWon / profile.matchesPlayed) * 100)}%` : '0%'), color: 'text-sky-600' },
-          { label: 'Points',   val: profile?.rankingPoints ?? profile?.points ?? 0, color: 'text-foreground' },
-        ].map((s, i) => (
-          <div key={i} className="text-center">
-            <p className="text-[9px] font-black text-muted-foreground uppercase tracking-widest mb-0.5">{s.label}</p>
-            <p className={cn("text-[16px] font-black italic", s.color)}>{s.val}</p>
+          { label: 'Rank', val: profile?.rank ?? '—', color: 'text-foreground' },
+          { label: 'Win Rate', val: computedWinRate, color: 'text-sky-600 dark:text-sky-400' },
+          { label: 'Points', val: profile?.rankingPoints ?? profile?.points ?? 0, color: 'text-foreground' },
+        ].map((s) => (
+          <div key={s.label} className="text-center">
+            <p className="text-xs font-medium text-muted-foreground mb-0.5">{s.label}</p>
+            <p className={cn('text-lg font-bold tabular-nums leading-tight', s.color)}>{s.val}</p>
           </div>
         ))}
       </div>
@@ -89,15 +101,27 @@ const ProfileHero = ({ profile, isOwnProfile }: ProfileHeroProps) => {
             if (ok) showSuccess('Profile link copied!');
             else showError('Unable to copy link');
           }}
-          variant="outline" className="flex-1 h-9 rounded-lg border-border text-[11px] font-black uppercase">
+          variant="outline"
+          className="flex-1 h-10 rounded-xl border-border text-xs font-semibold"
+        >
           <Share2 className="mr-2 h-3.5 w-3.5" /> Share
         </Button>
         {isOwnProfile && (
           <>
             <Link to="/player/edit" className="flex-1">
-              <Button variant="outline" className="w-full h-9 rounded-lg border-border text-[11px] font-black uppercase"><Edit3 className="mr-2 h-3.5 w-3.5" /> Edit</Button>
+              <Button variant="outline" className="w-full h-10 rounded-xl border-border text-xs font-semibold">
+                <Edit3 className="mr-2 h-3.5 w-3.5" /> Edit
+              </Button>
             </Link>
-            <Button onClick={handleSignOut} variant="ghost" className="h-9 w-9 p-0 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"><LogOut className="h-4 w-4" /></Button>
+            <Button
+              onClick={handleSignOut}
+              variant="ghost"
+              aria-label="Sign out"
+              title="Sign out"
+              className="h-10 w-10 p-0 rounded-xl text-red-500 hover:bg-red-500/10"
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
           </>
         )}
       </div>

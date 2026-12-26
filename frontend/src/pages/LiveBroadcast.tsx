@@ -129,60 +129,60 @@ const LiveBroadcast = () => {
   // Keep loading guard strictly AFTER all hooks
   if (loading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-slate-50">
+      <div className="h-screen flex items-center justify-center bg-background">
         <Loader2 className="animate-spin text-sky-500 h-10 w-10" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-[#0B1F3A] pb-32 md:pb-12">
+    <div className="min-h-screen bg-background text-foreground pb-32 md:pb-12">
       <Navbar />
 
       {/* Header */}
-      <div className="bg-white border-b border-slate-100 py-5 px-4 sm:px-6 lg:px-8 xl:px-10">
+      <div className="bg-card border-b border-border py-5 px-4 sm:px-6 lg:px-8 xl:px-10">
         <div className="w-full space-y-4">
         <div className="flex items-center justify-between">
-          <Button onClick={goBack} variant="ghost" className="h-9 px-3 font-black text-[9px] uppercase tracking-widest border bg-white rounded-xl md:hidden">
-            <ChevronLeft className="mr-1 h-3 w-3" /> Back
+          <Button onClick={goBack} variant="outline" className="h-9 px-3 font-semibold text-xs rounded-lg md:hidden">
+            <ChevronLeft className="mr-1 h-3.5 w-3.5" /> Back
           </Button>
           <div className="flex items-center gap-2">
-            <div className={cn('h-2 w-2 rounded-full', connected ? 'bg-green-500 animate-pulse' : 'bg-slate-300')} />
-            <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+            <div className={cn('h-2 w-2 rounded-full', connected ? 'bg-emerald-500 animate-pulse' : 'bg-muted-foreground/40')} />
+            <span className="text-xs font-medium text-muted-foreground">
               {connected ? 'Live' : 'Connecting...'}
             </span>
           </div>
         </div>
 
-        <div className="space-y-1">
-          <h1 className="text-xl font-black tracking-tight uppercase italic flex items-center gap-3">
-            <Trophy className="h-5 w-5 text-sky-500" />
-            {matchData?.name || 'Live Match'}
+        <div className="space-y-1.5">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight flex items-center gap-2.5 text-foreground">
+            <Trophy className="h-5 w-5 text-sky-500 shrink-0" />
+            <span className="truncate">{matchData?.name || 'Live Match'}</span>
           </h1>
-          <div className="flex items-center gap-3 text-[8px] font-bold text-slate-400 uppercase tracking-widest">
+          <div className="flex items-center gap-2.5 text-xs font-medium text-muted-foreground">
             <span>Court {matchData?.court || '--'}</span>
-            <span className="h-1 w-1 bg-slate-200 rounded-full" />
-            <span className={cn(isDone ? 'text-slate-700 font-black' : 'text-red-500 animate-pulse')}>
-              {isDone ? '✓ MATCH ENDED' : 'LIVE BROADCAST'}
+            <span className="h-1 w-1 bg-border rounded-full" />
+            <span className={cn('font-semibold', isDone ? 'text-foreground' : 'text-red-500')}>
+              {isDone ? 'Match ended' : 'Live broadcast'}
             </span>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2.5">
           {isCreator && !isDone && (
             <Button
               onClick={() => navigate(`/scoring/${id}`)}
-              className="flex-1 min-w-[130px] h-11 rounded-2xl bg-[#0B1F3A] text-white font-black text-[10px] uppercase tracking-wider gap-2 border-none hover:bg-sky-500 transition-all"
+              className="flex-1 min-w-[130px] h-10 rounded-lg bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs gap-2 hover:bg-[#132d52] dark:hover:bg-sky-600 transition-colors"
             >
-              <Zap className="h-4 w-4 fill-current" /> Score Match
+              <Zap className="h-4 w-4" /> Score Match
             </Button>
           )}
           <Button
             onClick={() => setIsFollowing(f => !f)}
             variant="outline"
             className={cn(
-              'flex-1 min-w-[110px] h-11 rounded-2xl text-[10px] font-black uppercase tracking-wider gap-2',
-              isFollowing ? 'bg-sky-500 text-white border-none shadow-md' : 'border-slate-200'
+              'flex-1 min-w-[110px] h-10 rounded-lg text-xs font-semibold gap-2',
+              isFollowing ? 'bg-sky-500 hover:bg-sky-600 text-white border-sky-500' : 'border-border'
             )}
           >
             {isFollowing ? <Check className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
@@ -190,7 +190,13 @@ const LiveBroadcast = () => {
           </Button>
           <Button
             onClick={() => setShowCardModal(true)}
-            className="flex-1 min-w-[130px] h-11 rounded-2xl bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 text-white font-black text-[10px] uppercase tracking-wider gap-2 border-none"
+            variant={isCreator && !isDone ? 'outline' : 'default'}
+            className={cn(
+              'flex-1 min-w-[130px] h-10 rounded-lg font-semibold text-xs gap-2',
+              isCreator && !isDone
+                ? 'border-border'
+                : 'bg-[#0B1F3A] dark:bg-sky-500 hover:bg-[#132d52] dark:hover:bg-sky-600 text-white'
+            )}
           >
             <Sparkles className="h-4 w-4" /> Result Card
           </Button>
@@ -203,7 +209,7 @@ const LiveBroadcast = () => {
               const text = `🏸 LIVE: ${matchData?.name || 'SmashLive Match'}\n${p1} ${sc[0]}-${sc[1]} ${p2}\nWatch live: ${url}`;
               window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
             }}
-            className="flex-1 min-w-[110px] h-11 rounded-2xl bg-green-500 hover:bg-green-600 text-white font-black text-[10px] uppercase tracking-wider gap-2 border-none"
+            className="flex-1 min-w-[110px] h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs gap-2"
           >
             <MessageCircle className="h-4 w-4" /> Share
           </Button>
@@ -225,22 +231,22 @@ const LiveBroadcast = () => {
 
         {/* Game score history */}
         {gameScores.length > 0 && (
-          <section className="space-y-2">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">
+          <section className="space-y-2.5">
+            <p className="text-xs font-semibold text-muted-foreground px-0.5">
               {isDone ? 'Final Scores' : 'Game Scores'}
             </p>
-            <div className="flex gap-2 flex-wrap">
+            <div className="flex gap-2.5 flex-wrap">
               {gameScores.map((g: any, i: number) => {
                 const diff = Math.abs(g.scoreA - g.scoreB);
                 const aWon = g.scoreA > g.scoreB;
                 return (
-                  <div key={i} className="bg-white border border-slate-100 rounded-xl px-4 py-2 shadow-sm space-y-0.5">
-                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Game {i + 1}</p>
-                    <div className="flex items-center gap-2">
-                      <span className={`text-sm font-black ${aWon ? 'text-sky-600' : 'text-slate-400'}`}>{g.scoreA}</span>
-                      <span className="text-[10px] font-black text-slate-200">-</span>
-                      <span className={`text-sm font-black ${!aWon ? 'text-sky-600' : 'text-slate-400'}`}>{g.scoreB}</span>
-                      {isDone && <span className="text-[8px] font-black text-slate-300 uppercase ml-1">(+{diff})</span>}
+                  <div key={i} className="bg-card border border-border rounded-xl px-4 py-2.5 space-y-0.5">
+                    <p className="text-xs font-medium text-muted-foreground">Game {i + 1}</p>
+                    <div className="flex items-center gap-1.5 tabular-nums">
+                      <span className={cn('text-sm font-bold', aWon ? 'text-sky-600 dark:text-sky-400' : 'text-muted-foreground')}>{g.scoreA}</span>
+                      <span className="text-xs text-muted-foreground/60">–</span>
+                      <span className={cn('text-sm font-bold', !aWon ? 'text-sky-600 dark:text-sky-400' : 'text-muted-foreground')}>{g.scoreB}</span>
+                      {isDone && <span className="text-xs font-medium text-muted-foreground ml-1">(+{diff})</span>}
                     </div>
                   </div>
                 );
@@ -251,12 +257,12 @@ const LiveBroadcast = () => {
 
         {/* Winner banner */}
         {isDone && matchData?.winner && (
-          <section className="bg-yellow-50 border border-yellow-200 rounded-3xl p-5 text-center space-y-1">
-            <Trophy className="h-8 w-8 text-yellow-500 mx-auto" />
-            <p className="font-black text-[#0B1F3A] text-lg uppercase italic">
-              {matchData.winner === 1 ? p1Name : p2Name} Wins!
+          <section className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 text-center space-y-1.5">
+            <Trophy className="h-7 w-7 text-amber-500 mx-auto" />
+            <p className="font-bold text-foreground text-lg">
+              {matchData.winner === 1 ? p1Name : p2Name} Wins
             </p>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+            <p className="text-xs font-medium text-muted-foreground tabular-nums">
               {setsWon[0]}–{setsWon[1]} in games
             </p>
           </section>
@@ -264,7 +270,7 @@ const LiveBroadcast = () => {
 
         {/* Disconnected / stale-score warning */}
         {!connected && !isDone && (
-          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-center gap-2.5 text-xs font-medium text-amber-800 dark:text-amber-300">
             <WifiOff className="h-4 w-4 shrink-0" />
             <span>Disconnected — displayed score may be outdated until connection resumes.</span>
           </div>
@@ -272,9 +278,9 @@ const LiveBroadcast = () => {
 
         {/* Commentary & Score Progression (responsive desktop 2-col layout) */}
         <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          <div className="xl:col-span-7 space-y-4">
-            <h2 className="text-[13px] font-black uppercase italic flex items-center gap-2 px-1">
-              <Zap className="h-4 w-4 text-sky-500 fill-current" /> Match Commentary
+          <div className="xl:col-span-7 space-y-3">
+            <h2 className="text-sm font-semibold text-foreground flex items-center gap-2 px-0.5">
+              <Zap className="h-4 w-4 text-sky-500" /> Match Commentary
             </h2>
             <CommentaryFeed
               events={intel.commentary}
@@ -284,8 +290,8 @@ const LiveBroadcast = () => {
             />
           </div>
 
-          <div className="xl:col-span-5 space-y-4">
-            <h2 className="text-[13px] font-black uppercase italic flex items-center gap-2 px-1">
+          <div className="xl:col-span-5 space-y-3">
+            <h2 className="text-sm font-semibold text-foreground flex items-center gap-2 px-0.5">
               <Activity className="h-4 w-4 text-sky-500" /> Flow &amp; Momentum
             </h2>
             <ScoreProgressionChart
@@ -298,8 +304,8 @@ const LiveBroadcast = () => {
         </section>
 
         {/* Stats */}
-        <section className="space-y-4">
-          <h2 className="text-[13px] font-black uppercase italic flex items-center gap-2 px-1">
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold text-foreground flex items-center gap-2 px-0.5">
             <Activity className="h-4 w-4 text-sky-500" /> Match Intelligence
           </h2>
           <MatchStatGrid stats={intel.stats} />

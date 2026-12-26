@@ -115,15 +115,15 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
-            <h2 className="text-2xl lg:text-3xl font-black text-foreground tracking-tight uppercase italic leading-none">
-              Hello, {firstName}! 🔥
+            <h2 className="text-2xl lg:text-3xl font-bold text-foreground tracking-tight leading-none">
+              Hello, {firstName}
             </h2>
-            <Badge className="bg-sky-500 text-white border-none text-[10px] font-black h-6 uppercase rounded-full px-3">
+            <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 border-none text-xs font-medium h-6 rounded-full px-2.5">
               Active
             </Badge>
           </div>
-          <p className="text-xs font-medium text-muted-foreground">
-            Your real-time badminton command center — ratings, live courts, circuits & recent results.
+          <p className="text-sm text-muted-foreground">
+            Your real-time badminton command center — ratings, live courts, circuits &amp; recent results.
           </p>
         </div>
 
@@ -131,7 +131,7 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
           <Button
             variant="outline"
             onClick={() => navigate('/broadcast/center')}
-            className="h-10 rounded-xl font-black text-[11px] uppercase tracking-wider gap-2 border-border"
+            className="h-10 rounded-xl font-semibold text-xs gap-2 border-border"
           >
             <Radio className="h-4 w-4 text-sky-500" />
             Studio
@@ -139,14 +139,14 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
           <Button
             variant="outline"
             onClick={() => navigate('/tournaments/create')}
-            className="h-10 rounded-xl font-black text-[11px] uppercase tracking-wider gap-2 border-border"
+            className="h-10 rounded-xl font-semibold text-xs gap-2 border-border"
           >
             <Plus className="h-4 w-4 text-amber-500" />
             New Tournament
           </Button>
           <Button
             onClick={() => navigate('/live-match/create')}
-            className="h-10 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 text-white font-black text-[11px] uppercase tracking-wider gap-2 shadow-sm"
+            className="h-10 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 hover:bg-[#132d52] dark:hover:bg-sky-600 text-white font-semibold text-xs gap-2"
           >
             <Swords className="h-4 w-4" />
             Start Match
@@ -173,12 +173,12 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
               className="app-card p-4 lg:p-5 flex flex-col justify-between gap-2"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                <span className="text-xs font-medium text-muted-foreground">
                   {kpi.label}
                 </span>
                 <kpi.icon className={cn('h-4 w-4', kpi.accent)} />
               </div>
-              <p className={cn('text-3xl font-black leading-none tracking-tight', kpi.accent)}>
+              <p className={cn('text-3xl font-bold leading-none tracking-tight tabular-nums', kpi.accent)}>
                 {kpi.val}
               </p>
             </div>
@@ -189,14 +189,14 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
               className="app-card p-4 lg:p-5 flex flex-col justify-between gap-2 bg-muted/40"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                <span className="text-xs font-medium text-muted-foreground">
                   {kpi.label}
                 </span>
                 <kpi.icon className="h-4 w-4 text-sky-500" />
               </div>
               <div className="flex items-baseline gap-2">
-                <p className="text-2xl font-black leading-none text-foreground">{kpi.val}</p>
-                <span className="text-[9px] font-bold uppercase text-muted-foreground">Network</span>
+                <p className="text-2xl font-bold leading-none text-foreground tabular-nums">{kpi.val}</p>
+                <span className="text-xs text-muted-foreground">Network</span>
               </div>
             </div>
           ))}
@@ -211,19 +211,19 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
           <div className="app-card overflow-hidden">
             <div className="px-6 py-4 border-b border-border flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-red-500 animate-pulse" />
-                <h3 className="text-sm font-black uppercase italic text-foreground tracking-wide">
+                <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
+                <h3 className="text-sm font-semibold text-foreground">
                   Live Now
                 </h3>
-                <Badge variant="secondary" className="text-[9px] font-black uppercase">
-                  {matches.length} Active
+                <Badge variant="secondary" className="text-xs font-medium tabular-nums">
+                  {matches.length} active
                 </Badge>
               </div>
               <Link
                 to="/live-match/active"
-                className="text-[11px] font-black text-sky-500 hover:text-sky-600 uppercase tracking-wider inline-flex items-center gap-1"
+                className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline inline-flex items-center gap-1"
               >
-                View All <ArrowUpRight className="h-3.5 w-3.5" />
+                View all <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </div>
 
@@ -236,19 +236,19 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-border bg-muted/40">
-                      <th className="py-3 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                      <th className="py-3 px-6 text-xs font-medium text-muted-foreground">
                         Match
                       </th>
-                      <th className="py-3 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                      <th className="py-3 px-4 text-xs font-medium text-muted-foreground">
                         Matchup
                       </th>
-                      <th className="py-3 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                      <th className="py-3 px-4 text-xs font-medium text-muted-foreground">
                         Location
                       </th>
-                      <th className="py-3 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-center">
+                      <th className="py-3 px-4 text-xs font-medium text-muted-foreground text-center">
                         Score
                       </th>
-                      <th className="py-3 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-right">
+                      <th className="py-3 px-6 text-xs font-medium text-muted-foreground text-right">
                         Action
                       </th>
                     </tr>
@@ -270,42 +270,42 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
                         >
                           <td className="py-4 px-6">
                             <div className="flex items-center gap-2">
-                              <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse shrink-0" />
+                              <span className="h-2 w-2 rounded-full bg-red-500 shrink-0" />
                               <div>
-                                <p className="text-xs font-black text-foreground uppercase truncate max-w-[160px]">
+                                <p className="text-sm font-semibold text-foreground truncate max-w-[180px]">
                                   {match.name || 'Friendly Match'}
                                 </p>
-                                <p className="text-[10px] font-bold text-muted-foreground uppercase">
+                                <p className="text-xs text-muted-foreground capitalize">
                                   {match.category || 'Live'}{isMyMatch ? ' · You' : ''}
                                 </p>
                               </div>
                             </div>
                           </td>
                           <td className="py-4 px-4">
-                            <p className="text-xs font-black text-foreground uppercase group-hover:text-sky-500 transition-colors">
-                              {p1} <span className="text-muted-foreground font-bold mx-1">vs</span> {p2}
+                            <p className="text-sm font-medium text-foreground group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                              {p1} <span className="text-muted-foreground font-normal mx-1">vs</span> {p2}
                             </p>
                           </td>
                           <td className="py-4 px-4">
                             {location ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
-                                <MapPin className="h-3 w-3 text-sky-500" />
+                              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                <MapPin className="h-3.5 w-3.5 text-sky-500" />
                                 {location}
                               </span>
                             ) : (
-                              <span className="text-[11px] text-muted-foreground/60">—</span>
+                              <span className="text-xs text-muted-foreground/60">—</span>
                             )}
                           </td>
                           <td className="py-4 px-4 text-center">
-                            <span className="inline-flex items-center justify-center bg-[#0B1F3A] text-sky-400 font-mono font-black text-sm px-3.5 py-1.5 rounded-lg min-w-[64px]">
-                              {score[0]}-{score[1]}
+                            <span className="inline-flex items-center justify-center bg-[#0B1F3A] text-sky-400 font-mono font-bold text-sm tabular-nums px-3 py-1 rounded-lg min-w-[60px]">
+                              {score[0]}–{score[1]}
                             </span>
                           </td>
                           <td className="py-4 px-6 text-right">
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-8 rounded-lg text-[10px] font-black uppercase tracking-wider border-border"
+                              className="h-8 rounded-lg text-xs font-medium border-border"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 navigate(link);
@@ -322,14 +322,14 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
               </div>
             ) : (
               <div className="py-12 text-center">
-                <Radio className="h-8 w-8 text-muted-foreground/30 mx-auto mb-2" />
-                <p className="text-xs font-black text-muted-foreground uppercase tracking-wider italic">
+                <Radio className="h-7 w-7 text-muted-foreground/40 mx-auto mb-2" />
+                <p className="text-sm text-muted-foreground">
                   No active matches in network
                 </p>
                 <Button
                   size="sm"
                   onClick={() => navigate('/live-match/create')}
-                  className="mt-4 h-9 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-[10px] font-black uppercase"
+                  className="mt-4 h-9 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-semibold"
                 >
                   Start a Match
                 </Button>
@@ -342,15 +342,15 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
             <div className="px-6 py-4 border-b border-border flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Activity className="h-4 w-4 text-sky-500" />
-                <h3 className="text-sm font-black uppercase italic text-foreground tracking-wide">
+                <h3 className="text-sm font-semibold text-foreground">
                   Recent Results
                 </h3>
               </div>
               <Link
                 to="/smashed"
-                className="text-[11px] font-black text-sky-500 hover:text-sky-600 uppercase tracking-wider inline-flex items-center gap-1"
+                className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline inline-flex items-center gap-1"
               >
-                View Archive <ArrowUpRight className="h-3.5 w-3.5" />
+                View archive <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </div>
 
@@ -359,16 +359,16 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-border bg-muted/40">
-                      <th className="py-3 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                      <th className="py-3 px-6 text-xs font-medium text-muted-foreground">
                         Matchup
                       </th>
-                      <th className="py-3 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                      <th className="py-3 px-4 text-xs font-medium text-muted-foreground">
                         Winner
                       </th>
-                      <th className="py-3 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                      <th className="py-3 px-4 text-xs font-medium text-muted-foreground">
                         Game Scores
                       </th>
-                      <th className="py-3 px-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground text-right">
+                      <th className="py-3 px-6 text-xs font-medium text-muted-foreground text-right">
                         Scorecard
                       </th>
                     </tr>
@@ -387,18 +387,18 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
                           className="hover:bg-muted/50 cursor-pointer transition-colors group"
                         >
                           <td className="py-3.5 px-6">
-                            <p className="text-xs font-black text-foreground uppercase group-hover:text-sky-500 transition-colors">
-                              {p1} <span className="text-muted-foreground font-bold mx-1">vs</span> {p2}
+                            <p className="text-sm font-medium text-foreground group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                              {p1} <span className="text-muted-foreground font-normal mx-1">vs</span> {p2}
                             </p>
                           </td>
                           <td className="py-3.5 px-4">
-                            <span className="inline-flex items-center gap-1.5 text-xs font-black text-amber-600 dark:text-amber-400 uppercase">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
                               <Trophy className="h-3.5 w-3.5" />
                               {winner}
                             </span>
                           </td>
                           <td className="py-3.5 px-4">
-                            <span className="font-mono text-xs font-bold text-foreground">
+                            <span className="font-mono text-xs font-medium text-foreground tabular-nums">
                               {games || '—'}
                             </span>
                           </td>
@@ -406,7 +406,7 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="h-8 text-[10px] font-black uppercase text-sky-500 hover:text-sky-600"
+                              className="h-8 text-xs font-medium text-sky-600 dark:text-sky-400"
                             >
                               Open <ChevronRight className="h-3.5 w-3.5 ml-0.5" />
                             </Button>
@@ -419,7 +419,7 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
               </div>
             ) : (
               <div className="py-10 text-center">
-                <p className="text-xs font-black text-muted-foreground uppercase tracking-wider italic">
+                <p className="text-sm text-muted-foreground">
                   No completed matches yet
                 </p>
               </div>
@@ -431,7 +431,7 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
         <div className="col-span-12 xl:col-span-4 space-y-6">
           {/* Quick Actions 2x2 */}
           <div className="app-card p-5 space-y-4">
-            <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground">
+            <h3 className="text-xs font-semibold text-muted-foreground">
               Quick Actions
             </h3>
             <div className="grid grid-cols-2 gap-3">
@@ -443,15 +443,15 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
                 >
                   <div
                     className={cn(
-                      'h-10 w-10 rounded-xl flex items-center justify-center mb-3 transition-transform group-hover:scale-105',
+                      'h-10 w-10 rounded-lg flex items-center justify-center mb-2.5 transition-transform group-hover:scale-105',
                       action.bg,
                       action.color
                     )}
                   >
                     <action.icon className="h-5 w-5" />
                   </div>
-                  <p className="text-xs font-black uppercase text-foreground">{action.label}</p>
-                  <p className="text-[10px] font-medium text-muted-foreground mt-0.5">
+                  <p className="text-sm font-semibold text-foreground">{action.label}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
                     {action.desc}
                   </p>
                 </button>
@@ -462,12 +462,12 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
           {/* Featured Circuits */}
           <div className="app-card overflow-hidden">
             <div className="px-5 py-4 border-b border-border flex items-center justify-between">
-              <h3 className="text-sm font-black uppercase italic text-foreground flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
                 <Trophy className="h-4 w-4 text-amber-500" /> Featured Circuits
               </h3>
               <Link
                 to="/tournaments"
-                className="text-[10px] font-black text-sky-500 hover:text-sky-600 uppercase tracking-wider"
+                className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline"
               >
                 All
               </Link>
@@ -481,14 +481,14 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
                     className="flex items-center justify-between gap-3 px-5 py-3.5 hover:bg-muted/50 transition-colors group"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="h-10 w-10 rounded-xl bg-[#0B1F3A] flex items-center justify-center text-sky-400 shrink-0">
-                        <Trophy className="h-5 w-5" />
+                      <div className="h-9 w-9 rounded-lg bg-[#0B1F3A] flex items-center justify-center text-sky-400 shrink-0">
+                        <Trophy className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-black uppercase italic text-foreground truncate group-hover:text-sky-500 transition-colors">
+                        <p className="text-sm font-semibold text-foreground truncate group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
                           {t.name}
                         </p>
-                        <p className="text-[10px] font-bold text-muted-foreground uppercase truncate">
+                        <p className="text-xs text-muted-foreground capitalize truncate">
                           {t.city || '—'} · {t.status?.replace(/_/g, ' ') || 'Open'}
                         </p>
                       </div>
@@ -498,7 +498,7 @@ export const CourtDesktopView: React.FC<CourtViewProps> = ({
                 ))
               ) : (
                 <div className="py-10 text-center">
-                  <p className="text-xs font-black text-muted-foreground uppercase italic">
+                  <p className="text-sm text-muted-foreground">
                     No circuits found
                   </p>
                 </div>

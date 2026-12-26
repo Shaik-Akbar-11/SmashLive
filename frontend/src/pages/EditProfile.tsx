@@ -12,6 +12,7 @@ import { AuthService } from '@/services/auth.service';
 import { safeJsonParse } from '@/lib/utils';
 import { INDIAN_STATES, STATE_DISTRICTS } from '@/data/locations';
 import EntitySearch from '@/components/ui/EntitySearch';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 const LEVELS = ['beginner', 'intermediate', 'advanced', 'professional'];
 const CATEGORIES = ["Men's Singles", "Women's Singles", "Men's Doubles", "Women's Doubles", "Mixed Doubles"];
@@ -21,6 +22,7 @@ const EditProfile = () => {
   const goBack   = useSmartBack('/player/me');
   const [loading, setLoading] = useState(false);
   const [privacyBusy, setPrivacyBusy] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [avatar, setAvatar] = useState('');
   const [isPublic, setIsPublic] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -89,36 +91,37 @@ const EditProfile = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 md:pb-12">
+    <div className="min-h-screen bg-background text-foreground pb-20 md:pb-12">
       <Navbar />
-      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
+      <main className="w-full max-w-lg md:max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8 space-y-6">
         <div className="flex items-center justify-between">
-          <button onClick={goBack} aria-label="Back" className="p-2 -ml-2 text-slate-400 hover:text-[#0B1F3A] md:hidden">
+          <button onClick={goBack} aria-label="Back" className="p-2 -ml-2 text-muted-foreground hover:text-foreground md:hidden">
             <ChevronLeft className="h-6 w-6" />
           </button>
-          <h1 className="text-xl font-black text-[#0B1F3A] uppercase italic">Edit Profile</h1>
-          <Button onClick={handleSave} disabled={loading} className="h-10 bg-[#0B1F3A] text-white px-5 rounded-xl font-black text-[10px] uppercase">
+          <h1 className="text-2xl font-bold text-foreground tracking-tight">Edit Profile</h1>
+          <Button onClick={handleSave} disabled={loading} className="h-10 bg-[#0B1F3A] dark:bg-sky-500 text-white px-5 rounded-xl font-semibold text-xs hover:bg-[#132d52] dark:hover:bg-sky-600">
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Save className="h-3.5 w-3.5 mr-1.5" />Save</>}
           </Button>
         </div>
 
-        <div className="bg-white rounded-[2rem] p-6 border border-slate-100 shadow-xl space-y-5">
+        <div className="bg-card rounded-2xl p-6 border border-border space-y-5">
 
           {/* Avatar upload */}
-          <div className="flex items-center gap-4 pb-4 border-b border-slate-50">
+          <div className="flex items-center gap-4 pb-4 border-b border-border">
             <div className="relative shrink-0">
-              <div className="h-16 w-16 rounded-full bg-[#0B1F3A] flex items-center justify-center text-sky-400 font-black text-2xl uppercase overflow-hidden">
+              <div className="h-16 w-16 rounded-full bg-[#0B1F3A] flex items-center justify-center text-sky-400 font-bold text-2xl uppercase overflow-hidden">
                 {avatar
-                  ? <img src={avatar} alt="avatar" className="w-full h-full object-cover" />
+                  ? <img src={avatar} alt="Profile avatar" className="w-full h-full object-cover" />
                   : (form.name?.[0] || '?')
                 }
               </div>
               <button
                 type="button"
+                aria-label="Change profile photo"
                 onClick={() => fileRef.current?.click()}
-                className="absolute -bottom-1 -right-1 h-6 w-6 bg-sky-500 rounded-full flex items-center justify-center shadow-lg"
+                className="absolute -bottom-1 -right-1 h-7 w-7 bg-sky-500 hover:bg-sky-600 rounded-full flex items-center justify-center border-2 border-card"
               >
-                <Camera className="h-3 w-3 text-white" />
+                <Camera className="h-3.5 w-3.5 text-white" />
               </button>
               <input
                 ref={fileRef}
@@ -136,24 +139,24 @@ const EditProfile = () => {
               />
             </div>
             <div>
-              <p className="font-black text-[#0B1F3A] uppercase italic">{form.name || 'Your Name'}</p>
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Tap camera to change photo</p>
+              <p className="font-semibold text-foreground">{form.name || 'Your Name'}</p>
+              <p className="text-xs text-muted-foreground">Tap the camera button to change your photo (max 2MB)</p>
             </div>
           </div>
 
           {/* Name */}
           <div className="space-y-1.5">
-            <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Full Name</Label>
+            <Label className="text-xs font-medium text-muted-foreground">Full Name</Label>
             <Input value={form.name} onChange={e => set('name', e.target.value)}
-              className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold" placeholder="Your name" />
+              className="h-11 rounded-xl bg-background border-border" placeholder="Your name" />
           </div>
 
           {/* Gender + Age */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Gender</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Gender</Label>
               <Select value={form.gender} onValueChange={v => set('gender', v)}>
-                <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold"><SelectValue placeholder="Select" /></SelectTrigger>
+                <SelectTrigger className="h-11 rounded-xl bg-background border-border"><SelectValue placeholder="Select" /></SelectTrigger>
                 <SelectContent className="rounded-xl">
                   <SelectItem value="male">Male</SelectItem>
                   <SelectItem value="female">Female</SelectItem>
@@ -161,27 +164,27 @@ const EditProfile = () => {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Age</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Age</Label>
               <Input type="number" value={form.age} onChange={e => set('age', e.target.value)}
-                className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold" placeholder="Age" min={8} max={80} />
+                className="h-11 rounded-xl bg-background border-border" placeholder="Age" min={8} max={80} />
             </div>
           </div>
 
           {/* State + District */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">State</Label>
+              <Label className="text-xs font-medium text-muted-foreground">State</Label>
               <Select value={form.state} onValueChange={v => setForm(f => ({ ...f, state: v, district: '' }))}>
-                <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold text-sm"><SelectValue placeholder="State" /></SelectTrigger>
+                <SelectTrigger className="h-11 rounded-xl bg-background border-border text-sm"><SelectValue placeholder="State" /></SelectTrigger>
                 <SelectContent className="rounded-xl max-h-60">
                   {INDIAN_STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">District</Label>
+              <Label className="text-xs font-medium text-muted-foreground">District</Label>
               <Select value={form.district} onValueChange={v => set('district', v)} disabled={!form.state}>
-                <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold text-sm"><SelectValue placeholder="District" /></SelectTrigger>
+                <SelectTrigger className="h-11 rounded-xl bg-background border-border text-sm"><SelectValue placeholder="District" /></SelectTrigger>
                 <SelectContent className="rounded-xl max-h-60">
                   {form.state && STATE_DISTRICTS[form.state]?.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
                 </SelectContent>
@@ -191,9 +194,9 @@ const EditProfile = () => {
 
           {/* Playing level */}
           <div className="space-y-1.5">
-            <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Playing Level</Label>
+            <Label className="text-xs font-medium text-muted-foreground">Playing Level</Label>
             <Select value={form.playingLevel} onValueChange={v => set('playingLevel', v)}>
-              <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold"><SelectValue placeholder="Select level" /></SelectTrigger>
+              <SelectTrigger className="h-11 rounded-xl bg-background border-border"><SelectValue placeholder="Select level" /></SelectTrigger>
               <SelectContent className="rounded-xl">
                 {LEVELS.map(l => <SelectItem key={l} value={l} className="capitalize">{l.charAt(0).toUpperCase() + l.slice(1)}</SelectItem>)}
               </SelectContent>
@@ -202,9 +205,9 @@ const EditProfile = () => {
 
           {/* Preferred category */}
           <div className="space-y-1.5">
-            <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Preferred Category</Label>
+            <Label className="text-xs font-medium text-muted-foreground">Preferred Category</Label>
             <Select value={form.preferredCategory} onValueChange={v => set('preferredCategory', v)}>
-              <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold"><SelectValue placeholder="Select category" /></SelectTrigger>
+              <SelectTrigger className="h-11 rounded-xl bg-background border-border"><SelectValue placeholder="Select category" /></SelectTrigger>
               <SelectContent className="rounded-xl">
                 {CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
               </SelectContent>
@@ -231,22 +234,22 @@ const EditProfile = () => {
         </div>
 
         <Button onClick={handleSave} disabled={loading}
-          className="w-full h-16 bg-[#0B1F3A] hover:bg-sky-500 text-white font-black text-lg rounded-[22px] shadow-xl transition-all gap-2">
-          {loading ? <Loader2 className="animate-spin" /> : <><Zap className="h-5 w-5 fill-current" /> Save Profile</>}
+          className="w-full h-12 bg-[#0B1F3A] dark:bg-sky-500 hover:bg-[#132d52] dark:hover:bg-sky-600 text-white font-semibold text-sm rounded-xl transition-colors gap-2">
+          {loading ? <Loader2 className="animate-spin h-4 w-4" /> : <><Zap className="h-4 w-4" /> Save Profile</>}
         </Button>
 
         {/* Account & Privacy controls */}
         <div className="app-card p-6 space-y-4">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="h-5 w-5 text-sky-500" />
-            <h2 className="text-sm font-black uppercase tracking-wider text-foreground">
+            <h2 className="text-sm font-semibold text-foreground">
               Account &amp; Privacy
             </h2>
           </div>
 
           <label className="flex items-center justify-between gap-4 cursor-pointer rounded-xl border border-border bg-muted/40 p-4">
             <div>
-              <p className="text-sm font-bold text-foreground">Public Player Profile</p>
+              <p className="text-sm font-semibold text-foreground">Public Player Profile</p>
               <p className="text-xs text-muted-foreground">
                 Email, phone, and age are always private. Toggle whether you appear in the public directory.
               </p>
@@ -284,7 +287,7 @@ const EditProfile = () => {
                   setPrivacyBusy(false);
                 }
               }}
-              className="flex-1 h-11 rounded-xl font-black text-xs uppercase tracking-wider gap-2"
+              className="flex-1 h-11 rounded-xl font-semibold text-xs gap-2"
             >
               <Download className="h-4 w-4 text-sky-500" /> Export My Data
             </Button>
@@ -293,26 +296,35 @@ const EditProfile = () => {
               type="button"
               variant="outline"
               disabled={privacyBusy}
-              onClick={async () => {
-                if (!confirm('Permanently delete your account and remove your personal data? This cannot be undone.')) return;
-                setPrivacyBusy(true);
-                try {
-                  await AuthService.deleteAccount();
-                  showSuccess('Account deleted.');
-                  navigate('/', { replace: true });
-                } catch (err: any) {
-                  showError(err?.message || 'Failed to delete account');
-                } finally {
-                  setPrivacyBusy(false);
-                }
-              }}
-              className="flex-1 h-11 rounded-xl font-black text-xs uppercase tracking-wider gap-2 border-red-200 dark:border-red-500/30 text-red-600 hover:bg-red-50 dark:hover:bg-red-500/15"
+              onClick={() => setShowDeleteConfirm(true)}
+              className="flex-1 h-11 rounded-xl font-semibold text-xs gap-2 border-red-200 dark:border-red-500/30 text-red-600 hover:bg-red-50 dark:hover:bg-red-500/15"
             >
               <Trash2 className="h-4 w-4" /> Delete Account
             </Button>
           </div>
         </div>
       </main>
+
+      <ConfirmDialog
+        open={showDeleteConfirm}
+        onOpenChange={setShowDeleteConfirm}
+        title="Permanently delete your account?"
+        description="Your personal contact details, avatar, and social links will be removed immediately and all active sessions will be revoked. This cannot be undone."
+        confirmLabel="Delete Account"
+        destructive
+        onConfirm={async () => {
+          setPrivacyBusy(true);
+          try {
+            await AuthService.deleteAccount();
+            showSuccess('Account deleted.');
+            navigate('/', { replace: true });
+          } catch (err: any) {
+            showError(err?.message || 'Failed to delete account');
+          } finally {
+            setPrivacyBusy(false);
+          }
+        }}
+      />
     </div>
   );
 };

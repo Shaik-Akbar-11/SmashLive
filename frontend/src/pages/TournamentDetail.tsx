@@ -1,22 +1,22 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import Navbar from '@/components/layout/Navbar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Trophy, Calendar, Users, MapPin,
   ChevronLeft, Activity, Globe, Loader2,
   Copy, Check, Download, Lock, Shuffle, Star,
   CheckCircle2, XCircle, Clock, RefreshCw,
-  Zap, User, Phone, ShieldCheck, X,
+  Zap, User, Phone, ShieldCheck,
 } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { TournamentAPI, MatchAPI } from '@/services/api';
 import { showSuccess, showError } from '@/utils/toast';
-import { cn } from '@/lib/utils';
+import { cn, safeJsonParse } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { INDIAN_STATES, STATE_DISTRICTS } from '@/data/locations';
 import { useSmartBack } from '@/hooks/use-smart-back';
@@ -127,23 +127,23 @@ import BracketTree from '@/components/tournament/BracketTree';
 
 // ── Standings view (Round Robin) ───────────────────────────────────────────
 const StandingsView = ({ standings }: { standings: any[] }) => (
-  <div className="space-y-2">
+  <div className="space-y-1.5">
     <div className="grid grid-cols-6 gap-2 px-4 py-2">
       {['#', 'Player', 'P', 'W', 'L', 'Pts'].map(h => (
-        <span key={h} className="text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">{h}</span>
+        <span key={h} className="text-xs font-medium text-muted-foreground text-center">{h}</span>
       ))}
     </div>
     {standings.map((row: any, idx: number) => (
-      <div key={idx} className={cn('grid grid-cols-6 gap-2 px-4 py-3 rounded-2xl items-center',
-        idx === 0 ? 'bg-sky-50 border border-sky-100' : 'bg-white border border-slate-50')}>
-        <span className={cn('text-sm font-black text-center', idx === 0 ? 'text-yellow-500' : 'text-slate-400')}>
-          {idx === 0 ? '🥇' : `#${idx + 1}`}
+      <div key={idx} className={cn('grid grid-cols-6 gap-2 px-4 py-3 rounded-xl items-center tabular-nums',
+        idx === 0 ? 'bg-sky-500/10 border border-sky-500/20' : 'bg-muted/30 border border-border')}>
+        <span className={cn('text-sm font-bold text-center', idx === 0 ? 'text-amber-500' : 'text-muted-foreground')}>
+          {idx === 0 ? '1' : `#${idx + 1}`}
         </span>
-        <span className="text-xs font-black text-[#0B1F3A] uppercase col-span-1 truncate">{row.participant?.name || '—'}</span>
-        <span className="text-xs font-black text-slate-500 text-center">{row.played}</span>
-        <span className="text-xs font-black text-green-600 text-center">{row.wins}</span>
-        <span className="text-xs font-black text-red-400 text-center">{row.losses}</span>
-        <span className="text-sm font-black text-sky-600 text-center">{row.points}</span>
+        <span className="text-xs font-semibold text-foreground col-span-1 truncate">{row.participant?.name || '—'}</span>
+        <span className="text-xs font-medium text-muted-foreground text-center">{row.played}</span>
+        <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 text-center">{row.wins}</span>
+        <span className="text-xs font-semibold text-red-500 text-center">{row.losses}</span>
+        <span className="text-sm font-bold text-sky-600 dark:text-sky-400 text-center">{row.points}</span>
       </div>
     ))}
   </div>
@@ -178,32 +178,7 @@ const TournamentDetail = () => {
   });
 
   // Current logged-in user
-  const currentUserId = (() => {
-    try { return JSON.parse(localStorage.getItem('userProfile') || '{}')._id || ''; } catch { return ''; }
-  })();
-
-  // Lock background scroll & support Escape close for portaled tournament modals
-  const anyModalOpen = showRegPanel || Boolean(scheduleModal);
-  useEffect(() => {
-    if (!anyModalOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    const prevHtmlOverflow = document.documentElement.style.overflow;
-    document.body.style.overflow = 'hidden';
-    document.documentElement.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setShowRegPanel(false);
-        setRegSuccess(false);
-        setScheduleModal(null);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      document.documentElement.style.overflow = prevHtmlOverflow;
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [anyModalOpen]);
+  const currentUserId = safeJsonParse<any>(localStorage.getItem('userProfile'), {})?._id || '';
 
   const load = useCallback(async (attempt = 0) => {
     if (!id) return;
@@ -305,7 +280,7 @@ const TournamentDetail = () => {
   };
 
   // ── Auth helpers ───────────────────────────────────────────────────────
-  const savedProfile: any = JSON.parse(localStorage.getItem('userProfile') || 'null');
+  const savedProfile: any = safeJsonParse<any>(localStorage.getItem('userProfile'), null);
   const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true' && !!savedProfile;
   const isDoubles = tournament?.category === 'doubles';
 
@@ -405,24 +380,24 @@ const TournamentDetail = () => {
   };
 
   if (loading) return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3">
-      <Loader2 className="h-10 w-10 text-sky-500 animate-spin" />
-      <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Loading tournament...</p>
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3">
+      <Loader2 className="h-9 w-9 text-sky-500 animate-spin" />
+      <p className="text-xs font-medium text-muted-foreground">Loading tournament...</p>
     </div>
   );
 
   if (loadError) return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-4 px-4 text-center">
-      <Trophy className="h-14 w-14 text-muted-foreground/30" />
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-4 text-center">
+      <Trophy className="h-12 w-12 text-muted-foreground/30" />
       <div className="space-y-1">
-        <p className="font-black text-foreground uppercase text-sm">Unable to load tournament</p>
-        <p className="text-xs text-muted-foreground">The server may be temporarily unreachable. Please try again.</p>
+        <p className="font-semibold text-foreground text-base">Unable to load tournament</p>
+        <p className="text-sm text-muted-foreground">The server may be temporarily unreachable. Please try again.</p>
       </div>
       <div className="flex gap-3">
-        <Button onClick={() => { setLoadError(false); load(0); }} className="bg-[#0B1F3A] dark:bg-sky-500 text-white px-6 h-11 rounded-xl font-black uppercase text-[10px] gap-2">
+        <Button onClick={() => { setLoadError(false); load(0); }} className="bg-[#0B1F3A] dark:bg-sky-500 text-white px-5 h-10 rounded-xl font-semibold text-xs gap-2">
           <RefreshCw className="h-4 w-4" /> Retry
         </Button>
-        <Button variant="outline" onClick={() => navigate('/tournaments')} className="px-6 h-11 rounded-xl font-black uppercase text-[10px]">
+        <Button variant="outline" onClick={() => navigate('/tournaments')} className="px-5 h-10 rounded-xl font-semibold text-xs">
           Back
         </Button>
       </div>
@@ -430,10 +405,10 @@ const TournamentDetail = () => {
   );
 
   if (notFound || !tournament) return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-4">
-      <Trophy className="h-16 w-16 text-slate-200" />
-      <p className="font-black text-slate-400 uppercase text-xs tracking-widest">Tournament not found</p>
-      <Button onClick={() => navigate('/tournaments')} className="bg-[#0B1F3A] text-white px-10 h-14 rounded-2xl font-black uppercase text-[10px]">
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-4 text-center">
+      <Trophy className="h-12 w-12 text-muted-foreground/30" />
+      <p className="font-semibold text-muted-foreground text-sm">Tournament not found</p>
+      <Button onClick={() => navigate('/tournaments')} className="bg-[#0B1F3A] dark:bg-sky-500 text-white px-6 h-11 rounded-xl font-semibold text-xs">
         Back to Tournaments
       </Button>
     </div>
@@ -470,40 +445,40 @@ const TournamentDetail = () => {
   ].filter(t => t.show);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0B1F3A] pb-32 md:pb-12">
+    <div className="min-h-screen bg-background text-foreground pb-32 md:pb-12">
       <Navbar />
       <main className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6 md:space-y-8">
 
         {/* Header */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <button onClick={goBack} aria-label="Back" className="p-2 -ml-2 text-slate-400 hover:text-[#0B1F3A] md:hidden">
+            <button onClick={goBack} aria-label="Back" className="p-2 -ml-2 text-muted-foreground hover:text-foreground md:hidden">
               <ChevronLeft className="h-6 w-6" />
             </button>
             <div className="flex items-center gap-2">
               <Globe className="h-3.5 w-3.5 text-sky-500" />
-              <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">Tournament Detail</span>
+              <span className="text-xs font-medium text-muted-foreground">Tournament Detail</span>
             </div>
           </div>
 
           <div className="space-y-3">
             <div className="flex flex-wrap gap-2 items-center">
-              <Badge className={cn('text-white border-none font-black px-4 h-6 text-[8px] uppercase rounded-full', STATUS_COLORS[tournament.status] || 'bg-slate-400')}>
+              <Badge className={cn('text-white border-none font-semibold px-3 h-6 text-xs rounded-full', STATUS_COLORS[tournament.status] || 'bg-slate-500')}>
                 {STATUS_LABELS[tournament.status] || tournament.status}
               </Badge>
-              <Badge variant="outline" className="font-black text-[8px] uppercase px-3 h-6">
+              <Badge variant="outline" className="font-medium text-xs px-3 h-6 capitalize">
                 {tournament.format === 'round_robin' ? 'Round Robin' : 'Knockout'} · {tournament.category}
               </Badge>
             </div>
-            <h1 className="text-3xl font-black tracking-tight uppercase italic leading-none">{tournament.name}</h1>
-            <div className="flex flex-wrap gap-4 text-[10px] text-slate-400 font-black uppercase tracking-widest">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-foreground">{tournament.name}</h1>
+            <div className="flex flex-wrap gap-4 text-xs text-muted-foreground font-medium">
               {tournament.city      && <span className="flex items-center gap-1.5"><MapPin     className="h-3.5 w-3.5 text-sky-500" /> {tournament.city}</span>}
               {tournament.start_date && <span className="flex items-center gap-1.5"><Calendar   className="h-3.5 w-3.5 text-sky-500" /> {tournament.start_date}</span>}
-              <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5 text-sky-500" /> {activeCount} / {tournament.max_participants}</span>
+              <span className="flex items-center gap-1.5 tabular-nums"><Users className="h-3.5 w-3.5 text-sky-500" /> {activeCount} / {tournament.max_participants}</span>
               {deadlineLabel && (
-                <span className={cn('flex items-center gap-1.5', deadlinePassed ? 'text-red-400' : 'text-amber-500')}>
+                <span className={cn('flex items-center gap-1.5', deadlinePassed ? 'text-red-500' : 'text-amber-600 dark:text-amber-400')}>
                   <Calendar className="h-3.5 w-3.5" />
-                  Reg. Deadline: {deadlineLabel}{deadlinePassed ? ' (Closed)' : ''}
+                  Reg. deadline: {deadlineLabel}{deadlinePassed ? ' (Closed)' : ''}
                 </span>
               )}
             </div>
@@ -511,34 +486,34 @@ const TournamentDetail = () => {
 
           {/* Winner banner */}
           {tournament.status === 'completed' && winnerP && (
-            <div className="bg-yellow-50 border border-yellow-200 rounded-3xl p-5 flex items-center gap-4">
-              <Trophy className="h-8 w-8 text-yellow-500 shrink-0" />
+            <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 flex items-center gap-4">
+              <Trophy className="h-7 w-7 text-amber-500 shrink-0" />
               <div>
-                <p className="text-[9px] font-black text-yellow-600 uppercase tracking-widest">Tournament Winner</p>
-                <p className="text-xl font-black text-[#0B1F3A] uppercase italic">{winnerP.name}</p>
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-300">Tournament Winner</p>
+                <p className="text-xl font-bold text-foreground">{winnerP.name}</p>
               </div>
             </div>
           )}
 
           {/* Action buttons */}
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2.5">
             {canClose && (
-              <Button onClick={handleCloseReg} variant="outline" className="h-11 rounded-xl font-black text-[10px] uppercase gap-2 border-amber-200 text-amber-600 hover:bg-amber-50">
+              <Button onClick={handleCloseReg} variant="outline" className="h-10 rounded-xl font-semibold text-xs gap-2 border-amber-500/30 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10">
                 <Lock className="h-4 w-4" /> Close Registration
               </Button>
             )}
             {canDraw && participants.length >= 2 && (
-              <Button onClick={handleGenerateDraw} className="h-11 rounded-xl bg-[#0B1F3A] text-white font-black text-[10px] uppercase gap-2 shadow-lg hover:bg-sky-500 transition">
+              <Button onClick={handleGenerateDraw} className="h-10 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs gap-2 hover:bg-[#132d52] dark:hover:bg-sky-600 transition-colors">
                 <Shuffle className="h-4 w-4" /> Generate Draw
               </Button>
             )}
             {/* Primary Register Now CTA — visible to any non-creator when reg is open */}
             {!isCreator && (
               myParticipant ? (
-                <div className={cn('h-11 px-5 rounded-xl font-black text-[10px] uppercase flex items-center gap-2',
-                  myParticipant.status === 'pending'   && 'bg-amber-100 text-amber-700',
-                  ['accepted','registered','confirmed'].includes(myParticipant.status) && 'bg-green-100 text-green-700',
-                  myParticipant.status === 'rejected'  && 'bg-red-100 text-red-500',
+                <div className={cn('h-10 px-4 rounded-xl font-semibold text-xs flex items-center gap-2',
+                  myParticipant.status === 'pending'   && 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+                  ['accepted','registered','confirmed'].includes(myParticipant.status) && 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+                  myParticipant.status === 'rejected'  && 'bg-red-500/15 text-red-600 dark:text-red-400',
                 )}>
                   <CheckCircle2 className="h-4 w-4" />
                   {myParticipant.status === 'pending'   && 'Application Pending'}
@@ -546,21 +521,21 @@ const TournamentDetail = () => {
                   {myParticipant.status === 'rejected'  && 'Application Rejected'}
                 </div>
               ) : tournament.status !== 'registration_open' ? (
-                <div className="h-11 px-5 rounded-xl font-black text-[10px] uppercase flex items-center gap-2 bg-muted text-muted-foreground">
+                <div className="h-10 px-4 rounded-xl font-semibold text-xs flex items-center gap-2 bg-muted text-muted-foreground">
                   <Lock className="h-4 w-4" /> Registration Closed
                 </div>
               ) : deadlinePassed ? (
-                <div className="h-11 px-5 rounded-xl font-black text-[10px] uppercase flex items-center gap-2 bg-red-100 text-red-600">
+                <div className="h-10 px-4 rounded-xl font-semibold text-xs flex items-center gap-2 bg-red-500/15 text-red-600 dark:text-red-400">
                   <Clock className="h-4 w-4" /> Deadline Passed
                 </div>
               ) : isFull ? (
-                <div className="h-11 px-5 rounded-xl font-black text-[10px] uppercase flex items-center gap-2 bg-amber-100 text-amber-700">
+                <div className="h-10 px-4 rounded-xl font-semibold text-xs flex items-center gap-2 bg-amber-500/15 text-amber-700 dark:text-amber-300">
                   <Users className="h-4 w-4" /> Tournament Full
                 </div>
               ) : (
                 <Button onClick={() => setShowRegPanel(true)}
-                  className="h-11 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-black text-[10px] uppercase gap-2 shadow-lg">
-                  <Zap className="h-4 w-4 fill-current" /> Register Now
+                  className="h-10 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold text-xs gap-2">
+                  <Zap className="h-4 w-4" /> Register Now
                 </Button>
               )
             )}
@@ -575,8 +550,8 @@ const TournamentDetail = () => {
               <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
                 {tabs.map(tab => (
                   <button key={tab.id} onClick={() => setActiveTab(tab.id as any)}
-                    className={cn('px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all',
-                      activeTab === tab.id ? 'bg-[#0B1F3A] text-white' : 'bg-white text-slate-400 border border-slate-100')}>
+                    className={cn('px-4 py-2 rounded-xl text-xs font-semibold transition-colors',
+                      activeTab === tab.id ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white' : 'bg-card text-muted-foreground border border-border hover:text-foreground')}>
                     {tab.label}
                   </button>
                 ))}
@@ -585,32 +560,32 @@ const TournamentDetail = () => {
 
             {/* Roster */}
             {activeTab === 'roster' && (
-              <div className="bg-white rounded-[2.5rem] border border-slate-100 p-8 shadow-sm space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-50 pb-4">
-                  <h3 className="text-sm font-black uppercase italic">Entry Roster</h3>
+              <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
+                <div className="flex items-center justify-between border-b border-border pb-3.5">
+                  <h3 className="text-sm font-semibold text-foreground">Entry Roster</h3>
                   <Activity className="h-4 w-4 text-sky-500" />
                 </div>
                 {acceptedPs.length > 0 ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {acceptedPs.map((p: any) => (
-                      <div key={String(p._id)} className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-3">
-                        <div className="h-9 w-9 rounded-full bg-[#0B1F3A] flex items-center justify-center text-sky-400 font-black text-[10px] uppercase shrink-0">
+                      <div key={String(p._id)} className="p-3.5 rounded-xl bg-muted/40 border border-border flex items-center gap-3">
+                        <div className="h-9 w-9 rounded-full bg-[#0B1F3A] flex items-center justify-center text-sky-400 font-bold text-xs uppercase shrink-0">
                           {p.name[0]}
                         </div>
                         <div className="overflow-hidden flex-1">
-                          <p className="font-black text-[#0B1F3A] uppercase text-xs truncate">{p.name}</p>
-                          {p.partner_name && <p className="text-[9px] font-bold text-sky-500 truncate">+ {p.partner_name}</p>}
-                          <p className="text-[8px] font-bold text-slate-400 uppercase truncate">{p.smash_id || 'Registered'}</p>
+                          <p className="font-semibold text-foreground text-sm truncate">{p.name}</p>
+                          {p.partner_name && <p className="text-xs font-medium text-sky-600 dark:text-sky-400 truncate">+ {p.partner_name}</p>}
+                          <p className="text-xs font-mono text-muted-foreground truncate">{p.smash_id || 'Registered'}</p>
                         </div>
-                        {p.status === 'winner' && <Star className="h-4 w-4 text-yellow-500 shrink-0" />}
-                        {p.status === 'eliminated' && <span className="text-[8px] font-black text-red-400 uppercase">Out</span>}
+                        {p.status === 'winner' && <Star className="h-4 w-4 text-amber-500 shrink-0" />}
+                        {p.status === 'eliminated' && <span className="text-xs font-medium text-red-500">Out</span>}
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div className="py-20 text-center opacity-40">
-                    <Users className="h-10 w-10 mx-auto text-slate-200 mb-3" />
-                    <p className="font-black text-slate-400 uppercase text-[9px]">No confirmed entries yet</p>
+                  <div className="py-16 text-center">
+                    <Users className="h-9 w-9 mx-auto text-muted-foreground/40 mb-2" />
+                    <p className="font-medium text-muted-foreground text-sm">No confirmed entries yet</p>
                   </div>
                 )}
               </div>
@@ -618,9 +593,9 @@ const TournamentDetail = () => {
 
             {/* Bracket */}
             {activeTab === 'bracket' && hasBracket && (
-              <div className="bg-white rounded-[2.5rem] border border-slate-100 p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-50 pb-4">
-                  <h3 className="text-sm font-black uppercase italic">
+              <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
+                <div className="flex items-center justify-between border-b border-border pb-3.5">
+                  <h3 className="text-sm font-semibold text-foreground">
                     {isKnockout ? 'Knockout Bracket' : 'Round Robin Fixtures'}
                   </h3>
                   <Trophy className="h-4 w-4 text-sky-500" />
@@ -638,9 +613,9 @@ const TournamentDetail = () => {
 
             {/* Standings */}
             {activeTab === 'standings' && standings.length > 0 && (
-              <div className="bg-white rounded-[2.5rem] border border-slate-100 p-8 shadow-sm space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-50 pb-4">
-                  <h3 className="text-sm font-black uppercase italic">Standings</h3>
+              <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
+                <div className="flex items-center justify-between border-b border-border pb-3.5">
+                  <h3 className="text-sm font-semibold text-foreground">Standings</h3>
                   <Activity className="h-4 w-4 text-sky-500" />
                 </div>
                 <StandingsView standings={standings} />
@@ -649,77 +624,77 @@ const TournamentDetail = () => {
 
             {/* Manage — creator only */}
             {activeTab === 'manage' && isCreator && (
-              <div className="space-y-6">
+              <div className="space-y-5">
                 {/* Pending */}
-                <div className="bg-white rounded-[2.5rem] border border-slate-100 p-6 shadow-sm space-y-4">
-                  <div className="flex items-center gap-2 border-b border-slate-50 pb-4">
+                <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
+                  <div className="flex items-center gap-2 border-b border-border pb-3.5">
                     <Clock className="h-4 w-4 text-amber-500" />
-                    <h3 className="text-sm font-black uppercase italic">Pending Applications</h3>
+                    <h3 className="text-sm font-semibold text-foreground">Pending Applications</h3>
                     {pendingPs.length > 0 && (
-                      <span className="ml-auto bg-amber-100 text-amber-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase">{pendingPs.length}</span>
+                      <span className="ml-auto bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-semibold px-2 py-0.5 rounded-full tabular-nums">{pendingPs.length}</span>
                     )}
                   </div>
                   {pendingPs.length > 0 ? pendingPs.map(p => (
-                    <div key={String(p._id)} className="flex items-center gap-3 p-3 rounded-2xl bg-amber-50 border border-amber-100">
-                      <div className="h-9 w-9 rounded-full bg-[#0B1F3A] flex items-center justify-center text-sky-400 font-black text-[10px] uppercase shrink-0">{p.name[0]}</div>
+                    <div key={String(p._id)} className="flex items-center gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                      <div className="h-9 w-9 rounded-full bg-[#0B1F3A] flex items-center justify-center text-sky-400 font-bold text-xs uppercase shrink-0">{p.name[0]}</div>
                       <div className="flex-1 min-w-0">
-                        <p className="font-black text-[#0B1F3A] uppercase text-xs truncate">{p.name}</p>
-                        {p.partner_name && <p className="text-[9px] text-sky-500 truncate">+ {p.partner_name}</p>}
-                        <p className="text-[8px] text-slate-400 uppercase">{p.smash_id || '—'} · {p.state || '—'}</p>
+                        <p className="font-semibold text-foreground text-sm truncate">{p.name}</p>
+                        {p.partner_name && <p className="text-xs text-sky-600 dark:text-sky-400 truncate">+ {p.partner_name}</p>}
+                        <p className="text-xs text-muted-foreground">{p.smash_id || '—'} · {p.state || '—'}</p>
                       </div>
                       <div className="flex gap-2 shrink-0">
                         <button onClick={() => handleApprove(String(p._id))}
-                          className="h-8 px-3 bg-green-500 text-white rounded-xl text-[8px] font-black uppercase hover:bg-green-600 transition flex items-center gap-1">
-                          <CheckCircle2 className="h-3 w-3" /> Accept
+                          className="h-8 px-3 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 transition flex items-center gap-1">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Accept
                         </button>
                         <button onClick={() => handleReject(String(p._id))}
-                          className="h-8 px-3 bg-red-400 text-white rounded-xl text-[8px] font-black uppercase hover:bg-red-500 transition flex items-center gap-1">
-                          <XCircle className="h-3 w-3" /> Reject
+                          className="h-8 px-3 bg-red-500 text-white rounded-lg text-xs font-semibold hover:bg-red-600 transition flex items-center gap-1">
+                          <XCircle className="h-3.5 w-3.5" /> Reject
                         </button>
                       </div>
                     </div>
                   )) : (
-                    <p className="text-[9px] font-black text-slate-400 uppercase italic py-4 text-center">No pending applications</p>
+                    <p className="text-xs text-muted-foreground py-4 text-center">No pending applications</p>
                   )}
                 </div>
 
                 {/* Accepted */}
-                <div className="bg-white rounded-[2.5rem] border border-slate-100 p-6 shadow-sm space-y-4">
-                  <div className="flex items-center gap-2 border-b border-slate-50 pb-4">
-                    <CheckCircle2 className="h-4 w-4 text-green-500" />
-                    <h3 className="text-sm font-black uppercase italic">Accepted Participants</h3>
-                    <span className="ml-auto bg-green-100 text-green-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase">{acceptedPs.length}</span>
+                <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
+                  <div className="flex items-center gap-2 border-b border-border pb-3.5">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                    <h3 className="text-sm font-semibold text-foreground">Accepted Participants</h3>
+                    <span className="ml-auto bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold px-2 py-0.5 rounded-full tabular-nums">{acceptedPs.length}</span>
                   </div>
                   {acceptedPs.length > 0 ? acceptedPs.map(p => (
-                    <div key={String(p._id)} className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                      <div className="h-9 w-9 rounded-full bg-green-500 flex items-center justify-center text-white font-black text-[10px] uppercase shrink-0">{p.name[0]}</div>
+                    <div key={String(p._id)} className="flex items-center gap-3 p-3 rounded-xl bg-muted/40 border border-border">
+                      <div className="h-9 w-9 rounded-full bg-emerald-600 flex items-center justify-center text-white font-bold text-xs uppercase shrink-0">{p.name[0]}</div>
                       <div className="flex-1 min-w-0">
-                        <p className="font-black text-[#0B1F3A] uppercase text-xs truncate">{p.name}</p>
-                        {p.partner_name && <p className="text-[9px] text-sky-500 truncate">+ {p.partner_name}</p>}
-                        <p className="text-[8px] text-slate-400 uppercase">{p.smash_id || '—'}</p>
+                        <p className="font-semibold text-foreground text-sm truncate">{p.name}</p>
+                        {p.partner_name && <p className="text-xs text-sky-600 dark:text-sky-400 truncate">+ {p.partner_name}</p>}
+                        <p className="text-xs font-mono text-muted-foreground">{p.smash_id || '—'}</p>
                       </div>
-                      <Star className="h-4 w-4 text-green-400 shrink-0" />
+                      <Star className="h-4 w-4 text-emerald-500 shrink-0" />
                     </div>
                   )) : (
-                    <p className="text-[9px] font-black text-slate-400 uppercase italic py-4 text-center">No accepted participants yet</p>
+                    <p className="text-xs text-muted-foreground py-4 text-center">No accepted participants yet</p>
                   )}
                 </div>
 
                 {/* Rejected */}
                 {rejectedPs.length > 0 && (
-                  <div className="bg-white rounded-[2.5rem] border border-slate-100 p-6 shadow-sm space-y-4">
-                    <div className="flex items-center gap-2 border-b border-slate-50 pb-4">
-                      <XCircle className="h-4 w-4 text-red-400" />
-                      <h3 className="text-sm font-black uppercase italic">Rejected Applications</h3>
+                  <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
+                    <div className="flex items-center gap-2 border-b border-border pb-3.5">
+                      <XCircle className="h-4 w-4 text-red-500" />
+                      <h3 className="text-sm font-semibold text-foreground">Rejected Applications</h3>
                     </div>
                     {rejectedPs.map(p => (
-                      <div key={String(p._id)} className="flex items-center gap-3 p-3 rounded-2xl bg-red-50 border border-red-100 opacity-70">
-                        <div className="h-9 w-9 rounded-full bg-red-200 flex items-center justify-center text-red-500 font-black text-[10px] uppercase shrink-0">{p.name[0]}</div>
+                      <div key={String(p._id)} className="flex items-center gap-3 p-3 rounded-xl bg-red-500/10 border border-red-500/20 opacity-80">
+                        <div className="h-9 w-9 rounded-full bg-red-500/20 flex items-center justify-center text-red-600 dark:text-red-400 font-bold text-xs uppercase shrink-0">{p.name[0]}</div>
                         <div className="flex-1 min-w-0">
-                          <p className="font-black text-slate-500 uppercase text-xs truncate">{p.name}</p>
-                          <p className="text-[8px] text-slate-400 uppercase">{p.smash_id || '—'}</p>
+                          <p className="font-semibold text-foreground text-sm truncate">{p.name}</p>
+                          <p className="text-xs font-mono text-muted-foreground">{p.smash_id || '—'}</p>
                         </div>
-                        <XCircle className="h-4 w-4 text-red-300 shrink-0" />
+                        <XCircle className="h-4 w-4 text-red-400 shrink-0" />
                       </div>
                     ))}
                   </div>
@@ -729,24 +704,24 @@ const TournamentDetail = () => {
           </div>
 
           {/* Sidebar — QR / registration */}
-          <div className="lg:col-span-4 space-y-6">
+          <div className="lg:col-span-4 space-y-5">
             {tournament.status === 'registration_open' && (
-              <div className="bg-[#0B1F3A] p-8 rounded-[2.5rem] text-white space-y-5 shadow-xl">
-                <Trophy className="h-8 w-8 text-sky-400" />
-                <div className="bg-white p-3 rounded-2xl shadow-inner inline-block relative">
-                  <img src={qrUrl} alt="QR" className="w-full aspect-square rounded-lg" />
-                  <Button onClick={downloadQR} className="absolute -bottom-2 -right-2 h-10 w-10 bg-sky-500 text-white rounded-xl shadow-lg border-none p-0">
+              <div className="bg-[#0B1F3A] p-6 rounded-2xl text-white space-y-4">
+                <Trophy className="h-7 w-7 text-sky-400" />
+                <div className="bg-white p-3 rounded-xl inline-block relative">
+                  <img src={qrUrl} alt="Tournament registration QR code" className="w-full aspect-square rounded-lg" />
+                  <Button onClick={downloadQR} aria-label="Download QR code" className="absolute -bottom-2 -right-2 h-9 w-9 bg-sky-500 hover:bg-sky-600 text-white rounded-lg p-0">
                     <Download className="h-4 w-4" />
                   </Button>
                 </div>
                 <div className="space-y-2">
-                  <p className="text-[9px] text-white/50 font-bold uppercase tracking-widest">Athlete Entry Link</p>
+                  <p className="text-xs text-white/70 font-medium">Athlete Entry Link</p>
                   <div className="flex gap-2">
-                    <div className="flex-1 h-10 bg-white/10 rounded-xl px-3 flex items-center overflow-hidden">
-                      <span className="text-[9px] font-mono text-white/60 truncate">{regLink}</span>
+                    <div className="flex-1 h-10 bg-white/10 rounded-lg px-3 flex items-center overflow-hidden">
+                      <span className="text-xs font-mono text-white/80 truncate">{regLink}</span>
                     </div>
-                    <Button onClick={() => { navigator.clipboard.writeText(regLink); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
-                      className="h-10 w-10 bg-sky-500 text-white rounded-xl shrink-0 border-none p-0">
+                    <Button aria-label="Copy registration link" onClick={() => { navigator.clipboard.writeText(regLink); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
+                      className="h-10 w-10 bg-sky-500 hover:bg-sky-600 text-white rounded-lg shrink-0 p-0">
                       {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                     </Button>
                   </div>
@@ -755,8 +730,8 @@ const TournamentDetail = () => {
             )}
 
             {/* Tournament info card */}
-            <div className="bg-white border border-slate-100 rounded-[2rem] p-6 shadow-sm space-y-4">
-              <h4 className="text-xs font-black uppercase tracking-widest text-slate-400">Tournament Info</h4>
+            <div className="bg-card border border-border rounded-2xl p-6 space-y-3">
+              <h4 className="text-xs font-semibold text-muted-foreground">Tournament Info</h4>
               {[
                 { label: 'Format',    val: tournament.format === 'round_robin' ? 'Round Robin' : 'Knockout' },
                 { label: 'Category',  val: tournament.category },
@@ -765,9 +740,9 @@ const TournamentDetail = () => {
                 { label: 'Max Entry', val: tournament.max_participants },
                 { label: 'Entries',   val: activeCount },
               ].map(({ label, val }) => (
-                <div key={label} className="flex justify-between items-center py-2 border-b border-slate-50 last:border-0">
-                  <span className="text-[10px] font-black text-slate-400 uppercase">{label}</span>
-                  <span className="text-xs font-black text-[#0B1F3A] uppercase">{val}</span>
+                <div key={label} className="flex justify-between items-center py-2 border-b border-border last:border-0">
+                  <span className="text-xs font-medium text-muted-foreground">{label}</span>
+                  <span className="text-xs font-semibold text-foreground capitalize tabular-nums">{val}</span>
                 </div>
               ))}
             </div>
@@ -775,250 +750,234 @@ const TournamentDetail = () => {
         </div>
       </main>
 
-      {/* ── Inline Registration Panel (Portaled above AppShell chrome) ───── */}
-      {typeof document !== 'undefined' && createPortal(
-      <AnimatePresence>
-        {showRegPanel && (
-          <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 overscroll-contain">
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Tournament registration"
-              initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 60, opacity: 0 }} transition={{ duration: 0.2 }}
-              className="bg-white dark:bg-card w-full sm:max-w-md sm:rounded-[2.5rem] rounded-t-[2.5rem] shadow-2xl max-h-[90dvh] overflow-y-auto overscroll-contain border border-border"
-            >
-              {/* Modal header */}
-              <div className="flex items-center justify-between p-6 border-b border-slate-100">
-                <div>
-                  <p className="text-[9px] font-black text-sky-500 uppercase tracking-widest">Tournament Entry</p>
-                  <h3 className="font-black text-[#0B1F3A] uppercase italic text-lg leading-tight">{tournament.name}</h3>
-                </div>
-                <button onClick={() => { setShowRegPanel(false); setRegSuccess(false); }}
-                  className="h-9 w-9 rounded-2xl bg-slate-100 flex items-center justify-center hover:bg-slate-200 transition-colors">
-                  <X className="h-4 w-4 text-slate-500" />
-                </button>
-              </div>
+      {/* ── Inline Registration Modal (Accessible Radix Dialog) ───── */}
+      <Dialog
+        open={showRegPanel}
+        onOpenChange={(open) => {
+          setShowRegPanel(open);
+          if (!open) setRegSuccess(false);
+        }}
+      >
+        <DialogContent className="sm:max-w-md rounded-2xl p-0 gap-0 max-h-[90dvh] overflow-y-auto border-border bg-card">
+          <DialogHeader className="p-6 border-b border-border text-left space-y-1 pr-12">
+            <p className="text-xs font-medium text-sky-600 dark:text-sky-400">Tournament Entry</p>
+            <DialogTitle className="font-bold text-foreground text-lg leading-tight">
+              {tournament.name}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Submit your registration entry for {tournament.name}.
+            </DialogDescription>
+          </DialogHeader>
 
-              <div className="p-6">
-                <AnimatePresence mode="wait">
-                  {/* Success state */}
-                  {regSuccess ? (
-                    <motion.div key="success" initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-                      className="text-center space-y-5 py-4">
-                      <div className="h-20 w-20 bg-green-100 rounded-full flex items-center justify-center mx-auto border-2 border-green-200">
-                        <Check className="h-10 w-10 text-green-500 stroke-[3px]" />
+          <div className="p-6">
+            <AnimatePresence mode="wait">
+              {/* Success state */}
+              {regSuccess ? (
+                <motion.div key="success" initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+                  className="text-center space-y-5 py-4">
+                  <div className="h-16 w-16 bg-emerald-500/15 rounded-full flex items-center justify-center mx-auto border border-emerald-500/30">
+                    <Check className="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
+                  </div>
+                  <div className="space-y-1">
+                    <h4 className="text-lg font-bold text-foreground">Entry Submitted</h4>
+                    <p className="text-xs text-muted-foreground">
+                      Pending organizer approval
+                    </p>
+                  </div>
+                  <Button onClick={() => { setShowRegPanel(false); setRegSuccess(false); }}
+                    className="w-full h-11 bg-[#0B1F3A] dark:bg-sky-500 hover:bg-[#132d52] dark:hover:bg-sky-600 text-white font-semibold rounded-xl text-sm">
+                    Done
+                  </Button>
+                </motion.div>
+
+              ) : isLoggedIn ? (
+                /* ── Logged-in: one-tap confirm ── */
+                <motion.div key="loggedin" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
+                  <div className="flex items-center gap-3 p-3.5 bg-sky-500/10 rounded-xl border border-sky-500/20">
+                    <ShieldCheck className="h-5 w-5 text-sky-600 dark:text-sky-400 shrink-0" />
+                    <p className="text-xs font-medium text-sky-800 dark:text-sky-200">
+                      Registering with your SmashLive profile
+                    </p>
+                  </div>
+
+                  {/* Profile preview */}
+                  <div className="p-4 rounded-xl bg-[#0B1F3A] flex items-center gap-3.5">
+                    <div className="h-11 w-11 rounded-full bg-sky-500/20 border border-sky-500/30 flex items-center justify-center text-sky-300 font-bold text-base uppercase shrink-0">
+                      {savedProfile?.name?.[0]}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-white truncate">{savedProfile?.name}</p>
+                      <p className="text-xs font-mono text-sky-300 truncate">
+                        {savedProfile?.smashId || savedProfile?.smash_id || 'SmashLive Athlete'}
+                      </p>
+                      <p className="text-xs text-white/60 truncate">
+                        {savedProfile?.state}{savedProfile?.district ? ` · ${savedProfile.district}` : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Doubles partner */}
+                  {isDoubles && (
+                    <div className="space-y-3 p-4 bg-muted/50 rounded-xl border border-border">
+                      <Label className="text-xs font-semibold text-foreground">Partner Details</Label>
+                      <div className="relative">
+                        <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input value={guestForm.partner_name}
+                          onChange={e => setGuestForm(f => ({ ...f, partner_name: e.target.value }))}
+                          className="h-11 rounded-xl bg-background border-border pl-10" placeholder="Partner full name" />
                       </div>
-                      <div>
-                        <h4 className="text-xl font-black text-[#0B1F3A] uppercase italic">Entry Submitted</h4>
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
-                          Pending organizer approval
-                        </p>
+                      <div className="relative">
+                        <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input value={guestForm.partner_phone}
+                          onChange={e => setGuestForm(f => ({ ...f, partner_phone: e.target.value.replace(/\D/g, '') }))}
+                          className="h-11 rounded-xl bg-background border-border pl-10" placeholder="Partner mobile (optional)" maxLength={10} />
                       </div>
-                      <Button onClick={() => { setShowRegPanel(false); setRegSuccess(false); }}
-                        className="w-full h-12 bg-[#0B1F3A] text-white font-black rounded-xl uppercase tracking-widest text-[10px]">
-                        Done
-                      </Button>
-                    </motion.div>
-
-                  ) : isLoggedIn ? (
-                    /* ── Logged-in: one-tap confirm ── */
-                    <motion.div key="loggedin" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
-                      <div className="flex items-center gap-3 p-4 bg-sky-50 rounded-2xl border border-sky-100">
-                        <ShieldCheck className="h-5 w-5 text-sky-500 shrink-0" />
-                        <p className="text-[10px] font-black text-sky-700 uppercase tracking-widest">
-                          Registering with your SmashLive profile
-                        </p>
-                      </div>
-
-                      {/* Profile preview */}
-                      <div className="p-4 rounded-2xl bg-[#0B1F3A] flex items-center gap-4">
-                        <div className="h-12 w-12 rounded-full bg-sky-500/20 border border-sky-500/30 flex items-center justify-center text-sky-400 font-black text-lg uppercase shrink-0">
-                          {savedProfile?.name?.[0]}
-                        </div>
-                        <div>
-                          <p className="font-black text-white uppercase italic leading-tight">{savedProfile?.name}</p>
-                          <p className="text-[9px] font-black text-sky-400 uppercase tracking-widest">
-                            {savedProfile?.smashId || savedProfile?.smash_id || 'SmashLive Athlete'}
-                          </p>
-                          <p className="text-[9px] text-white/40 uppercase font-bold">
-                            {savedProfile?.state}{savedProfile?.district ? ` · ${savedProfile.district}` : ''}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Doubles partner */}
-                      {isDoubles && (
-                        <div className="space-y-3 p-4 bg-sky-50 rounded-2xl border border-sky-100">
-                          <Label className="text-[10px] font-black uppercase text-sky-600">Partner Name</Label>
-                          <div className="relative">
-                            <User className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
-                            <Input value={guestForm.partner_name}
-                              onChange={e => setGuestForm(f => ({ ...f, partner_name: e.target.value }))}
-                              className="h-12 rounded-xl bg-white border-sky-100 font-bold pl-12" placeholder="Partner full name" />
-                          </div>
-                          <div className="relative">
-                            <Phone className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
-                            <Input value={guestForm.partner_phone}
-                              onChange={e => setGuestForm(f => ({ ...f, partner_phone: e.target.value.replace(/\D/g, '') }))}
-                              className="h-12 rounded-xl bg-white border-sky-100 font-bold pl-12" placeholder="Partner mobile (optional)" maxLength={10} />
-                          </div>
-                        </div>
-                      )}
-
-                      <Button onClick={handleDirectRegister} disabled={regLoading}
-                        className="w-full h-14 bg-sky-500 hover:bg-sky-600 text-white font-black uppercase tracking-widest text-[11px] rounded-xl shadow-xl gap-3">
-                        {regLoading ? <Loader2 className="animate-spin h-5 w-5" /> : <><Zap className="h-5 w-5 fill-current" /> Confirm Entry</>}
-                      </Button>
-                    </motion.div>
-
-                  ) : (
-                    /* ── Guest: full form ── */
-                    <motion.div key="guest" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
-                      <div className="flex items-center gap-3 p-4 bg-amber-50 rounded-2xl border border-amber-100">
-                        <Zap className="h-5 w-5 text-amber-500 shrink-0" />
-                        <div>
-                          <p className="text-[10px] font-black text-amber-700 uppercase tracking-widest">No SmashLive account?</p>
-                          <button onClick={() => navigate('/login')}
-                            className="text-[9px] font-black text-sky-500 underline underline-offset-2">
-                            Sign in for instant entry →
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="space-y-4">
-                        <div className="space-y-1.5">
-                          <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Full Name</Label>
-                          <div className="relative">
-                            <User className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
-                            <Input value={guestForm.name} onChange={e => setGuestForm(f => ({ ...f, name: e.target.value }))}
-                              className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold pl-12" placeholder="Your full name" />
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-4">
-                          <div className="space-y-1.5">
-                            <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Gender</Label>
-                            <Select onValueChange={v => setGuestForm(f => ({ ...f, gender: v }))}>
-                              <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold text-sm"><SelectValue placeholder="Select" /></SelectTrigger>
-                              <SelectContent className="rounded-xl">
-                                <SelectItem value="male">Male</SelectItem>
-                                <SelectItem value="female">Female</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          <div className="space-y-1.5">
-                            <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Mobile</Label>
-                            <div className="relative">
-                              <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
-                              <Input value={guestForm.phone} onChange={e => setGuestForm(f => ({ ...f, phone: e.target.value.replace(/\D/g, '') }))}
-                                className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold pl-10" placeholder="10 digits" maxLength={10} />
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-4">
-                          <div className="space-y-1.5">
-                            <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">State</Label>
-                            <Select value={guestForm.state} onValueChange={v => setGuestForm(f => ({ ...f, state: v, district: '' }))}>
-                              <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold text-sm"><SelectValue placeholder="State" /></SelectTrigger>
-                              <SelectContent className="rounded-xl max-h-60">
-                                {INDIAN_STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          <div className="space-y-1.5">
-                            <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">District</Label>
-                            <Select value={guestForm.district} onValueChange={v => setGuestForm(f => ({ ...f, district: v }))} disabled={!guestForm.state}>
-                              <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-100 font-bold text-sm"><SelectValue placeholder="District" /></SelectTrigger>
-                              <SelectContent className="rounded-xl max-h-60">
-                                {guestForm.state && STATE_DISTRICTS[guestForm.state]?.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        </div>
-
-                        {isDoubles && (
-                          <div className="space-y-3 p-4 bg-sky-50 rounded-2xl border border-sky-100">
-                            <Label className="text-[10px] font-black uppercase text-sky-600">Partner (Doubles)</Label>
-                            <div className="relative">
-                              <User className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
-                              <Input value={guestForm.partner_name} onChange={e => setGuestForm(f => ({ ...f, partner_name: e.target.value }))}
-                                className="h-12 rounded-xl bg-white border-sky-100 font-bold pl-12" placeholder="Partner full name" />
-                            </div>
-                            <div className="relative">
-                              <Phone className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
-                              <Input value={guestForm.partner_phone} onChange={e => setGuestForm(f => ({ ...f, partner_phone: e.target.value.replace(/\D/g, '') }))}
-                                className="h-12 rounded-xl bg-white border-sky-100 font-bold pl-12" placeholder="Partner mobile (optional)" maxLength={10} />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <Button onClick={handleDirectRegister} disabled={regLoading}
-                        className="w-full h-14 bg-sky-500 hover:bg-sky-600 text-white font-black uppercase tracking-widest text-[10px] rounded-xl shadow-xl">
-                        {regLoading ? <Loader2 className="animate-spin" /> : 'Submit Entry'}
-                      </Button>
-                    </motion.div>
+                    </div>
                   )}
-                </AnimatePresence>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>,
-      document.body
-      )}
 
-      {/* Schedule Match Modal (Portaled above AppShell chrome) */}
-      {scheduleModal && typeof document !== 'undefined' && createPortal(
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Schedule match"
-          className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 pb-6 sm:pb-8 overscroll-contain"
-        >
-          <div className="bg-white dark:bg-card rounded-[2.5rem] p-6 sm:p-8 w-full max-w-md space-y-5 shadow-2xl border border-border max-h-[90dvh] overflow-y-auto overscroll-contain">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black text-[#0B1F3A] uppercase italic">Schedule Match</h3>
-              <button onClick={() => setScheduleModal(null)} className="text-slate-300 hover:text-slate-500">✕</button>
-            </div>
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-black uppercase text-slate-400">Date</label>
-                  <input type="date" value={scheduleForm.date}
-                    onChange={e => setScheduleForm(f => ({ ...f, date: e.target.value }))}
-                    className="w-full h-12 px-4 rounded-xl bg-slate-50 border border-slate-100 font-bold text-sm focus:border-sky-500 outline-none" />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-black uppercase text-slate-400">Time</label>
-                  <input type="time" value={scheduleForm.time}
-                    onChange={e => setScheduleForm(f => ({ ...f, time: e.target.value }))}
-                    className="w-full h-12 px-4 rounded-xl bg-slate-50 border border-slate-100 font-bold text-sm focus:border-sky-500 outline-none" />
-                </div>
+                  <Button onClick={handleDirectRegister} disabled={regLoading}
+                    className="w-full h-12 bg-sky-500 hover:bg-sky-600 text-white font-semibold text-sm rounded-xl gap-2">
+                    {regLoading ? <Loader2 className="animate-spin h-4 w-4" /> : <><Zap className="h-4 w-4" /> Confirm Entry</>}
+                  </Button>
+                </motion.div>
+
+              ) : (
+                /* ── Guest: full form ── */
+                <motion.div key="guest" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
+                  <div className="flex items-center gap-3 p-3.5 bg-amber-500/10 rounded-xl border border-amber-500/25">
+                    <Zap className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <div>
+                      <p className="text-xs font-medium text-amber-900 dark:text-amber-200">No SmashLive account?</p>
+                      <button onClick={() => navigate('/login')}
+                        className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+                        Sign in for instant entry →
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground">Full Name</Label>
+                      <div className="relative">
+                        <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input value={guestForm.name} onChange={e => setGuestForm(f => ({ ...f, name: e.target.value }))}
+                          className="h-11 rounded-xl bg-background border-border pl-10" placeholder="Your full name" />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-medium text-muted-foreground">Gender</Label>
+                        <Select onValueChange={v => setGuestForm(f => ({ ...f, gender: v }))}>
+                          <SelectTrigger className="h-11 rounded-xl bg-background border-border text-sm"><SelectValue placeholder="Select" /></SelectTrigger>
+                          <SelectContent className="rounded-xl">
+                            <SelectItem value="male">Male</SelectItem>
+                            <SelectItem value="female">Female</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-medium text-muted-foreground">Mobile</Label>
+                        <div className="relative">
+                          <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input value={guestForm.phone} onChange={e => setGuestForm(f => ({ ...f, phone: e.target.value.replace(/\D/g, '') }))}
+                            className="h-11 rounded-xl bg-background border-border pl-9" placeholder="10 digits" maxLength={10} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-medium text-muted-foreground">State</Label>
+                        <Select value={guestForm.state} onValueChange={v => setGuestForm(f => ({ ...f, state: v, district: '' }))}>
+                          <SelectTrigger className="h-11 rounded-xl bg-background border-border text-sm"><SelectValue placeholder="State" /></SelectTrigger>
+                          <SelectContent className="rounded-xl max-h-60">
+                            {INDIAN_STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-medium text-muted-foreground">District</Label>
+                        <Select value={guestForm.district} onValueChange={v => setGuestForm(f => ({ ...f, district: v }))} disabled={!guestForm.state}>
+                          <SelectTrigger className="h-11 rounded-xl bg-background border-border text-sm"><SelectValue placeholder="District" /></SelectTrigger>
+                          <SelectContent className="rounded-xl max-h-60">
+                            {guestForm.state && STATE_DISTRICTS[guestForm.state]?.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    {isDoubles && (
+                      <div className="space-y-3 p-4 bg-muted/50 rounded-xl border border-border">
+                        <Label className="text-xs font-semibold text-foreground">Partner (Doubles)</Label>
+                        <div className="relative">
+                          <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input value={guestForm.partner_name} onChange={e => setGuestForm(f => ({ ...f, partner_name: e.target.value }))}
+                            className="h-11 rounded-xl bg-background border-border pl-10" placeholder="Partner full name" />
+                        </div>
+                        <div className="relative">
+                          <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input value={guestForm.partner_phone} onChange={e => setGuestForm(f => ({ ...f, partner_phone: e.target.value.replace(/\D/g, '') }))}
+                            className="h-11 rounded-xl bg-background border-border pl-10" placeholder="Partner mobile (optional)" maxLength={10} />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <Button onClick={handleDirectRegister} disabled={regLoading}
+                    className="w-full h-12 bg-sky-500 hover:bg-sky-600 text-white font-semibold text-sm rounded-xl">
+                    {regLoading ? <Loader2 className="animate-spin h-4 w-4" /> : 'Submit Entry'}
+                  </Button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Schedule Match Modal (Accessible Radix Dialog) */}
+      <Dialog open={Boolean(scheduleModal)} onOpenChange={(open) => { if (!open) setScheduleModal(null); }}>
+        <DialogContent className="sm:max-w-md rounded-2xl p-6 gap-5 border-border bg-card max-h-[90dvh] overflow-y-auto">
+          <DialogHeader className="text-left space-y-1">
+            <DialogTitle className="text-lg font-bold text-foreground">Schedule Match</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Choose a date, start time, and optional court assignment.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="schedule-date" className="text-xs font-medium text-muted-foreground">Date</Label>
+                <Input id="schedule-date" type="date" value={scheduleForm.date}
+                  onChange={e => setScheduleForm(f => ({ ...f, date: e.target.value }))}
+                  className="h-11 rounded-xl bg-background border-border text-sm" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[10px] font-black uppercase text-slate-400">Court (optional)</label>
-                <input type="text" placeholder="e.g. Court 1" value={scheduleForm.court}
-                  onChange={e => setScheduleForm(f => ({ ...f, court: e.target.value }))}
-                  className="w-full h-12 px-4 rounded-xl bg-slate-50 border border-slate-100 font-bold text-sm focus:border-sky-500 outline-none" />
+                <Label htmlFor="schedule-time" className="text-xs font-medium text-muted-foreground">Time</Label>
+                <Input id="schedule-time" type="time" value={scheduleForm.time}
+                  onChange={e => setScheduleForm(f => ({ ...f, time: e.target.value }))}
+                  className="h-11 rounded-xl bg-background border-border text-sm" />
               </div>
             </div>
-            <div className="flex gap-3 pt-2">
-              <Button onClick={() => setScheduleModal(null)} variant="outline"
-                className="flex-1 h-12 rounded-2xl font-black text-[10px] uppercase border-slate-200">
-                Cancel
-              </Button>
-              <Button onClick={handleScheduleMatch} disabled={scheduling || !scheduleForm.date || !scheduleForm.time}
-                className="flex-1 h-12 rounded-2xl bg-[#0B1F3A] text-white font-black text-[10px] uppercase hover:bg-sky-500 transition-all">
-                {scheduling ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirm Schedule'}
-              </Button>
+            <div className="space-y-1.5">
+              <Label htmlFor="schedule-court" className="text-xs font-medium text-muted-foreground">Court (optional)</Label>
+              <Input id="schedule-court" type="text" placeholder="e.g. Court 1" value={scheduleForm.court}
+                onChange={e => setScheduleForm(f => ({ ...f, court: e.target.value }))}
+                className="h-11 rounded-xl bg-background border-border text-sm" />
             </div>
           </div>
-        </div>,
-        document.body
-      )}
+          <div className="flex gap-3 pt-1">
+            <Button onClick={() => setScheduleModal(null)} variant="outline"
+              className="flex-1 h-11 rounded-xl font-semibold text-xs border-border">
+              Cancel
+            </Button>
+            <Button onClick={handleScheduleMatch} disabled={scheduling || !scheduleForm.date || !scheduleForm.time}
+              className="flex-1 h-11 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs hover:bg-[#132d52] dark:hover:bg-sky-600 transition-colors">
+              {scheduling ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirm Schedule'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

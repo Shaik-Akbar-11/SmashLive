@@ -44,17 +44,19 @@ const Rankings = () => {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-32 md:pb-12">
+    <div className="min-h-screen bg-background pb-32 md:pb-12">
       <Navbar />
       <main className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
 
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-2 md:space-y-1">
-            <div className="flex items-center gap-2">
-              <Trophy className="h-5 w-5 text-sky-500" />
-              <span className="text-[10px] font-black text-sky-600 uppercase tracking-[0.4em]">Live Rankings</span>
-            </div>
-            <h1 className="text-4xl font-black text-[#0B1F3A] tracking-tighter italic uppercase leading-none">Rankings</h1>
+          <div className="space-y-1">
+            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground leading-tight flex items-center gap-2.5">
+              <Trophy className="h-6 w-6 text-sky-500" />
+              Rankings
+            </h1>
+            <p className="text-sm font-medium text-muted-foreground">
+              Verified leaderboards calculated from completed match results.
+            </p>
           </div>
 
           {/* Scope tabs */}
@@ -62,8 +64,10 @@ const Rankings = () => {
             {(['world', 'state', 'district'] as const).map(s => (
               <button key={s} onClick={() => { setScope(s); setDistrictFilter(''); }}
                 className={cn(
-                  'px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap',
-                  scope === s ? 'bg-[#0B1F3A] text-white' : 'bg-white text-slate-400 border border-slate-100'
+                  'px-4 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap border',
+                  scope === s
+                    ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white border-transparent'
+                    : 'bg-card text-muted-foreground border-border hover:border-sky-500/50 hover:text-foreground'
                 )}>
                 {s === 'world' ? 'National' : s === 'state' ? 'State' : 'District'}
               </button>
@@ -75,9 +79,9 @@ const Rankings = () => {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           {/* Search */}
           <div className={cn('relative', (scope === 'state' || scope === 'district') ? 'md:col-span-6' : 'md:col-span-12')}>
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500 pointer-events-none" />
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
             <input placeholder="Search players by name or Smash ID..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-              className="w-full h-14 md:h-12 pl-12 pr-4 bg-white border-[1.5px] border-slate-300 dark:border-slate-600 rounded-2xl md:rounded-xl font-semibold text-sm placeholder:text-slate-500 shadow-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-500/20 transition-all" />
+              className="w-full h-11 pl-11 pr-4 bg-card border border-input rounded-xl font-medium text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition-colors" />
           </div>
 
           {/* State selector */}

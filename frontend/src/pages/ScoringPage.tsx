@@ -14,6 +14,7 @@ import { showSuccess, showError } from '@/utils/toast';
 import { MatchAPI } from '@/services/api';
 import { getSocket } from '@/hooks/use-socket';
 import { MatchControlPanel } from '@/components/scoring/MatchControlPanel';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useSmartBack } from '@/hooks/use-smart-back';
 
 // ── Local badminton scoring (offline fallback) ────────────────────────────────
@@ -80,6 +81,7 @@ const ScoringPage = () => {
   const [scoring,       setScoring]       = useState(false);
   const [activeOverlay, setActiveOverlay] = useState<1 | 2 | null>(null);
   const [showControls,  setShowControls]  = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'end' | 'abandon' | null>(null);
   const socketRef = useRef<any>(null);
 
   // ── Identity ──────────────────────────────────────────────────────────────
@@ -357,7 +359,7 @@ const ScoringPage = () => {
   };
 
   const handleEnd = async () => {
-    if (!matchId || !confirm('End this match? The current leader will be declared the winner.')) return;
+    if (!matchId) return;
     if (!isLocalMatch) {
       try {
         const res = await MatchAPI.end(matchId);
@@ -379,7 +381,7 @@ const ScoringPage = () => {
   };
 
   const handleAbandon = async () => {
-    if (!matchId || !confirm('Abandon this match? No winner will be declared.')) return;
+    if (!matchId) return;
     if (!isLocalMatch) {
       try {
         const res = await MatchAPI.abandon(matchId);
@@ -464,28 +466,28 @@ const ScoringPage = () => {
   void Award; void Heart;
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 pb-28 flex flex-col">
+    <div className="min-h-screen w-full bg-background pb-28 flex flex-col">
       <Navbar />
       <main className="flex-1 px-4 sm:px-6 lg:px-8 xl:px-10 py-5 space-y-5 max-w-lg md:max-w-4xl mx-auto w-full">
 
         {/* Top bar */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <Button onClick={goBack} variant="ghost"
-            className="h-10 px-4 font-black text-[9px] uppercase tracking-widest border bg-white rounded-xl md:hidden">
-            <ChevronLeft className="mr-1 h-3 w-3" /> Back
+            className="h-10 px-3 font-semibold text-xs border border-border bg-card rounded-xl md:hidden">
+            <ChevronLeft className="mr-1 h-4 w-4" /> Back
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             {outcomeIcon()}
-            <span className="text-[9px] font-black uppercase text-slate-400 max-w-[130px] truncate">
-              {matchData?.status?.toUpperCase()}: {matchData?.name}
+            <span className="text-xs font-semibold text-muted-foreground max-w-[200px] truncate">
+              {matchData?.name}
             </span>
             {statusBadge()}
           </div>
           {/* Controls button — always visible for authorized users */}
           {(canControl || isAdmin) && (
             <Button onClick={() => setShowControls(true)} variant="outline"
-              className="h-10 px-3 rounded-xl border-slate-200 bg-white font-black text-[9px] uppercase gap-1.5">
-              <Settings2 className="h-3.5 w-3.5" /> Controls
+              className="h-10 px-3.5 rounded-xl border-border bg-card font-semibold text-xs gap-1.5 shrink-0">
+              <Settings2 className="h-4 w-4" /> Controls
             </Button>
           )}
         </div>
@@ -536,11 +538,11 @@ const ScoringPage = () => {
             const isWinner  = (isCompleted || isWalkover || isRetired || isDQ) && matchData?.winner === side;
             return (
               <div key={side} className={cn(
-                'p-6 rounded-[2.5rem] border transition-all flex items-center justify-between shadow-xl relative overflow-hidden',
-                isWinner             ? 'bg-yellow-50 border-yellow-400 scale-[1.02]' :
-                isServing && isLive  ? 'bg-white border-sky-500 scale-[1.02]' :
-                isPaused             ? 'bg-white/80 border-amber-200 opacity-80' :
-                'bg-white/50 border-slate-100 opacity-70',
+                'p-5 sm:p-6 rounded-2xl border transition-colors flex items-center justify-between shadow-sm relative overflow-hidden',
+                isWinner             ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-400 dark:border-amber-500/50' :
+                isServing && isLive  ? 'bg-card border-sky-500' :
+                isPaused             ? 'bg-card border-amber-300 dark:border-amber-500/40' :
+                'bg-card border-border',
               )}>
                 {isWinner && <Trophy className="absolute right-4 top-4 h-12 w-12 text-yellow-400 opacity-10" />}
                 <div className="space-y-2 flex-1 mr-4">
@@ -621,11 +623,11 @@ const ScoringPage = () => {
           <div className="relative">
             <div className="grid grid-cols-2 gap-4">
               {([1, 2] as (1 | 2)[]).map(side => (
-                <div key={side} className="h-28">
+                <div key={side} className="h-24 sm:h-28">
                   <Button onClick={() => setActiveOverlay(side)} disabled={scoring}
-                    className={cn('w-full h-full rounded-[2.5rem] text-white font-black text-3xl shadow-2xl transition-transform active:scale-95',
+                    className={cn('w-full h-full rounded-2xl text-white font-bold text-3xl shadow-sm transition-transform active:scale-[0.98]',
                       side === 1 ? 'bg-sky-500 hover:bg-sky-600' : 'bg-[#0B1F3A] dark:bg-indigo-600 hover:bg-slate-800')}>
-                    {scoring ? <Loader2 className="animate-spin h-8 w-8" /> : '+1'}
+                    {scoring ? <Loader2 className="animate-spin h-7 w-7" /> : '+1'}
                   </Button>
                 </div>
               ))}
@@ -636,7 +638,7 @@ const ScoringPage = () => {
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 8 }}
-                  className="absolute inset-0 z-50 bg-[#0B1F3A] rounded-[2.5rem] p-3.5 flex flex-col gap-2 border-2 border-sky-500/60 shadow-2xl"
+                  className="absolute inset-0 z-50 bg-[#0B1F3A] rounded-2xl p-3.5 flex flex-col gap-2 border border-sky-500/60 shadow-lg"
                 >
                   <div className="flex justify-between items-center px-2">
                     <span className="text-[10px] font-black text-sky-400 uppercase tracking-widest">
@@ -729,20 +731,37 @@ const ScoringPage = () => {
           )}
 
           {(isLive || isPaused) && isAdmin && (
-            <Button onClick={handleEnd} variant="outline"
-              className="flex-1 h-14 rounded-2xl border-red-100 text-red-500 font-black text-[10px] uppercase gap-2 bg-white hover:bg-red-50 min-w-[80px]">
+            <Button onClick={() => setConfirmAction('end')} variant="outline"
+              className="flex-1 h-12 rounded-xl border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-400 font-semibold text-xs gap-2 bg-card hover:bg-red-50 dark:hover:bg-red-500/10 min-w-[90px]">
               <StopCircle className="h-4 w-4" /> End
             </Button>
           )}
 
           {isLive && isAdmin && (
-            <Button onClick={handleAbandon} variant="outline"
-              className="flex-1 h-14 rounded-2xl border-orange-100 text-orange-500 font-black text-[10px] uppercase gap-2 bg-white hover:bg-orange-50 min-w-[80px]">
+            <Button onClick={() => setConfirmAction('abandon')} variant="outline"
+              className="flex-1 h-12 rounded-xl border-amber-200 dark:border-amber-500/30 text-amber-600 dark:text-amber-400 font-semibold text-xs gap-2 bg-card hover:bg-amber-50 dark:hover:bg-amber-500/10 min-w-[90px]">
               <Flag className="h-4 w-4" /> Abandon
             </Button>
           )}
         </div>
       </main>
+
+      <ConfirmDialog
+        open={confirmAction !== null}
+        onOpenChange={(open) => { if (!open) setConfirmAction(null); }}
+        title={confirmAction === 'end' ? 'End this match?' : 'Abandon this match?'}
+        description={
+          confirmAction === 'end'
+            ? 'The current leader will be declared the winner and rankings will update automatically.'
+            : 'No winner will be declared and no ranking points will be awarded.'
+        }
+        confirmLabel={confirmAction === 'end' ? 'End Match' : 'Abandon Match'}
+        destructive
+        onConfirm={() => {
+          if (confirmAction === 'end') return handleEnd();
+          if (confirmAction === 'abandon') return handleAbandon();
+        }}
+      />
 
       {/* Match Control Panel */}
       {showControls && matchData && (

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, X, Trophy, Zap, Clock } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, safeJsonParse } from '@/lib/utils';
 
 export interface NotificationItem {
   id: string;
@@ -13,26 +13,16 @@ export interface NotificationItem {
 }
 
 const getStorageKey = (): string => {
-  try {
-    const profile = JSON.parse(localStorage.getItem('userProfile') || 'null');
-    const uid = profile?._id || profile?.id;
-    return uid ? `smashlive_notifications:${uid}` : 'smashlive_notifications:anon';
-  } catch {
-    return 'smashlive_notifications:anon';
-  }
+  const profile = safeJsonParse<any>(localStorage.getItem('userProfile'), null);
+  const uid = profile?._id || profile?.id;
+  return uid ? `smashlive_notifications:${uid}` : 'smashlive_notifications:anon';
 };
 
 const loadStored = (): NotificationItem[] => {
-  try {
-    const raw = localStorage.getItem(getStorageKey());
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.map((n: any) => ({ ...n, time: new Date(n.time) }))
-      : [];
-  } catch {
-    return [];
-  }
+  const parsed = safeJsonParse<any[]>(localStorage.getItem(getStorageKey()), []);
+  return Array.isArray(parsed)
+    ? parsed.map((n: any) => ({ ...n, time: new Date(n.time) }))
+    : [];
 };
 
 const saveStored = (notifs: NotificationItem[]) => {
@@ -132,20 +122,25 @@ export const NotificationBell: React.FC = () => {
       </button>
 
       {showNotifs && (
-        <div className="fixed left-2 right-2 top-[60px] w-auto sm:absolute sm:left-auto sm:right-0 sm:top-11 sm:w-80 bg-card rounded-2xl shadow-2xl border border-border z-[130] overflow-hidden">
+        <div className="fixed left-2 right-2 top-[60px] w-auto sm:absolute sm:left-auto sm:right-0 sm:top-11 sm:w-80 bg-card rounded-2xl shadow-lg border border-border z-50 overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-            <span className="text-[10px] font-black text-foreground uppercase tracking-widest">
+            <span className="text-xs font-semibold text-foreground">
               Notifications
             </span>
-            <button onClick={() => setShowNotifs(false)} aria-label="Close notifications">
+            <button
+              type="button"
+              onClick={() => setShowNotifs(false)}
+              aria-label="Close notifications"
+              className="p-1 rounded-lg hover:bg-muted transition-colors"
+            >
               <X className="h-4 w-4 text-muted-foreground" />
             </button>
           </div>
 
           {notifications.length === 0 ? (
             <div className="py-8 text-center">
-              <Bell className="h-6 w-6 text-muted-foreground/30 mx-auto mb-2" />
-              <p className="text-[10px] font-black text-muted-foreground uppercase italic">
+              <Bell className="h-6 w-6 text-muted-foreground/50 mx-auto mb-2" />
+              <p className="text-xs font-medium text-muted-foreground">
                 No notifications yet
               </p>
             </div>
@@ -162,14 +157,14 @@ export const NotificationBell: React.FC = () => {
                   }}
                   className={cn(
                     'flex items-start gap-3 px-4 py-3 border-b border-border last:border-0 transition-colors',
-                    !n.read && 'bg-sky-50/50 dark:bg-sky-900/20',
+                    !n.read && 'bg-sky-500/10',
                     n.link ? 'cursor-pointer hover:bg-muted' : 'cursor-default'
                   )}
                 >
                   <div className="mt-0.5 shrink-0">{iconForType(n.type)}</div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-[11px] font-bold text-foreground leading-tight">{n.message}</p>
-                    <p className="text-[9px] font-black text-muted-foreground uppercase mt-1">
+                    <p className="text-xs font-semibold text-foreground leading-snug">{n.message}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
                       {timeAgo(n.time)}
                     </p>
                   </div>

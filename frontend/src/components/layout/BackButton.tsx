@@ -27,8 +27,8 @@ export const BackButton: React.FC<BackButtonProps> = ({
       aria-label={label}
       title={label}
       className={cn(
-        'border border-border bg-card hover:bg-muted text-foreground rounded-xl font-black uppercase tracking-wider transition-colors shrink-0',
-        iconOnly ? 'h-9 w-9 p-0' : 'h-9 px-3 text-[10px] gap-1',
+        'border border-border bg-card hover:bg-muted text-foreground rounded-xl font-semibold transition-colors shrink-0',
+        iconOnly ? 'h-9 w-9 p-0' : 'h-9 px-3 text-xs gap-1',
         className
       )}
     >
