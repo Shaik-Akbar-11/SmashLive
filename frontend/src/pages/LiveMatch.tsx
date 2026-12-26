@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import Navbar from '@/components/layout/Navbar';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,8 +16,9 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Input } from '@/components/ui/input';
-import { cn, safeJsonParse } from '@/lib/utils';
-import { canDeleteMatchUi, getBroadcastUrl, getMatchUrl } from '@/utils/publicUrl';
+import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
+import { canDeleteMatchUi, getMatchUrl } from '@/utils/publicUrl';
 import { MatchAPI, TournamentAPI } from '@/services/api';
 import { useSocketEvent, useSocketStatus } from '@/hooks/use-socket';
 import { showError } from '@/utils/toast';
@@ -37,7 +38,11 @@ const LiveMatch = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [shareMatch, setShareMatch] = useState<any | null>(null);
-  const { connected, lastSyncedAt } = useSocketStatus();
+  const { connected, connectionState, isDelayed, lastSyncedAt } = useSocketStatus();
+  const { user: authUser, status: authStatus } = useAuth();
+  const currentUserId = authUser?._id || null;
+  const prevConnectedRef = useRef(connected);
+  const lastAuthUserIdRef = useRef<string | null | undefined>(undefined);
 
   const fetchData = useCallback(async () => {
     setLoadError(null);
@@ -70,15 +75,31 @@ const LiveMatch = () => {
   }, []);
 
   useEffect(() => {
+    // Wait until auth restoration settles once so capabilities reflect the signed-in user
+    if (authStatus === 'initializing') return;
+    if (lastAuthUserIdRef.current === currentUserId) return;
+    lastAuthUserIdRef.current = currentUserId;
     fetchData();
-  }, [fetchData]);
+  }, [authStatus, currentUserId, fetchData]);
 
-  // Recover authoritative state automatically after reconnect
+  // Recover authoritative state automatically after reconnect (false -> true)
   useEffect(() => {
-    if (connected && !isLoading) {
+    const wasConnected = prevConnectedRef.current;
+    prevConnectedRef.current = connected;
+    if (!wasConnected && connected && !isLoading) {
       fetchData();
     }
-  }, [connected]);
+  }, [connected, isLoading, fetchData]);
+
+  // Lightweight HTTP polling fallback while real-time socket is disconnected (stops on connect or hidden tab)
+  useEffect(() => {
+    if (connected || isLoading) return;
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      fetchData();
+    }, 15_000);
+    return () => clearInterval(interval);
+  }, [connected, isLoading, fetchData]);
 
   useSocketEvent('feed:score_update', (payload) => {
     setLiveMatches((prev) =>
@@ -144,19 +165,9 @@ const LiveMatch = () => {
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [now, setNow] = useState(new Date());
 
-  const currentUser = useMemo(
-    () => safeJsonParse<any>(localStorage.getItem('userProfile'), null),
-    []
-  );
-  const currentUserId = currentUser?._id || null;
-  const isOfficial = currentUser?.role === 'admin' || currentUser?.role === 'referee';
-
-  const canControlMatch = (m: any) =>
-    Boolean(
-      isOfficial ||
-        (currentUserId && m?.createdBy && String(m.createdBy) === String(currentUserId)) ||
-        (currentUserId && m?.scorerId && String(m.scorerId) === String(currentUserId))
-    );
+  // Strictly trust backend-computed match capabilities (fail closed while loading or unauthenticated)
+  const canScoreMatch = (m: any) => Boolean(m?.capabilities?.canScore);
+  const canStartMatch = (m: any) => Boolean(m?.capabilities?.canStartMatch);
 
   const handleDeleteMatch = (matchId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -244,9 +255,14 @@ const LiveMatch = () => {
                 <Zap className="h-5 w-5 text-sky-500 fill-current" />
                 <span className="text-xs font-black text-sky-600 uppercase tracking-[0.2em]">Match Hub</span>
               </div>
-              {!connected && !isLoading && (
+              {!isLoading && connectionState === 'offline' && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold">
+                  <WifiOff className="h-3 w-3" /> Offline — showing last synced scores
+                </span>
+              )}
+              {!isLoading && connectionState !== 'offline' && isDelayed && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[11px] font-bold">
-                  <WifiOff className="h-3 w-3" /> Reconnecting — scores may be outdated
+                  <RefreshCw className="h-3 w-3 animate-spin" /> Live updates delayed — syncing automatically
                 </span>
               )}
             </div>
@@ -373,10 +389,10 @@ const LiveMatch = () => {
                         key={m.id}
                         match={m}
                         variant="live"
-                        canScore={canControlMatch(m)}
+                        canScore={canScoreMatch(m)}
                         canDelete={canDeleteMatchUi(m, currentUserId)}
                         isDeleting={deleting === m.id}
-                        disconnected={!connected}
+                        disconnected={connectionState === 'offline' && isDelayed}
                         lastSyncedAt={lastSyncedAt}
                         onPrimaryAction={() => navigate(`/broadcast/${m.id}`)}
                         onSecondaryAction={() => navigate(`/scoring/${m.id}`)}
@@ -426,7 +442,7 @@ const LiveMatch = () => {
                   key={m.id}
                   match={m}
                   variant="scheduled"
-                  canScore={canControlMatch(m)}
+                  canScore={canStartMatch(m)}
                   canDelete={canDeleteMatchUi(m, currentUserId)}
                   isDeleting={deleting === m.id}
                   isStarting={starting === m.id}

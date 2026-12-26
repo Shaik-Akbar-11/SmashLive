@@ -1,56 +1,78 @@
 ﻿import React, { useState, useEffect, useMemo } from 'react';
 import Navbar from '@/components/layout/Navbar';
-import { Trophy, Zap, MapPin, Search, ChevronRight, RefreshCw } from 'lucide-react';
+import { History, Search, RefreshCw, SlidersHorizontal, Trophy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { MatchAPI, TournamentAPI } from '@/services/api';
+import { MatchAPI, OrganizerAPI } from '@/services/api';
 import { showSuccess, showError } from '@/utils/toast';
 import { cn, safeJsonParse } from '@/lib/utils';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { MatchHistoryCard } from '@/components/cards/MatchHistoryCard';
-import { canDeleteMatchUi, getMatchUrl } from '@/utils/publicUrl';
+import { getMatchUrl } from '@/utils/publicUrl';
+
+const COMPLETED_STATUSES = new Set([
+  'completed',
+  'verified',
+  'walkover',
+  'retired',
+  'result_pending',
+  'disputed',
+]);
+const PAGE_STEP = 12;
+
+function isViewerWinner(match: any, viewerId: string): boolean | null {
+  if (!viewerId || match?.winner !== 1 && match?.winner !== 2) return null;
+  const players = match?.players || {};
+  const inSide = (list: any[]) =>
+    list.some((p) => p && String(p._id || p.id || '') === String(viewerId));
+  const sideA = Array.isArray(players.sideA) ? players.sideA : players.p1 ? [players.p1] : [];
+  const sideB = Array.isArray(players.sideB) ? players.sideB : players.p2 ? [players.p2] : [];
+  const onA = inSide(sideA);
+  const onB = inSide(sideB);
+  if (!onA && !onB) return null;
+  return (match.winner === 1 && onA) || (match.winner === 2 && onB);
+}
 
 const Smashed = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const playerFilter = searchParams.get('player');
 
-  const [items, setItems] = useState<any[]>([]);
+  const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<'all' | 'match' | 'tournament'>('all');
-  const [deleteTarget, setDeleteTarget] = useState<{
-    id: string;
-    name: string;
-    type: 'match';
-    players?: any;
-    scheduledAt?: string | null;
-  } | null>(null);
+  const [resultTab, setResultTab] = useState<'all' | 'won' | 'lost'>('all');
+  const [showFilters, setShowFilters] = useState(false);
+  const [matchTypeFilter, setMatchTypeFilter] = useState<'all' | 'singles' | 'doubles' | 'mixed'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'friendly' | 'competitive'>('all');
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'individual' | 'tournament'>('all');
+  const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
 
-  const currentUserId = safeJsonParse<any>(localStorage.getItem('userProfile'), {})?._id || '';
+  const me = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
+  const currentUserId = String(me?._id || me?.id || '');
+  const isPersonalMode = !playerFilter && Boolean(currentUserId);
 
   const fetchMatches = async () => {
     setLoading(true);
     try {
-      const [tourneys, matches] = await Promise.all([
-        TournamentAPI.getAll(),
-        MatchAPI.getAll(),
-      ]);
-      const unified = [
-        ...tourneys.map((t: any) => ({ ...t, id: t._id || t.id, type: 'tournament' })),
-        ...matches.map((m: any) => ({ ...m, id: m._id || m.id, type: 'match' })),
-      ];
-      const unique = Array.from(new Set(unified.map((a: any) => a.id)))
-        .map((id) => unified.find((a: any) => a.id === id))
-        .filter(Boolean);
-      setItems(
-        unique.sort(
+      // Personal Match History strictly queries matches the user actually PARTICIPATED in.
+      const list = isPersonalMode
+        ? (await OrganizerAPI.getMyMatches('participating', 'all')).matches || []
+        : await MatchAPI.getAll();
+
+      const completed = (Array.isArray(list) ? list : [])
+        .map((m: any) => ({ ...m, id: m._id || m.id }))
+        .filter((m: any) => COMPLETED_STATUSES.has(String(m.status || '').toLowerCase()))
+        .sort(
           (a: any, b: any) =>
             new Date(b.completedAt || b.updatedAt || b.createdAt || 0).getTime() -
             new Date(a.completedAt || a.updatedAt || a.createdAt || 0).getTime()
-        )
-      );
+        );
+
+      setMatches(completed);
+      setVisibleCount(PAGE_STEP);
+    } catch {
+      showError('Unable to load match history.');
     } finally {
       setLoading(false);
     }
@@ -58,50 +80,80 @@ const Smashed = () => {
 
   useEffect(() => {
     fetchMatches();
-  }, []);
+  }, [isPersonalMode]);
 
-  const filteredItems = useMemo(() => {
-    let result = items;
-    if (tab !== 'all') result = result.filter((item) => item.type === tab);
+  // Personal summary calculated ONLY from authoritative eligible completed matches
+  const summary = useMemo(() => {
+    if (!isPersonalMode) return null;
+    let played = 0;
+    let won = 0;
+    let lost = 0;
+    for (const m of matches) {
+      if (!['completed', 'verified', 'walkover', 'retired'].includes(String(m.status || '').toLowerCase())) {
+        continue;
+      }
+      const outcome = isViewerWinner(m, currentUserId);
+      if (outcome === null) continue;
+      played++;
+      if (outcome) won++;
+      else lost++;
+    }
+    const winPct = played > 0 ? Math.round((won / played) * 100) : 0;
+    return { played, won, lost, winPct };
+  }, [matches, isPersonalMode, currentUserId]);
+
+  const filteredMatches = useMemo(() => {
+    let result = matches;
+
     if (playerFilter) {
-      const filter = playerFilter.toLowerCase();
-      result = result.filter((item) => {
-        const pStr = JSON.stringify(item.players || {}).toLowerCase();
-        return pStr.includes(filter) || (item.name && item.name.toLowerCase().includes(filter));
+      const f = playerFilter.toLowerCase();
+      result = result.filter((m) =>
+        JSON.stringify(m.players || {}).toLowerCase().includes(f) ||
+        String(m.name || '').toLowerCase().includes(f)
+      );
+    }
+
+    if (isPersonalMode && resultTab !== 'all') {
+      result = result.filter((m) => {
+        const outcome = isViewerWinner(m, currentUserId);
+        if (outcome === null) return false;
+        return resultTab === 'won' ? outcome : !outcome;
       });
     }
+
+    if (matchTypeFilter !== 'all') {
+      result = result.filter((m) => (m.match_type || 'singles') === matchTypeFilter);
+    }
+    if (categoryFilter !== 'all') {
+      result = result.filter((m) => (m.category || 'friendly') === categoryFilter);
+    }
+    if (sourceFilter === 'tournament') {
+      result = result.filter((m) => Boolean(m.tournamentId));
+    } else if (sourceFilter === 'individual') {
+      result = result.filter((m) => !m.tournamentId);
+    }
+
     if (query.trim()) {
       const q = query.trim().toLowerCase();
       result = result.filter(
-        (item) =>
-          (item.name && item.name.toLowerCase().includes(q)) ||
-          (item.city && item.city.toLowerCase().includes(q)) ||
-          JSON.stringify(item.players || {}).toLowerCase().includes(q)
+        (m) =>
+          String(m.name || '').toLowerCase().includes(q) ||
+          String(m.venue || '').toLowerCase().includes(q) ||
+          String(m.city || '').toLowerCase().includes(q) ||
+          JSON.stringify(m.players || {}).toLowerCase().includes(q)
       );
     }
     return result;
-  }, [items, playerFilter, query, tab]);
+  }, [matches, playerFilter, isPersonalMode, resultTab, currentUserId, matchTypeFilter, categoryFilter, sourceFilter, query]);
 
-  const confirmDeleteMatch = async (id: string) => {
-    try {
-      await MatchAPI.delete(id);
-      showSuccess('Match deleted.');
-      fetchMatches();
-    } catch (err: unknown) {
-      const msg =
-        err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
-          ? err.message
-          : 'Unable to delete match.';
-      showError(msg);
-      fetchMatches();
-    }
-  };
+  const hasSecondaryFilters =
+    matchTypeFilter !== 'all' || categoryFilter !== 'all' || sourceFilter !== 'all';
 
   const handleShareMatch = async (m: any) => {
     const url = getMatchUrl(m.id);
     if (navigator.share) {
       try {
-        await navigator.share({ title: m.name || 'SmashLive Match', url });
+        await navigator.share({ title: m.name || 'SmashLive Match Result', url });
         return;
       } catch {
         // fallback to clipboard
@@ -109,7 +161,7 @@ const Smashed = () => {
     }
     try {
       await navigator.clipboard.writeText(url);
-      showSuccess('Match link copied!');
+      showSuccess('Match result link copied!');
     } catch {
       showError('Could not copy link.');
     }
@@ -118,160 +170,183 @@ const Smashed = () => {
   return (
     <div className="min-h-screen bg-background text-foreground pb-32 md:pb-12">
       <Navbar />
-      <main className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <main className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-5">
+        {/* 1. Heading */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Zap className="h-4 w-4 text-sky-500" />
-              <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">Match Archive</span>
+              <History className="h-4 w-4 text-sky-500" />
+              <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">
+                {isPersonalMode ? 'Personal Results' : 'Match Archive'}
+              </span>
             </div>
-            <h1 className="text-3xl font-bold text-foreground tracking-tight leading-none">
-              {playerFilter ? `${playerFilter}'s History` : 'Match History'}
+            <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight leading-none">
+              {playerFilter ? `${playerFilter}'s Match History` : 'Match History'}
             </h1>
             {playerFilter && (
               <button
                 onClick={() => navigate('/smashed')}
                 className="text-xs font-medium text-muted-foreground hover:text-foreground underline"
               >
-                Clear filter
+                Back to my history
               </button>
             )}
           </div>
-
-          <div className="relative w-full md:w-80">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-            <input
-              placeholder="Search match, player or city..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="w-full h-10 pl-10 pr-4 bg-card border border-border rounded-xl font-medium text-sm text-foreground placeholder:text-muted-foreground focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 outline-none transition-all"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {(['all', 'match', 'tournament'] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={cn(
-                'px-4 py-2 rounded-xl text-xs font-semibold transition-colors',
-                tab === t
-                  ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white'
-                  : 'bg-card text-muted-foreground border border-border hover:text-foreground'
-              )}
-            >
-              {t === 'all' ? 'All' : t === 'match' ? 'Matches' : 'Tournaments'}
-            </button>
-          ))}
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             onClick={fetchMatches}
-            className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-card text-sky-600 dark:text-sky-400 border border-border hover:bg-muted/50 transition-colors"
+            className="h-9 rounded-xl text-xs font-semibold gap-1.5 shrink-0"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
-          </button>
+          </Button>
         </div>
 
+        {/* 2. Compact Personal Performance Summary (all-time eligible completed matches) */}
+        {summary && (
+          <section className="space-y-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[
+                { label: 'Matches Played', val: summary.played, cls: 'text-foreground' },
+                { label: 'Won', val: summary.won, cls: 'text-emerald-600 dark:text-emerald-400' },
+                { label: 'Lost', val: summary.lost, cls: 'text-rose-600 dark:text-rose-400' },
+                { label: 'Win Rate', val: `${summary.winPct}%`, cls: 'text-sky-600 dark:text-sky-400' },
+              ].map((stat) => (
+                <div key={stat.label} className="app-card px-4 py-3 flex items-baseline justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">{stat.label}</span>
+                  <span className={cn('text-xl font-bold font-mono tabular-nums', stat.cls)}>{stat.val}</span>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted-foreground px-0.5">
+              All-time eligible completed matches you participated in (organized-only, cancelled, and pending matches excluded).
+            </p>
+          </section>
+        )}
+
+        {/* 3. Search & Compact Filters */}
+        <section className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            {isPersonalMode && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {(['all', 'won', 'lost'] as const).map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setResultTab(t)}
+                    className={cn(
+                      'px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap',
+                      resultTab === t
+                        ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white'
+                        : 'bg-card border border-border text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {t === 'all' ? 'All Matches' : t === 'won' ? 'Won' : 'Lost'}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="relative flex-1 sm:max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+              <input
+                placeholder="Search opponent, tournament or venue..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="w-full h-9 pl-9 pr-3 bg-card border border-border rounded-xl text-sm text-foreground placeholder:text-muted-foreground focus:border-sky-500 outline-none"
+              />
+            </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowFilters((s) => !s)}
+              className={cn(
+                'h-9 rounded-xl text-xs font-semibold gap-1.5 shrink-0',
+                hasSecondaryFilters && 'border-sky-500 text-sky-600 dark:text-sky-400'
+              )}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Filters{hasSecondaryFilters ? ' •' : ''}
+            </Button>
+          </div>
+
+          {showFilters && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3.5 rounded-xl border border-border bg-card">
+              <Select value={matchTypeFilter} onValueChange={(v: any) => setMatchTypeFilter(v)}>
+                <SelectTrigger className="h-9 text-xs rounded-lg"><SelectValue placeholder="Format" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Formats</SelectItem>
+                  <SelectItem value="singles">Singles</SelectItem>
+                  <SelectItem value="doubles">Doubles</SelectItem>
+                  <SelectItem value="mixed">Mixed Doubles</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={categoryFilter} onValueChange={(v: any) => setCategoryFilter(v)}>
+                <SelectTrigger className="h-9 text-xs rounded-lg"><SelectValue placeholder="Classification" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Friendly &amp; Competitive</SelectItem>
+                  <SelectItem value="friendly">Friendly Only</SelectItem>
+                  <SelectItem value="competitive">Competitive Only</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={sourceFilter} onValueChange={(v: any) => setSourceFilter(v)}>
+                <SelectTrigger className="h-9 text-xs rounded-lg"><SelectValue placeholder="Source" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Individual &amp; Tournament</SelectItem>
+                  <SelectItem value="individual">Individual Matches</SelectItem>
+                  <SelectItem value="tournament">Tournament Matches</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </section>
+
+        {/* 4. Completed Match Result Cards */}
         {loading ? (
-          <div className="app-grid-cards">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="app-card h-56 animate-pulse bg-muted/40" />
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="app-card h-60 animate-pulse bg-muted/40" />
             ))}
           </div>
-        ) : filteredItems.length > 0 ? (
-          <div className="app-grid-cards">
-            {filteredItems.map((item) => {
-              if (item.type === 'match') {
-                const allowDelete = canDeleteMatchUi(item, currentUserId);
-                return (
-                  <MatchHistoryCard
-                    key={item.id}
-                    match={item}
-                    onView={() => navigate(`/match/${item.id}`)}
-                    onShare={() => handleShareMatch(item)}
-                    canDelete={allowDelete}
-                    onDelete={
-                      allowDelete
-                        ? () =>
-                            setDeleteTarget({
-                              id: item.id,
-                              name: item.name || 'Draft match',
-                              type: 'match',
-                              players: item.players,
-                              scheduledAt: item.scheduledAt,
-                            })
-                        : undefined
-                    }
-                  />
-                );
-              }
+        ) : filteredMatches.length > 0 ? (
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5 items-stretch">
+              {filteredMatches.slice(0, visibleCount).map((m) => (
+                <MatchHistoryCard
+                  key={m.id}
+                  match={m}
+                  viewerUserId={isPersonalMode ? currentUserId : undefined}
+                  onView={() => navigate(`/match/${m.id}`)}
+                  onShare={() => handleShareMatch(m)}
+                />
+              ))}
+            </div>
 
-              return (
-                <article
-                  key={item.id}
-                  onClick={() => navigate(`/tournament/${item.id}`)}
-                  className="app-card p-5 flex flex-col justify-between gap-4 cursor-pointer hover:border-sky-500/50 hover:shadow-md transition-all h-full group"
+            {/* 5. Load More Pagination */}
+            {filteredMatches.length > visibleCount && (
+              <div className="flex justify-center pt-2">
+                <Button
+                  variant="outline"
+                  onClick={() => setVisibleCount((n) => n + PAGE_STEP)}
+                  className="h-10 px-6 rounded-xl text-xs font-semibold"
                 >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="h-10 w-10 rounded-xl bg-[#0B1F3A] text-sky-400 flex items-center justify-center shrink-0">
-                        <Trophy className="h-5 w-5" />
-                      </div>
-                      <Badge className="border-none bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-semibold capitalize px-2.5 h-6">
-                        {item.status?.replace(/_/g, ' ') || 'Tournament'}
-                      </Badge>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">Tournament</span>
-                      <h2 className="text-base font-bold text-foreground leading-snug line-clamp-2 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
-                        {item.name}
-                      </h2>
-                      {(item.venue || item.city) && (
-                        <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-                          <MapPin className="h-3.5 w-3.5 text-sky-500 shrink-0" />
-                          <span className="truncate">{[item.venue, item.city].filter(Boolean).join(', ')}</span>
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-end pt-3 border-t border-border">
-                    <Button
-                      size="sm"
-                      className="w-full h-9 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-semibold"
-                    >
-                      View Tournament <ChevronRight className="ml-1 h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  Load More ({filteredMatches.length - visibleCount} remaining)
+                </Button>
+              </div>
+            )}
+          </>
         ) : (
-          <div className="app-card py-16 text-center">
-            <p className="text-sm text-muted-foreground">No records found in this view.</p>
+          <div className="app-card py-16 text-center space-y-2">
+            <Trophy className="h-8 w-8 text-muted-foreground/40 mx-auto" />
+            <p className="text-sm font-medium text-foreground">No completed matches found</p>
+            <p className="text-xs text-muted-foreground">
+              {hasSecondaryFilters || query.trim() || resultTab !== 'all'
+                ? 'Try clearing your search or filters.'
+                : 'Completed matches you participate in will appear here.'}
+            </p>
           </div>
         )}
       </main>
-
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null);
-        }}
-        title="Delete uncommitted match?"
-        description={(() => {
-          if (!deleteTarget) return 'Only eligible draft or uncommitted scheduled matches may be deleted.';
-          const p1 = deleteTarget.players?.p1?.name || deleteTarget.players?.sideA?.[0]?.name || 'Side A';
-          const p2 = deleteTarget.players?.p2?.name || deleteTarget.players?.sideB?.[0]?.name || 'Side B';
-          const when = deleteTarget.scheduledAt ? ` · Scheduled ${new Date(deleteTarget.scheduledAt).toLocaleString()}` : '';
-          return `This permanently removes "${deleteTarget.name || 'this match'}" (${p1} vs ${p2}${when}) and any pending invitations. Completed, live, and tournament matches cannot be deleted.`;
-        })()}
-        confirmLabel="Delete Match"
-        destructive
-        onConfirm={() => {
-          if (deleteTarget) return confirmDeleteMatch(deleteTarget.id);
-        }}
-      />
     </div>
   );
 };

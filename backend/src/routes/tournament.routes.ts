@@ -49,13 +49,12 @@ router.get('/mine', protect, async (req: any, res) => {
       ? req.query.status
       : undefined;
 
-    const myPartDocs = (scope === 'participating' || scope === 'all')
-      ? await Participant.find({
-          $or: [{ user_id: uid }, { partner_user_id: uid }],
-        })
-          .select('tournament_id status seed partner_name waitlistPosition rejectionReason infoRequestNote createdAt')
-          .lean()
-      : [];
+    // Always fetch user's own participant docs so organized tournaments also know if organizer is self-registered
+    const myPartDocs = await Participant.find({
+      $or: [{ user_id: uid }, { partner_user_id: uid }],
+    })
+      .select('tournament_id status seed partner_name waitlistPosition rejectionReason infoRequestNote createdAt')
+      .lean();
     const partByTourney = new Map<string, any>();
     myPartDocs.forEach((p: any) => partByTourney.set(String(p.tournament_id), p));
     const participatingIds = Array.from(partByTourney.keys());
@@ -114,6 +113,7 @@ router.get('/mine', protect, async (req: any, res) => {
             completedMatchCount: bracket.filter((b: any) => b.status === 'completed').length,
           }),
           isOrganizer,
+          isParticipant: Boolean(myReg),
           ...(myReg ? {
             myRegistration: {
               _id: myReg._id,

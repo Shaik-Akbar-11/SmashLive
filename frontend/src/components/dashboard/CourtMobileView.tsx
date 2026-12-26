@@ -30,7 +30,6 @@ export const CourtMobileView: React.FC<CourtViewProps> = ({
   siteStats,
   matches,
   tournaments,
-  recentResults,
   loading,
   rating,
   level,
@@ -180,7 +179,7 @@ export const CourtMobileView: React.FC<CourtViewProps> = ({
           </div>
         ) : (
           <p className="py-3 px-1 text-xs text-muted-foreground border-b border-border">
-            No live matches right now.
+            No live matches at the moment.
           </p>
         )}
       </section>
@@ -232,53 +231,8 @@ export const CourtMobileView: React.FC<CourtViewProps> = ({
           </div>
         ) : (
           <p className="py-3 px-1 text-xs text-muted-foreground border-b border-border">
-            No live tournaments right now.
+            No live tournaments at the moment.
           </p>
-        )}
-      </section>
-
-      {/* 6. Recent Results */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="uppercase italic text-sm font-black text-foreground flex items-center gap-2">
-            <Activity className="h-4 w-4 text-sky-500" /> Recent Results
-          </h2>
-          <Link to="/smashed" className="text-[11px] font-black text-sky-600 uppercase">
-            View All
-          </Link>
-        </div>
-        {recentResults.length === 0 ? (
-          <div className="py-6 text-center bg-white/50 border border-dashed rounded-xl border-slate-200">
-            <p className="text-[11px] font-black text-slate-400 uppercase italic">No completed matches yet</p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {recentResults.map((m, i) => {
-              const { p1, p2 } = getMatchPlayers(m);
-              const winner = m.winner === 1 ? p1 : p2;
-              const games = (m.game_scores || []).map((g: any) => `${g.scoreA}-${g.scoreB}`).join(', ');
-              return (
-                <div
-                  key={m._id || m.id || i}
-                  onClick={() => navigate(`/match/${m._id || m.id}`)}
-                  className="app-card p-3 flex items-center gap-3 cursor-pointer active-press group"
-                >
-                  <div className="h-9 w-9 rounded-xl bg-amber-50 flex items-center justify-center shrink-0">
-                    <Trophy className="h-4 w-4 text-amber-500" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[10px] font-black text-[#0B1F3A] uppercase truncate">
-                      {p1} vs {p2}
-                    </p>
-                    <p className="text-[9px] font-bold text-sky-600 uppercase truncate">
-                      {winner} won{games ? ` · ${games}` : ''}
-                    </p>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-slate-200 group-hover:text-sky-500 shrink-0" />
-                </div>
-              );
-            })}
-          </div>
         )}
       </section>
     </main>

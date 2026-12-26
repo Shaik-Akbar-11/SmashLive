@@ -39,6 +39,7 @@ const TABS: { id: Tab; label: string }[] = [
 const MyMatches = () => {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const isOrganizedMode = params.get('scope') === 'organized';
   const initialTab = (params.get('tab') as Tab) || 'all';
   const [tab, setTab] = useState<Tab>(TABS.some((t) => t.id === initialTab) ? initialTab : 'all');
 
@@ -54,10 +55,11 @@ const MyMatches = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      // Strictly separate player participation (default /my-matches) from organizer management (?scope=organized)
       const [mRes, rRes, sRes] = await Promise.all([
-        OrganizerAPI.getMyMatches('all', 'all'),
+        OrganizerAPI.getMyMatches(isOrganizedMode ? 'created' : 'participating', 'all'),
         InvitationAPI.getReceived('all').catch(() => ({ invitations: [] })),
-        InvitationAPI.getSent().catch(() => ({ invitations: [] })),
+        isOrganizedMode ? InvitationAPI.getSent().catch(() => ({ invitations: [] })) : Promise.resolve({ invitations: [] }),
       ]);
       setMatches(mRes.matches || []);
       setReceivedInvites(rRes.invitations || []);
@@ -67,7 +69,7 @@ const MyMatches = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isOrganizedMode]);
 
   useEffect(() => {
     load();
@@ -75,7 +77,10 @@ const MyMatches = () => {
 
   const setActiveTab = (t: Tab) => {
     setTab(t);
-    setParams(t === 'all' ? {} : { tab: t }, { replace: true });
+    const next: Record<string, string> = {};
+    if (isOrganizedMode) next.scope = 'organized';
+    if (t !== 'all') next.tab = t;
+    setParams(next, { replace: true });
   };
 
   const filteredMatches = useMemo(() => {
@@ -124,9 +129,13 @@ const MyMatches = () => {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <Swords className="h-4 w-4 text-sky-500" />
-              <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">Match Management</span>
+              <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">
+                {isOrganizedMode ? 'Studio Management' : 'Player Participation'}
+              </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">My Matches</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              {isOrganizedMode ? 'My Organized Matches' : 'My Matches'}
+            </h1>
           </div>
           <Button onClick={() => navigate('/live-match/create')} className="h-10 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs gap-1.5">
             <Plus className="h-4 w-4" /> Create Match
@@ -135,7 +144,11 @@ const MyMatches = () => {
 
         {/* Scrollable filter tabs */}
         <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-          {TABS.map((t) => (
+          {TABS.filter((t) =>
+            isOrganizedMode
+              ? t.id !== 'participating' && t.id !== 'received'
+              : t.id !== 'created' && t.id !== 'sent'
+          ).map((t) => (
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id)}
@@ -272,9 +285,14 @@ const MyMatches = () => {
                   </div>
 
                   <div className="pt-3 border-t border-border flex flex-wrap gap-2">
-                    {isOwner && !isDone && (
+                    {isOwner && !isDone && m.status !== 'invitation_pending' && (
                       <Button size="sm" onClick={() => navigate(`/scoring/${m._id}`)} className="h-9 rounded-lg bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-semibold">
                         Start Scoring
+                      </Button>
+                    )}
+                    {isOwner && m.status === 'invitation_pending' && (
+                      <Button size="sm" onClick={() => navigate(`/match/${m._id}/confirmation`)} className="h-9 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">
+                        Confirmation Status
                       </Button>
                     )}
                     <Button size="sm" variant="outline" onClick={() => navigate(m.status === 'live' ? `/broadcast/${m._id}` : `/match/${m._id}`)} className="h-9 rounded-lg text-xs font-semibold">

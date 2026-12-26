@@ -17,7 +17,6 @@ import { computeLevelProgress, type SiteStats } from '@/features/dashboard/court
 const Court = () => {
   const [matches, setMatches] = useState<any[]>([]);
   const [tournaments, setTournaments] = useState<any[]>([]);
-  const [recentResults, setRecentResults] = useState<any[]>([]);
   const [profile, setProfile] = useState<any>(null);
   const [stats, setStats] = useState<any>(null);
   const [userRank, setUserRank] = useState<number | null>(null);
@@ -47,11 +46,10 @@ const Court = () => {
     }
 
     try {
-      const [activeMatches, liveTourneys, analytics, completedMatches] = await Promise.all([
+      const [activeMatches, liveTourneys, analytics] = await Promise.all([
         MatchAPI.getAll('live', { page: 1, limit: 4 }),
         TournamentAPI.getAll('in_progress', { page: 1, limit: 4 }),
         AnalyticsAPI.getStats(),
-        MatchAPI.getAll('completed', { page: 1, limit: 5 }).catch(() => []),
       ]);
 
       // Merge with local matches — only truly live ones created in last 24h
@@ -79,7 +77,6 @@ const Court = () => {
 
       setMatches(merged);
       setTournaments(onlyLiveTourneys);
-      setRecentResults((completedMatches || []).slice(0, 5));
       setSiteStats(analytics);
 
       // Fetch own stats if logged in
@@ -157,7 +154,6 @@ const Court = () => {
     siteStats,
     matches,
     tournaments,
-    recentResults,
     loading,
     rating,
     level,

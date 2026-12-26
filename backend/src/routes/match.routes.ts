@@ -1,7 +1,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import { matchController } from '../controllers/match.controller';
-import { protect } from '../middlewares/auth.middleware';
+import { protect, optionalProtect } from '../middlewares/auth.middleware';
 import { matchOwner, matchAdmin, matchParticipant } from '../middlewares/owner.middleware';
 import { Match } from '../models/Match';
 import { MatchInvitation } from '../models/MatchInvitation';
@@ -49,9 +49,9 @@ router.get('/mine', protect, async (req: any, res) => {
   }
 });
 
-// ── Public reads ──────────────────────────────────────────────────────────────
-router.get('/',    matchController.getAll);
-router.get('/:id', matchController.getById);
+// ── Public reads (optionalProtect adds authoritative per-user capabilities when signed in) ──
+router.get('/',    optionalProtect, matchController.getAll);
+router.get('/:id', optionalProtect, matchController.getById);
 
 // ── Match creation (auth required) ────────────────────────────────────────────
 router.post('/',   protect, matchController.create);

@@ -5,11 +5,12 @@ import { Badge } from '@/components/ui/badge';
 import {
   Zap, Target, X, ChevronLeft, Loader2, AlertCircle,
   Trophy, StopCircle, Flag, Settings2, PauseCircle, PlayCircle,
-  Award, Heart, Shield, Rocket,
+  Award, Heart, Shield, Rocket, Lock, Radio,
 } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { cn, safeJsonParse } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 import { showSuccess, showError } from '@/utils/toast';
 import { MatchAPI } from '@/services/api';
 import { getSocket } from '@/hooks/use-socket';
@@ -84,48 +85,48 @@ const ScoringPage = () => {
   const [confirmAction, setConfirmAction] = useState<'end' | 'abandon' | null>(null);
   const socketRef = useRef<any>(null);
 
-  // ── Identity ──────────────────────────────────────────────────────────────
-  const myProfile = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
-  const myId      = myProfile?._id || myProfile?.id || '';
-  const myName    = myProfile?.name || '';
-  const myRole    = myProfile?.role || 'player';
+  // ── Identity (from AuthContext, never stale localStorage) ──────────────────
+  const { user: authUser, status: authStatus } = useAuth();
+  const myId      = authUser?._id || '';
+  const myName    = authUser?.name || '';
+  const isLocalMatch = matchId?.startsWith('local_') ?? false;
 
-  const isCreator = (match: any) => {
-    if (!match?.createdBy || !myId) return false;
-    return String(match.createdBy) === String(myId) || String(match.createdBy?._id) === String(myId);
-  };
+  const mergeWithCapabilities = (next: any, prev: any) =>
+    next && !next.capabilities && prev?.capabilities
+      ? { ...next, capabilities: prev.capabilities }
+      : next;
 
-  const isScorer = (match: any) => {
-    if (!match?.scorerId) return false;
-    return String(match.scorerId) === String(myId);
-  };
-
-  const isAdminRole = myRole === 'admin' || myRole === 'referee';
-
-  // canControl — may score/undo/break
+  // Strictly trust backend-computed match capabilities for server matches
   const getCanControl = (match: any) =>
-    isCreator(match) || isScorer(match) || isAdminRole || isLocalMatch;
+    isLocalMatch ? true : Boolean(match?.capabilities?.canScore);
+
+  const getCanStart = (match: any) =>
+    isLocalMatch ? true : Boolean(match?.capabilities?.canStartMatch);
 
   // isAdmin — may do administrative actions (end/abandon/walkover/etc.)
   const getIsAdmin = (match: any) =>
-    isCreator(match) || isAdminRole;
+    isLocalMatch ? true : Boolean(match?.capabilities?.canManage);
 
   // ── Load match ────────────────────────────────────────────────────────────
-  const isLocalMatch = matchId?.startsWith('local_') ?? false;
 
   useEffect(() => {
     if (!matchId) return;
+    if (!isLocalMatch && authStatus === 'initializing') return;
 
     const load = async () => {
       try {
         const data = await MatchAPI.getById(matchId);
         setMatchData(data);
       } catch {
-        const local = localStorage.getItem(matchId);
-        if (local) {
-          const parsed = JSON.parse(local);
-          if (parsed.status === 'scheduled') parsed.status = 'live';
-          setMatchData(parsed);
+        if (isLocalMatch) {
+          const local = localStorage.getItem(matchId);
+          if (local) {
+            const parsed = JSON.parse(local);
+            if (parsed.status === 'scheduled') parsed.status = 'live';
+            setMatchData(parsed);
+          } else {
+            navigate('/broadcast/center');
+          }
         } else {
           navigate('/broadcast/center');
         }
@@ -142,11 +143,11 @@ const ScoringPage = () => {
     const onConnect = () => {
       joinMatchRoom();
       if (!isLocalMatch) {
-        MatchAPI.getById(matchId).then(setMatchData).catch(() => {});
+        MatchAPI.getById(matchId).then((d) => setMatchData((prev: any) => mergeWithCapabilities(d, prev))).catch(() => {});
       }
     };
-    const onFullState = (d: any) => setMatchData(d);
-    const onPenalty = (d: any) => d?.match && setMatchData(d.match);
+    const onFullState = (d: any) => setMatchData((prev: any) => mergeWithCapabilities(d, prev));
+    const onPenalty = (d: any) => d?.match && setMatchData((prev: any) => mergeWithCapabilities(d.match, prev));
     const onScoreUpdate = (d: any) => {
       if (d?.matchId && String(d.matchId) !== matchId) return;
       setMatchData((prev: any) => {
@@ -195,7 +196,7 @@ const ScoringPage = () => {
       socket.off('score:update', onScoreUpdate);
       socketRef.current = null;
     };
-  }, [matchId, navigate, isLocalMatch]);
+  }, [matchId, navigate, isLocalMatch, authStatus, myId]);
 
   // ── Scoring handlers ──────────────────────────────────────────────────────
 
@@ -218,7 +219,7 @@ const ScoringPage = () => {
           idempotencyKey,
           expectedVersion,
         });
-        setMatchData(res.match);
+        setMatchData((prev: any) => mergeWithCapabilities(res.match, prev));
         localStorage.setItem(matchId, JSON.stringify(res.match));
         if (res.matchCompleted)     showSuccess('Match Complete!');
         else if (res.gameCompleted) showSuccess('Game Complete!');
@@ -271,7 +272,7 @@ const ScoringPage = () => {
     if (!isLocalMatch) {
       try {
         const res = await MatchAPI.undo(matchId);
-        setMatchData(res);
+        setMatchData((prev: any) => mergeWithCapabilities(res, prev));
         localStorage.setItem(matchId, JSON.stringify(res));
         showSuccess('Point undone');
         setScoring(false);
@@ -342,7 +343,7 @@ const ScoringPage = () => {
     if (!isLocalMatch) {
       try {
         const res = await MatchAPI.start(matchId);
-        setMatchData(res);
+        setMatchData((prev: any) => mergeWithCapabilities(res, prev));
         localStorage.setItem(matchId, JSON.stringify(res));
         return;
       } catch (err: unknown) {
@@ -363,7 +364,7 @@ const ScoringPage = () => {
     if (!isLocalMatch) {
       try {
         const res = await MatchAPI.end(matchId);
-        setMatchData(res);
+        setMatchData((prev: any) => mergeWithCapabilities(res, prev));
         localStorage.setItem(matchId, JSON.stringify(res));
         showSuccess('Match ended!');
         return;
@@ -385,7 +386,7 @@ const ScoringPage = () => {
     if (!isLocalMatch) {
       try {
         const res = await MatchAPI.abandon(matchId);
-        setMatchData(res);
+        setMatchData((prev: any) => mergeWithCapabilities(res, prev));
         localStorage.setItem(matchId, JSON.stringify(res));
         showSuccess('Match abandoned');
         return;
@@ -412,7 +413,7 @@ const ScoringPage = () => {
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
-  if (loading) return (
+  if (loading || (!isLocalMatch && authStatus === 'initializing')) return (
     <div className="h-screen flex items-center justify-center">
       <Loader2 className="animate-spin text-sky-500 h-10 w-10" />
     </div>
@@ -439,7 +440,51 @@ const ScoringPage = () => {
   const gameScores: any[] = matchData?.game_scores || [];
 
   const canControl = getCanControl(matchData);
+  const canStart   = getCanStart(matchData);
   const isAdmin    = getIsAdmin(matchData);
+
+  // Strict authorization guard for direct /scoring/:matchId access on non-local matches
+  if (!isLocalMatch && matchData && !isDone && !canControl && !canStart && !isAdmin) {
+    return (
+      <div className="min-h-screen w-full bg-background pb-28 flex flex-col">
+        <Navbar />
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-12 flex items-center justify-center">
+          <div className="app-card max-w-md w-full p-6 sm:p-8 text-center space-y-5">
+            <div className="h-12 w-12 rounded-2xl bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-300 flex items-center justify-center mx-auto">
+              <Lock className="h-6 w-6" />
+            </div>
+            <div className="space-y-2">
+              <h1 className="text-xl font-black text-foreground uppercase italic">
+                Scoring Restricted
+              </h1>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                Only the match creator, assigned scorer, or an authorized official can score{' '}
+                <span className="font-semibold text-foreground">
+                  {matchData?.name || 'this match'}
+                </span>
+                . You can follow the live scoreboard in read-only mode instead.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <Button
+                onClick={() => navigate(`/broadcast/${matchId}`)}
+                className="flex-1 h-11 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 text-white text-xs font-black uppercase tracking-wider gap-2"
+              >
+                <Radio className="h-4 w-4" /> View Live Scoreboard
+              </Button>
+              <Button
+                variant="outline"
+                onClick={goBack}
+                className="h-11 px-4 rounded-xl text-xs font-black uppercase tracking-wider"
+              >
+                Go Back
+              </Button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   const statusBadge = () => {
     if (isCompleted) return <Badge className="bg-emerald-100 text-emerald-700 border-none text-[8px] font-black uppercase">Completed</Badge>;
@@ -509,7 +554,7 @@ const ScoringPage = () => {
                 onClick={async () => {
                   try {
                     const res = await MatchAPI.endBreak(matchId!);
-                    setMatchData(res);
+                    setMatchData((prev: any) => mergeWithCapabilities(res, prev));
                     showSuccess('Match resumed');
                   } catch (err: unknown) { showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message : 'Could not resume match'); }
                 }}
@@ -593,7 +638,7 @@ const ScoringPage = () => {
         </div>
 
         {/* Start button */}
-        {!isLive && !isPaused && !isDone && canControl && (
+        {!isLive && !isPaused && !isDone && canStart && (
           <div className="space-y-3">
             {matchData?.scheduledAt && new Date(matchData.scheduledAt) > new Date() && (
               <div className="bg-sky-50 border border-sky-100 rounded-2xl p-4 text-center space-y-1">
@@ -773,7 +818,7 @@ const ScoringPage = () => {
           myId={myId}
           myName={myName}
           onClose={() => setShowControls(false)}
-          onMatchUpdate={(m) => { setMatchData(m); localStorage.setItem(matchId!, JSON.stringify(m)); }}
+          onMatchUpdate={(m) => { setMatchData((prev: any) => mergeWithCapabilities(m, prev)); localStorage.setItem(matchId!, JSON.stringify(m)); }}
           getSideName={getSideName}
         />
       )}

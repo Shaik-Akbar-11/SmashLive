@@ -164,8 +164,78 @@ function toPlainId(val: any): string | null {
 
 import { evaluateMatchDeletion } from './matchDeletion';
 
+const TERMINAL_MATCH_STATUSES = new Set([
+  'completed',
+  'verified',
+  'cancelled',
+  'abandoned',
+  'walkover',
+  'retired',
+  'disqualified',
+]);
+
+export interface MatchCapabilities {
+  canView: boolean;
+  canScore: boolean;
+  canManage: boolean;
+  canStartMatch: boolean;
+  canPerformToss: boolean;
+  canDelete: boolean;
+}
+
+/**
+ * Centralized server-side match capability calculator.
+ * Never grants scoring permission merely because a user is logged in, participating,
+ * viewing, or following a player.
+ */
+export function computeMatchCapabilities(
+  match: any,
+  viewerUserId?: string,
+  viewerRole?: string
+): MatchCapabilities {
+  if (!match || typeof viewerUserId !== 'string' || !viewerUserId) {
+    return {
+      canView: true,
+      canScore: false,
+      canManage: false,
+      canStartMatch: false,
+      canPerformToss: false,
+      canDelete: false,
+    };
+  }
+  const uid = String(viewerUserId);
+  const status = String(match.status || '');
+  const isTerminal = TERMINAL_MATCH_STATUSES.has(status);
+  const creatorId = toPlainId(match.createdBy);
+  const organizerId = toPlainId(match.organizerId);
+  const scorerId = toPlainId(match.scorerId);
+  const isCreator = Boolean(creatorId && creatorId === uid);
+  const isOrganizer = Boolean(organizerId && organizerId === uid);
+  const isAssignedScorer = Boolean(scorerId && scorerId === uid);
+  const isAdmin = viewerRole === 'admin';
+  const isReferee = viewerRole === 'referee';
+
+  const hasControl =
+    isCreator ||
+    isOrganizer ||
+    isAssignedScorer ||
+    isAdmin ||
+    (isReferee && (!creatorId && !organizerId));
+  const hasManage = isCreator || isOrganizer || isAdmin;
+  const blockedPreToss = Boolean(match.requiresInvitations) && status === 'invitation_pending';
+
+  return {
+    canView: true,
+    canScore: !isTerminal && hasControl && status !== 'invitation_pending',
+    canManage: hasManage,
+    canStartMatch: !isTerminal && hasControl && !blockedPreToss && status !== 'live',
+    canPerformToss: !isTerminal && hasControl && !blockedPreToss && status !== 'live',
+    canDelete: evaluateMatchDeletion(match, uid, 0).allowed,
+  };
+}
+
 /** Lightweight match summary DTO for list endpoints & match cards. */
-export function toMatchSummary(m: any, viewerUserId?: string) {
+export function toMatchSummary(m: any, viewerUserId?: string, viewerRole?: string) {
   if (!m) return null;
   const raw = typeof m.toObject === 'function' ? m.toObject() : m;
   return {
@@ -228,20 +298,18 @@ export function toMatchSummary(m: any, viewerUserId?: string) {
     playerIds: Array.isArray(raw.playerIds) ? raw.playerIds.map((p: any) => String(p)) : [],
     ...(typeof viewerUserId === 'string' && viewerUserId
       ? {
-          capabilities: {
-            canDelete: evaluateMatchDeletion(raw, viewerUserId, 0).allowed,
-          },
+          capabilities: computeMatchCapabilities(raw, viewerUserId, viewerRole),
         }
       : {}),
   };
 }
 
 /** Public match detail DTO for GET /api/matches/:id and Socket.IO match:state. */
-export function toPublicMatchDetail(m: any) {
+export function toPublicMatchDetail(m: any, viewerUserId?: string, viewerRole?: string) {
   if (!m) return null;
   const raw = typeof m.toObject === 'function' ? m.toObject() : m;
   return {
-    ...toMatchSummary(raw),
+    ...toMatchSummary(raw, viewerUserId, viewerRole),
     events: Array.isArray(raw.events) ? stripSensitiveDeep(raw.events) : [],
     penalties: Array.isArray(raw.penalties)
       ? raw.penalties.map((p: any) => ({

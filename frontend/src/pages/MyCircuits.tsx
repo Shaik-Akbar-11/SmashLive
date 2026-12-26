@@ -285,6 +285,7 @@ const MyCircuits = () => {
                       <MatchHistoryCard
                         key={m._id}
                         match={m}
+                        viewerUserId={profile?._id}
                         onView={() => navigate(`/match/${m._id}`)}
                         onShare={() => {
                           const url = getMatchUrl(m._id);

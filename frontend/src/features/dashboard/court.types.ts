@@ -11,7 +11,6 @@ export interface CourtViewProps {
   siteStats: SiteStats | null;
   matches: any[];
   tournaments: any[];
-  recentResults: any[];
   loading: boolean;
   rating: number;
   level: number;

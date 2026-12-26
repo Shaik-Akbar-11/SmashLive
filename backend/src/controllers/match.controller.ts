@@ -143,7 +143,9 @@ export const matchController = {
         ? req.query.status.trim()
         : undefined;
       const pagination = parsePagination(req.query as Record<string, any>);
-      const result = await MatchService.getMatches(status, pagination);
+      const viewerId = (req as any).user?._id ? String((req as any).user._id) : undefined;
+      const viewerRole = (req as any).user?.role ? String((req as any).user.role) : undefined;
+      const result = await MatchService.getMatches(status, pagination, viewerId, viewerRole);
       res.json(result);
     } catch (err: any) {
       res.status(err?.status || 400).json({ message: err.message });
@@ -152,7 +154,9 @@ export const matchController = {
 
   async getById(req: Request, res: Response) {
     try {
-      const match = await MatchService.getMatchById(req.params.id);
+      const viewerId = (req as any).user?._id ? String((req as any).user._id) : undefined;
+      const viewerRole = (req as any).user?.role ? String((req as any).user.role) : undefined;
+      const match = await MatchService.getMatchById(req.params.id, viewerId, viewerRole);
       res.json(match);
     } catch (err: any) {
       const code = err?.status || (err.message === 'Match not found' ? 404 : 400);

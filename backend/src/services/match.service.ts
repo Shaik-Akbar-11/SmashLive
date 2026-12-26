@@ -172,14 +172,14 @@ export const MatchService = {
     return await match.save();
   },
 
-  async getMatchById(id: string) {
+  async getMatchById(id: string, viewerUserId?: string, viewerRole?: string) {
     if (!mongoose.isValidObjectId(id)) throw new Error('Match not found');
     const match = await Match.findById(id).select(MATCH_DETAIL_PROJECTION).lean();
     if (!match) throw new Error('Match not found');
-    return toPublicMatchDetail(match);
+    return toPublicMatchDetail(match, viewerUserId, viewerRole);
   },
 
-  async getMatches(status?: string, pagination?: PaginationParams) {
+  async getMatches(status?: string, pagination?: PaginationParams, viewerUserId?: string, viewerRole?: string) {
     const filter: any = {};
     if (status) filter.status = status;
     const page = pagination?.page ?? 1;
@@ -197,7 +197,7 @@ export const MatchService = {
     ]);
 
     return buildPaginatedResponse(
-      rows.map((m) => toMatchSummary(m)),
+      rows.map((m) => toMatchSummary(m, viewerUserId, viewerRole)),
       total,
       page,
       limit,

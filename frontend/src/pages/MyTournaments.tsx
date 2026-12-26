@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Navbar from '@/components/layout/Navbar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -22,17 +22,20 @@ const STATUS_FILTERS = [
 
 const MyTournaments = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const isOrganizedMode = searchParams.get('scope') === 'organized';
   const [status, setStatus] = useState('all');
   const [loading, setLoading] = useState(true);
   const [tournaments, setTournaments] = useState<any[]>([]);
 
   useEffect(() => {
     setLoading(true);
-    OrganizerAPI.getMyTournaments(status)
+    // Strictly separate personal registrations (default /my-tournaments) from organizer management (?scope=organized)
+    OrganizerAPI.getMyTournaments(status, isOrganizedMode ? 'organized' : 'participating')
       .then((res) => setTournaments(res.tournaments || []))
       .catch(() => setTournaments([]))
       .finally(() => setLoading(false));
-  }, [status]);
+  }, [status, isOrganizedMode]);
 
   return (
     <div className="min-h-screen bg-background text-foreground pb-24 md:pb-12">
@@ -42,9 +45,13 @@ const MyTournaments = () => {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <Trophy className="h-4 w-4 text-amber-500" />
-              <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">Organizer Management</span>
+              <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">
+                {isOrganizedMode ? 'Studio Management' : 'Player Participation'}
+              </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">My Tournaments</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              {isOrganizedMode ? 'My Organized Tournaments' : 'My Tournaments'}
+            </h1>
           </div>
           <Button onClick={() => navigate('/tournaments/create')} className="h-10 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs gap-1.5">
             <Plus className="h-4 w-4" /> Create Tournament
@@ -73,19 +80,31 @@ const MyTournaments = () => {
             <Loader2 className="h-8 w-8 animate-spin text-sky-500" />
           </div>
         ) : tournaments.length ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="app-grid-cards">
             {tournaments.map((t) => {
               const totalM = t.matchCount || 0;
               const doneM = t.completedMatchCount || 0;
               const pct = totalM > 0 ? Math.round((doneM / totalM) * 100) : 0;
+              const regStatus = t.myRegistration?.status;
+              const isBoth = Boolean(t.isOrganizer && t.isParticipant);
               return (
-                <div key={t._id} className="bg-card border border-border rounded-2xl p-5 flex flex-col justify-between gap-4">
+                <div key={t._id} className="bg-card border border-border rounded-2xl p-5 flex flex-col justify-between gap-4 h-full">
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <Badge className="bg-muted text-foreground border-none text-xs capitalize">
                         {t.status?.replace(/_/g, ' ')}
                       </Badge>
-                      <Badge variant="outline" className="text-xs font-medium">Your Tournament</Badge>
+                      {isBoth ? (
+                        <Badge variant="outline" className="text-xs font-medium text-sky-600 dark:text-sky-400">
+                          Organizer &amp; Player
+                        </Badge>
+                      ) : isOrganizedMode ? (
+                        <Badge variant="outline" className="text-xs font-medium">Organizer</Badge>
+                      ) : regStatus ? (
+                        <Badge variant="outline" className="text-xs font-medium capitalize">
+                          {regStatus}
+                        </Badge>
+                      ) : null}
                     </div>
                     <h2 className="text-base font-bold text-foreground line-clamp-2">{t.name}</h2>
                     <div className="text-xs text-muted-foreground space-y-1">
@@ -126,7 +145,7 @@ const MyTournaments = () => {
 
                   <div className="pt-3 border-t border-border flex gap-2">
                     <Button size="sm" onClick={() => navigate(`/tournament/${t._id}`)} className="flex-1 h-9 rounded-lg bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-semibold">
-                      Manage
+                      {isOrganizedMode ? 'Manage' : 'View Tournament'}
                     </Button>
                     <Button
                       size="icon"

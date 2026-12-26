@@ -35,14 +35,14 @@ const OrganizerWorkspace = () => {
   const stats = data?.stats;
 
   const kpis = [
-    { label: 'My Tournaments', value: stats?.myTournaments ?? 0, icon: Trophy, to: '/my-tournaments', color: 'text-amber-500' },
-    { label: 'My Matches', value: stats?.myMatches ?? 0, icon: Swords, to: '/my-matches', color: 'text-sky-500' },
-    { label: 'Pending Approvals', value: stats?.pendingRegistrations ?? 0, icon: Users, to: '/my-tournaments', color: 'text-orange-500' },
-    { label: 'Pending Invites', value: stats?.pendingInvitations ?? 0, icon: Mail, to: '/my-matches', color: 'text-indigo-500' },
-    { label: 'Live Events', value: stats?.liveEvents ?? 0, icon: Radio, to: '/live-match/active', color: 'text-red-500' },
-    { label: 'Scheduled Matches', value: stats?.scheduledMatches ?? 0, icon: Clock, to: '/my-matches', color: 'text-emerald-500' },
-    { label: 'Confirmations Due', value: stats?.pendingResultConfirmations ?? 0, icon: CheckCircle2, to: '/my-matches', color: 'text-sky-600' },
-    { label: 'Open Disputes', value: stats?.openDisputes ?? 0, icon: AlertTriangle, to: '/my-matches', color: 'text-red-600' },
+    { label: 'Organized Tournaments', value: stats?.myTournaments ?? 0, icon: Trophy, to: '/my-tournaments?scope=organized', color: 'text-amber-500' },
+    { label: 'Organized Matches', value: stats?.myMatches ?? 0, icon: Swords, to: '/my-matches?scope=organized', color: 'text-sky-500' },
+    { label: 'Pending Approvals', value: stats?.pendingRegistrations ?? 0, icon: Users, to: '/my-tournaments?scope=organized', color: 'text-orange-500' },
+    { label: 'Pending Invites', value: stats?.sentInvitationsPending ?? 0, icon: Mail, to: '/my-matches?scope=organized&tab=sent', color: 'text-indigo-500' },
+    { label: 'Live Events', value: stats?.liveEvents ?? 0, icon: Radio, to: '/my-matches?scope=organized&tab=live', color: 'text-red-500' },
+    { label: 'Scheduled Matches', value: stats?.scheduledMatches ?? 0, icon: Clock, to: '/my-matches?scope=organized&tab=upcoming', color: 'text-emerald-500' },
+    { label: 'Confirmations Due', value: stats?.pendingResultConfirmations ?? 0, icon: CheckCircle2, to: '/my-matches?scope=organized', color: 'text-sky-600' },
+    { label: 'Open Disputes', value: stats?.openDisputes ?? 0, icon: AlertTriangle, to: '/my-matches?scope=organized&tab=disputed', color: 'text-red-600' },
   ];
 
   return (
@@ -73,10 +73,10 @@ const OrganizerWorkspace = () => {
         {/* Quick links */}
         <div className="flex flex-wrap gap-2">
           {[
-            { label: 'My Tournaments', to: '/my-tournaments', icon: Trophy },
-            { label: 'My Matches', to: '/my-matches', icon: Swords },
-            { label: 'Manage Invitations', to: '/my-matches?tab=invitations', icon: Mail },
-            { label: 'View Schedule', to: '/my-matches?tab=upcoming', icon: Calendar },
+            { label: 'My Organized Tournaments', to: '/my-tournaments?scope=organized', icon: Trophy },
+            { label: 'My Organized Matches', to: '/my-matches?scope=organized', icon: Swords },
+            { label: 'Sent Invitations', to: '/my-matches?scope=organized&tab=sent', icon: Mail },
+            { label: 'Organized Schedule', to: '/my-matches?scope=organized&tab=upcoming', icon: Calendar },
           ].map((item) => (
             <Link
               key={item.label}
@@ -116,9 +116,9 @@ const OrganizerWorkspace = () => {
               <div className="bg-card border border-border rounded-2xl overflow-hidden">
                 <div className="px-5 py-4 border-b border-border flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                    <Trophy className="h-4 w-4 text-amber-500" /> My Tournaments
+                    <Trophy className="h-4 w-4 text-amber-500" /> My Organized Tournaments
                   </h2>
-                  <Link to="/my-tournaments" className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline">
+                  <Link to="/my-tournaments?scope=organized" className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline">
                     View all
                   </Link>
                 </div>
@@ -131,7 +131,12 @@ const OrganizerWorkspace = () => {
                         className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-muted/40 transition-colors"
                       >
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-foreground truncate">{t.name}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-semibold text-foreground truncate">{t.name}</p>
+                            {t.isParticipant && (
+                              <Badge variant="outline" className="text-[10px] font-medium shrink-0">Organizer &amp; Player</Badge>
+                            )}
+                          </div>
                           <p className="text-xs text-muted-foreground capitalize tabular-nums">
                             {t.status?.replace(/_/g, ' ')} · {t.participantCount || 0} entries
                             {t.pendingCount > 0 ? ` · ${t.pendingCount} pending` : ''}
@@ -152,9 +157,9 @@ const OrganizerWorkspace = () => {
               <div className="bg-card border border-border rounded-2xl overflow-hidden">
                 <div className="px-5 py-4 border-b border-border flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                    <Swords className="h-4 w-4 text-sky-500" /> My Matches
+                    <Swords className="h-4 w-4 text-sky-500" /> My Organized Matches
                   </h2>
-                  <Link to="/my-matches" className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline">
+                  <Link to="/my-matches?scope=organized" className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline">
                     View all
                   </Link>
                 </div>
@@ -163,11 +168,22 @@ const OrganizerWorkspace = () => {
                     {data.recentMatches.map((m: any) => (
                       <Link
                         key={m._id}
-                        to={m.status === 'live' ? `/broadcast/${m._id}` : `/match/${m._id}`}
+                        to={
+                          m.status === 'invitation_pending'
+                            ? `/match/${m._id}/confirmation`
+                            : m.status === 'live'
+                              ? `/broadcast/${m._id}`
+                              : `/match/${m._id}`
+                        }
                         className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-muted/40 transition-colors"
                       >
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-foreground truncate">{m.name || 'Match'}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-semibold text-foreground truncate">{m.name || 'Match'}</p>
+                            {m.isParticipant && (
+                              <Badge variant="outline" className="text-[10px] font-medium shrink-0">Organizer &amp; Player</Badge>
+                            )}
+                          </div>
                           <p className="text-xs text-muted-foreground capitalize">
                             {m.category} · {m.status?.replace(/_/g, ' ')}
                             {m.scheduledAt ? ` · ${new Date(m.scheduledAt).toLocaleString()}` : ''}

@@ -38,7 +38,7 @@ router.get('/overview', protect, async (req: any, res) => {
     const tIds = tournaments.map((t) => t._id);
     const mIds = matches.map((m) => m._id);
 
-    const [pAgg, openDisputes] = await Promise.all([
+    const [pAgg, openDisputes, myPartDocs] = await Promise.all([
       tIds.length
         ? Participant.aggregate([
             { $match: { tournament_id: { $in: tIds } } },
@@ -54,7 +54,16 @@ router.get('/overview', protect, async (req: any, res) => {
       mIds.length
         ? ResultDispute.countDocuments({ matchId: { $in: mIds }, status: { $in: ['open', 'under_review'] } })
         : 0,
+      tIds.length
+        ? Participant.find({
+            tournament_id: { $in: tIds },
+            $or: [{ user_id: uid }, { partner_user_id: uid }],
+          })
+            .select('tournament_id status')
+            .lean()
+        : [],
     ]);
+    const myRegSet = new Set<string>((myPartDocs as any[]).map((p) => String(p.tournament_id)));
 
     const pCountByT = new Map<string, { total: number; pending: number }>();
     let totalParticipants = 0;
@@ -87,17 +96,24 @@ router.get('/overview', protect, async (req: any, res) => {
       openDisputes,
     };
 
+    const uidStr = String(uid);
     res.json({
       stats,
       recentTournaments: tournaments.slice(0, 6).map((t: any) => {
         const counts = pCountByT.get(String(t._id)) || { total: 0, pending: 0 };
-        return toPublicTournamentSummary({
-          ...t,
-          participantCount: counts.total,
-          pendingCount: counts.pending,
-        });
+        return {
+          ...toPublicTournamentSummary({
+            ...t,
+            participantCount: counts.total,
+            pendingCount: counts.pending,
+          }),
+          isParticipant: myRegSet.has(String(t._id)),
+        };
       }),
-      recentMatches: matches.slice(0, 8).map((m: any) => toMatchSummary(m)),
+      recentMatches: matches.slice(0, 8).map((m: any) => ({
+        ...toMatchSummary(m, uidStr),
+        isParticipant: (m.playerIds || []).map(String).includes(uidStr),
+      })),
     });
   } catch (err: any) {
     res.status(400).json({ message: err.message });
