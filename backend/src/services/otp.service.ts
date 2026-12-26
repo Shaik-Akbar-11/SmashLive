@@ -35,6 +35,8 @@ export const setEmailProvider = (provider: EmailProvider): void => {
   emailProvider = provider;
 };
 
+export const getEmailProvider = (): EmailProvider | null => emailProvider;
+
 export const getOtpTtlMinutes = (): number => OTP_TTL_MINUTES;
 
 /**

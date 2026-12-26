@@ -266,6 +266,15 @@ const EditProfile = () => {
             <Button
               type="button"
               variant="outline"
+              onClick={() => navigate('/settings/security')}
+              className="flex-1 h-11 rounded-xl font-semibold text-xs gap-2"
+            >
+              <ShieldCheck className="h-4 w-4 text-sky-500" /> Password, Google &amp; Sessions
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
               disabled={privacyBusy}
               onClick={async () => {
                 setPrivacyBusy(true);

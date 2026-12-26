@@ -1,243 +1,444 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Zap, MapPin, ArrowRight, Loader2, ChevronLeft, Target, Zap as ZapIcon } from 'lucide-react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Camera, Check, Loader2, ArrowRight, ArrowLeft, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { showSuccess, showError } from '@/utils/toast';
+import { AuthCardLayout } from '@/components/auth/AuthCardLayout';
 import { AuthService } from '@/services/auth.service';
 import { INDIAN_STATES, STATE_DISTRICTS } from '@/data/locations';
-import { cn, safeJsonParse } from '@/lib/utils';
+import { safeJsonParse, cn } from '@/lib/utils';
+import { showSuccess, showError } from '@/utils/toast';
+
+const STEPS = ['Identity', 'Badminton profile', 'Interests', 'Ready'];
 
 const LEVELS = [
-  { id: 'beginner',      label: 'Beginner',      desc: 'Just starting out' },
-  { id: 'intermediate',  label: 'Intermediate',  desc: 'Club level player' },
-  { id: 'advanced',      label: 'Advanced',      desc: 'District / State level' },
-  { id: 'professional',  label: 'Professional',  desc: 'National / International' },
+  { id: 'beginner', label: 'Beginner' },
+  { id: 'intermediate', label: 'Intermediate' },
+  { id: 'advanced', label: 'Advanced' },
+  { id: 'professional', label: 'Competitive' },
 ];
 
-const CATEGORIES = ['Men\'s Singles', 'Women\'s Singles', 'Men\'s Doubles', 'Women\'s Doubles', 'Mixed Doubles'];
+const CATEGORIES = ['Singles', 'Doubles', 'Mixed Doubles', 'All'];
 
-const STEPS = ['Location', 'Level', 'Category'];
+const INTERESTS = [
+  { id: 'player', label: 'Badminton player', desc: 'Track matches, ratings, and stats' },
+  { id: 'coach', label: 'Coach', desc: 'Follow athlete progress and form' },
+  { id: 'organizer', label: 'Tournament organizer', desc: 'Run brackets and live scoring' },
+  { id: 'enthusiast', label: 'Badminton enthusiast', desc: 'Watch live scores and rankings' },
+];
 
 const Onboarding = () => {
-  const navigate  = useNavigate();
-  const [step, setStep]       = useState(0);
-  const [loading, setLoading] = useState(false);
-
+  const navigate = useNavigate();
   const profile = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  const [name,     setName]     = useState<string>(profile?.name || '');
-  const [state,    setState]    = useState<string>(profile?.state || '');
+  const [step, setStep] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Step 1: Identity
+  const [name, setName] = useState<string>(profile?.name || '');
+  const [username, setUsername] = useState<string>(profile?.username || '');
+  const [avatar, setAvatar] = useState<string>(profile?.avatar || '');
+
+  // Step 2: Badminton profile (all optional)
+  const [country, setCountry] = useState<string>(profile?.country || 'India');
+  const [state, setState] = useState<string>(profile?.state || '');
   const [district, setDistrict] = useState<string>(profile?.district || '');
-  const [age,      setAge]      = useState<string>(profile?.age ? String(profile.age) : '');
-  const [level,    setLevel]    = useState<string>(profile?.playingLevel || '');
-  const [category, setCategory] = useState<string>(profile?.preferredCategory || '');
+  const [playingLevel, setPlayingLevel] = useState<string>(profile?.playingLevel || '');
+  const [preferredCategory, setPreferredCategory] = useState<string>(profile?.preferredCategory || '');
+  const [dominantHand, setDominantHand] = useState<string>(profile?.dominantHand || '');
+  const [club, setClub] = useState<string>(profile?.club || '');
 
-  const canNext = [
-    Boolean(name.trim()) && Boolean(state) && Boolean(district),
-    !!level,
-    !!category,
-  ][step];
+  // Step 3: Interests (profile preference only — never grants privileged roles)
+  const [interests, setInterests] = useState<string[]>(
+    Array.isArray(profile?.interests) ? profile.interests : ['player']
+  );
 
-  const handleNext = () => {
-    if (step < STEPS.length - 1) { setStep(s => s + 1); return; }
-    handleFinish();
+  const toggleInterest = (id: string) => {
+    setInterests((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
   };
 
   const handleFinish = async () => {
-    setLoading(true);
-    const update = {
-      name: name.trim(),
-      state, district,
-      age: age ? parseInt(age) : undefined,
-      playingLevel: level,
-      preferredCategory: category,
-      onboardingComplete: true,
-    };
-
+    if (saving) return;
+    setError(null);
+    setSaving(true);
     try {
-      const updated = await AuthService.updateProfile(update);
-      if (!updated) throw new Error('Profile update returned empty.');
-      // Preserve the existing token — PATCH /auth/profile does not return a new one
-      const current = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
-      AuthService.setLocalSession({ ...current, ...updated, token: AuthService.getToken() || '', onboardingComplete: true });
-      showSuccess('Profile complete! Welcome to SmashLive.');
+      await AuthService.completeOnboarding({
+        name: name.trim() || profile?.name || 'Player',
+        ...(username.trim() ? { username: username.trim().toLowerCase() } : {}),
+        ...(avatar ? { avatar } : {}),
+        country: country.trim() || 'India',
+        state,
+        district,
+        playingLevel: playingLevel || undefined,
+        preferredCategory,
+        dominantHand: dominantHand || undefined,
+        club: club.trim(),
+        interests,
+      });
+      showSuccess('Welcome to SmashLive! Your profile is ready.');
       navigate('/dashboard', { replace: true });
-    } catch (e: unknown) {
-      showError(e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' ? e.message || 'Could not save profile. Please try again.' : 'Could not save profile. Please try again.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save your profile.');
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
-  const skip = () => {
-    AuthService.setLocalSession({ ...profile, onboardingComplete: true });
-    navigate('/dashboard', { replace: true });
+  const handleSkipAll = async () => {
+    setSaving(true);
+    try {
+      await AuthService.completeOnboarding({
+        name: name.trim() || profile?.name || 'Player',
+      });
+    } catch {
+      AuthService.setLocalSession({ ...profile, onboardingComplete: true });
+    } finally {
+      setSaving(false);
+      navigate('/dashboard', { replace: true });
+    }
+  };
+
+  const next = () => {
+    setError(null);
+    if (step === 0 && name.trim().length < 2) {
+      setError('Please enter your display name (at least 2 characters).');
+      return;
+    }
+    if (step < STEPS.length - 1) setStep((s) => s + 1);
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6 relative overflow-hidden">
-      <div className="absolute top-0 left-0 w-full h-48 bg-[#0B1F3A] z-0"
-        style={{ clipPath: 'polygon(0 0, 100% 0, 100% 60%, 0% 100%)' }} />
-
-      {/* Cancel */}
-      <div className="absolute top-8 left-8 z-20">
-        <Button onClick={skip} variant="ghost"
-          className="text-white hover:bg-white/10 rounded-2xl px-6 h-12 font-black uppercase tracking-widest text-[10px] gap-2 border border-white/10">
-          <ChevronLeft className="h-4 w-4" /> Skip
-        </Button>
+    <AuthCardLayout
+      title={step === 3 ? 'You’re all set' : STEPS[step]}
+      subtitle={
+        step === 3
+          ? 'Your free SmashLive player profile is ready.'
+          : `Step ${step + 1} of ${STEPS.length} — you can skip optional details anytime.`
+      }
+      maxWidth="md"
+      footer={
+        step < 3 ? (
+          <button
+            type="button"
+            onClick={handleSkipAll}
+            disabled={saving}
+            className="font-medium text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Skip setup and go to dashboard
+          </button>
+        ) : null
+      }
+    >
+      {/* Compact step progress bar */}
+      <div className="flex gap-1.5" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
+        {STEPS.map((label, i) => (
+          <div
+            key={label}
+            className={cn(
+              'h-1.5 flex-1 rounded-full transition-colors',
+              i <= step ? 'bg-sky-500' : 'bg-muted'
+            )}
+          />
+        ))}
       </div>
 
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-[480px] space-y-8 relative z-10">
+      {/* Step 1: Identity */}
+      {step === 0 && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-4">
+            <div className="relative shrink-0">
+              <div className="h-14 w-14 rounded-full bg-[#0B1F3A] text-sky-400 flex items-center justify-center font-bold text-lg uppercase overflow-hidden">
+                {avatar ? (
+                  <img src={avatar} alt="Avatar preview" className="h-full w-full object-cover" />
+                ) : (
+                  name?.[0] || '?'
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="Upload profile picture"
+                onClick={() => fileRef.current?.click()}
+                className="absolute -bottom-1 -right-1 h-6 w-6 rounded-full bg-sky-500 text-white flex items-center justify-center border-2 border-card"
+              >
+                <Camera className="h-3 w-3" />
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  if (file.size > 2 * 1024 * 1024) {
+                    showError('Profile picture must be under 2MB.');
+                    return;
+                  }
+                  const reader = new FileReader();
+                  reader.onloadend = () => setAvatar(String(reader.result || ''));
+                  reader.readAsDataURL(file);
+                }}
+              />
+            </div>
+            <div className="text-xs text-muted-foreground">
+              <p className="font-medium text-foreground">Profile photo (optional)</p>
+              <p>PNG or JPG under 2MB.</p>
+            </div>
+          </div>
 
-        {/* Logo */}
-        <div className="text-center space-y-4">
-          <div className="inline-flex items-center gap-3">
-            <div className="bg-white p-3 rounded-2xl shadow-xl">
-              <Zap className="h-6 w-6 text-[#0EA5E9] fill-current" />
+          <div className="space-y-1.5">
+            <Label htmlFor="ob-name" className="text-xs font-medium text-foreground">
+              Display name
+            </Label>
+            <Input
+              id="ob-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="How other players see you"
+              className="h-11 rounded-lg bg-background border-input text-sm"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="ob-username" className="text-xs font-medium text-foreground">
+              Username (optional)
+            </Label>
+            <Input
+              id="ob-username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.-]/g, ''))}
+              placeholder="e.g. akbar.smash"
+              className="h-11 rounded-lg bg-background border-input text-sm font-mono"
+            />
+            <p className="text-xs text-muted-foreground">3–30 characters: letters, numbers, _, ., or -.</p>
+          </div>
+        </div>
+      )}
+
+      {/* Step 2: Badminton Profile */}
+      {step === 1 && (
+        <div className="space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="ob-country" className="text-xs font-medium text-foreground">Country</Label>
+              <Input
+                id="ob-country"
+                value={country}
+                onChange={(e) => setCountry(e.target.value)}
+                placeholder="India"
+                className="h-11 rounded-lg bg-background border-input text-sm"
+              />
             </div>
-            <div className="text-left">
-              <h1 className="text-2xl font-black text-white tracking-tighter uppercase leading-none">
-                Smash<span className="text-sky-400">Live</span>
-              </h1>
-              <p className="text-[9px] font-bold text-sky-200/60 uppercase tracking-[0.3em]">Athlete Setup</p>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-foreground">State (optional)</Label>
+              <Select value={state} onValueChange={(v) => { setState(v); setDistrict(''); }}>
+                <SelectTrigger className="h-11 rounded-lg bg-background border-input text-sm">
+                  <SelectValue placeholder="Select state" />
+                </SelectTrigger>
+                <SelectContent className="max-h-60">
+                  {INDIAN_STATES.map((s) => (
+                    <SelectItem key={s} value={s}>{s}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-foreground">City / District (optional)</Label>
+              {state && STATE_DISTRICTS[state]?.length ? (
+                <Select value={district} onValueChange={setDistrict}>
+                  <SelectTrigger className="h-11 rounded-lg bg-background border-input text-sm">
+                    <SelectValue placeholder="Select city" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60">
+                    {STATE_DISTRICTS[state].map((d) => (
+                      <SelectItem key={d} value={d}>{d}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  value={district}
+                  onChange={(e) => setDistrict(e.target.value)}
+                  placeholder="Your city"
+                  className="h-11 rounded-lg bg-background border-input text-sm"
+                />
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ob-club" className="text-xs font-medium text-foreground">Club / Academy (optional)</Label>
+              <Input
+                id="ob-club"
+                value={club}
+                onChange={(e) => setClub(e.target.value)}
+                placeholder="e.g. City Badminton Club"
+                className="h-11 rounded-lg bg-background border-input text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-foreground">Playing experience (optional)</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {LEVELS.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => setPlayingLevel(playingLevel === l.id ? '' : l.id)}
+                  className={cn(
+                    'h-10 rounded-lg border text-xs font-semibold transition-colors',
+                    playingLevel === l.id
+                      ? 'border-sky-500 bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                      : 'border-border bg-background text-foreground hover:bg-muted/50'
+                  )}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-foreground">Preferred category</Label>
+              <Select value={preferredCategory} onValueChange={setPreferredCategory}>
+                <SelectTrigger className="h-11 rounded-lg bg-background border-input text-sm">
+                  <SelectValue placeholder="Choose" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CATEGORIES.map((c) => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-foreground">Dominant hand</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {(['right', 'left'] as const).map((h) => (
+                  <button
+                    key={h}
+                    type="button"
+                    onClick={() => setDominantHand(dominantHand === h ? '' : h)}
+                    className={cn(
+                      'h-11 rounded-lg border text-xs font-semibold capitalize transition-colors',
+                      dominantHand === h
+                        ? 'border-sky-500 bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                        : 'border-border bg-background text-foreground hover:bg-muted/50'
+                    )}
+                  >
+                    {h}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Step 3: Interests (preferences only) */}
+      {step === 2 && (
+        <div className="space-y-2.5">
+          {INTERESTS.map((item) => {
+            const active = interests.includes(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => toggleInterest(item.id)}
+                className={cn(
+                  'w-full p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors',
+                  active
+                    ? 'border-sky-500 bg-sky-500/10'
+                    : 'border-border bg-background hover:bg-muted/40'
+                )}
+              >
+                <div>
+                  <p className="text-sm font-semibold text-foreground">{item.label}</p>
+                  <p className="text-xs text-muted-foreground">{item.desc}</p>
+                </div>
+                <div
+                  className={cn(
+                    'h-5 w-5 rounded-md border flex items-center justify-center shrink-0',
+                    active ? 'bg-sky-500 border-sky-500 text-white' : 'border-border'
+                  )}
+                >
+                  {active && <Check className="h-3.5 w-3.5" />}
+                </div>
+              </button>
+            );
+          })}
+          <p className="text-xs text-muted-foreground pt-1">
+            These personalize your experience only and do not change account permissions.
+          </p>
+        </div>
+      )}
+
+      {/* Step 4: Completion */}
+      {step === 3 && (
+        <div className="space-y-4 text-center py-2">
+          <div className="mx-auto h-12 w-12 rounded-full bg-emerald-500/15 flex items-center justify-center">
+            <Check className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
           </div>
           <div className="space-y-1">
-            <h2 className="text-3xl font-black text-[#0B1F3A] tracking-tighter uppercase italic">
-              {STEPS[step]}
-            </h2>
-            <p className="text-slate-400 font-bold uppercase text-[10px] tracking-widest">
-              Step {step + 1} of {STEPS.length}
+            <p className="text-base font-semibold text-foreground">Welcome, {name || 'Athlete'}!</p>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Your SmashLive account is ready. Head to your dashboard to track matches, join tournaments, and climb the rankings.
             </p>
           </div>
-
-          {/* Progress bar */}
-          <div className="flex gap-2 justify-center">
-            {STEPS.map((_, i) => (
-              <div key={i} className={cn('h-1.5 rounded-full transition-all', i <= step ? 'bg-sky-500 w-10' : 'bg-slate-200 w-6')} />
-            ))}
-          </div>
         </div>
+      )}
 
-        <div className="bg-white rounded-[3rem] p-8 shadow-2xl border border-slate-100 space-y-6">
-          <AnimatePresence mode="wait">
+      {error && (
+        <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 flex items-start gap-2 text-xs text-red-700 dark:text-red-300">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
 
-            {/* Step 0: Location */}
-            {step === 0 && (
-              <motion.div key="location" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
-                className="space-y-5">
-                <div className="space-y-2">
-                  <Label htmlFor="onboarding-name" className="text-[10px] font-black uppercase text-slate-400 ml-1">Full Name</Label>
-                  <Input
-                    id="onboarding-name"
-                    value={name}
-                    onChange={e => setName(e.target.value)}
-                    placeholder="Enter your full name"
-                    className="h-14 rounded-2xl bg-slate-50 border-slate-100 font-bold"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Home State</Label>
-                  <div className="relative">
-                    <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300 z-10" />
-                    <Select value={state} onValueChange={v => { setState(v); setDistrict(''); }}>
-                      <SelectTrigger className="h-14 rounded-2xl bg-slate-50 border-slate-100 pl-11 font-bold">
-                        <SelectValue placeholder="Select your state" />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl max-h-64">
-                        {INDIAN_STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                {state && (
-                  <div className="space-y-2">
-                    <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">District</Label>
-                    <Select value={district} onValueChange={setDistrict}>
-                      <SelectTrigger className="h-14 rounded-2xl bg-slate-50 border-slate-100 font-bold">
-                        <SelectValue placeholder="Select district" />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl max-h-64">
-                        {STATE_DISTRICTS[state]?.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-
-                <div className="space-y-2">
-                  <Label className="text-[10px] font-black uppercase text-slate-400 ml-1">Age (optional)</Label>
-                  <Input type="number" value={age} onChange={e => setAge(e.target.value)}
-                    className="h-14 rounded-2xl bg-slate-50 border-slate-100 font-bold"
-                    placeholder="Your age" min={10} max={80} />
-                </div>
-              </motion.div>
-            )}
-
-            {/* Step 1: Playing level */}
-            {step === 1 && (
-              <motion.div key="level" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
-                className="space-y-3">
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Your playing level</p>
-                {LEVELS.map(l => (
-                  <button key={l.id} onClick={() => setLevel(l.id)}
-                    className={cn(
-                      'w-full p-4 rounded-2xl border-2 text-left transition-all flex items-center gap-4',
-                      level === l.id ? 'border-sky-500 bg-sky-50' : 'border-slate-100 bg-slate-50 hover:border-sky-200'
-                    )}>
-                    <div className={cn('h-10 w-10 rounded-xl flex items-center justify-center shrink-0',
-                      level === l.id ? 'bg-sky-500 text-white' : 'bg-white border border-slate-200 text-slate-400')}>
-                      <Target className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <p className="font-black text-[#0B1F3A] uppercase text-sm">{l.label}</p>
-                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{l.desc}</p>
-                    </div>
-                  </button>
-                ))}
-              </motion.div>
-            )}
-
-            {/* Step 2: Preferred category */}
-            {step === 2 && (
-              <motion.div key="category" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
-                className="space-y-3">
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Preferred category</p>
-                {CATEGORIES.map(c => (
-                  <button key={c} onClick={() => setCategory(c)}
-                    className={cn(
-                      'w-full p-4 rounded-2xl border-2 text-left transition-all flex items-center gap-4',
-                      category === c ? 'border-sky-500 bg-sky-50' : 'border-slate-100 bg-slate-50 hover:border-sky-200'
-                    )}>
-                    <div className={cn('h-10 w-10 rounded-xl flex items-center justify-center shrink-0',
-                      category === c ? 'bg-sky-500 text-white' : 'bg-white border border-slate-200 text-slate-400')}>
-                      <ZapIcon className="h-5 w-5" />
-                    </div>
-                    <p className="font-black text-[#0B1F3A] uppercase text-sm">{c}</p>
-                  </button>
-                ))}
-              </motion.div>
-            )}
-
-          </AnimatePresence>
-
-          <Button onClick={handleNext} disabled={!canNext || loading}
-            className="w-full h-16 bg-[#0B1F3A] hover:bg-sky-500 text-white font-black text-lg rounded-[22px] shadow-xl transition-all group">
-            {loading ? <Loader2 className="animate-spin" /> : (
-              <span className="flex items-center gap-2">
-                {step < STEPS.length - 1 ? 'Next' : 'Complete Setup'}
-                <ArrowRight className="h-5 w-5 group-hover:translate-x-1 transition-transform" />
-              </span>
-            )}
+      <div className="flex gap-2.5 pt-1">
+        {step > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setStep((s) => s - 1)}
+            disabled={saving}
+            className="h-11 rounded-lg px-4 text-xs font-semibold gap-1.5"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back
           </Button>
-        </div>
-      </motion.div>
-    </div>
+        )}
+        {step < 3 ? (
+          <Button
+            type="button"
+            onClick={next}
+            className="flex-1 h-11 rounded-lg bg-[#0B1F3A] dark:bg-sky-500 hover:bg-[#132d52] dark:hover:bg-sky-600 text-white font-semibold text-sm gap-1.5"
+          >
+            Continue
+            <ArrowRight className="h-4 w-4" />
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            onClick={handleFinish}
+            disabled={saving}
+            className="flex-1 h-11 rounded-lg bg-[#0B1F3A] dark:bg-sky-500 hover:bg-[#132d52] dark:hover:bg-sky-600 text-white font-semibold text-sm gap-1.5"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            Go to dashboard
+          </Button>
+        )}
+      </div>
+    </AuthCardLayout>
   );
 };
 

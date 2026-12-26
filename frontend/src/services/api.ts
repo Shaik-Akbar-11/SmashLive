@@ -3,17 +3,18 @@
  */
 
 import { safeJsonParse } from '@/lib/utils';
+import { AuthService } from '@/services/auth.service';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+const API_URL = import.meta.env.VITE_API_URL || '/api';
 
-const getToken = () => localStorage.getItem('authToken');
+const getToken = () => AuthService.getToken();
 
 // Auth endpoints get 35s (Render free tier cold-starts take up to ~30s).
 // All other requests get 15s.
 const TIMEOUT_AUTH = 35_000;
 const TIMEOUT_DEFAULT = 15_000;
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}, _retried = false): Promise<T> {
   const isAuthPath = path.startsWith('/auth/');
   const timeoutMs  = isAuthPath ? TIMEOUT_AUTH : TIMEOUT_DEFAULT;
   const sentToken  = getToken();
@@ -23,6 +24,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   try {
     const res = await fetch(`${API_URL}${path}`, {
       ...options,
+      credentials: 'include',
       signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
@@ -40,14 +42,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       }
     }
     if (!res.ok) {
-      // Only clear the session if THIS request sent the currently active token
-      // and the server explicitly returned 401. Prevents stale in-flight requests
-      // or unauthenticated calls from wiping a valid session.
-      if (res.status === 401 && !isAuthPath && sentToken && sentToken === getToken()) {
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('isLoggedIn');
-        localStorage.removeItem('userProfile');
-        window.dispatchEvent(new Event('storage'));
+      // Transparently rotate refresh cookie & retry once on 401 for non-auth requests
+      if (res.status === 401 && !isAuthPath && !_retried && AuthService.isLoggedIn()) {
+        const renewed = await AuthService.refreshAccessToken();
+        if (renewed) {
+          return request<T>(path, options, true);
+        }
+        AuthService.logout();
       }
       throw new Error(data?.message || `Request failed (${res.status}): ${path}`);
     }

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -20,12 +20,18 @@ const CreateTournament = lazy(() => import("./pages/CreateTournament"));
 const TournamentDetail = lazy(() => import("./pages/TournamentDetail"));
 const PlayerProfile = lazy(() => import("./pages/PlayerProfile"));
 const EditProfile = lazy(() => import("./pages/EditProfile"));
+const AccountSecurity = lazy(() => import("./pages/AccountSecurity"));
 const LiveBroadcast = lazy(() => import("./pages/LiveBroadcast"));
 const CreateBroadcast = lazy(() => import("./pages/CreateBroadcast"));
 const Rankings = lazy(() => import("./pages/Rankings"));
 const News = lazy(() => import("./pages/News"));
 const Smashed = lazy(() => import("./pages/Smashed"));
 const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const MigrateAccount = lazy(() => import("./pages/MigrateAccount"));
 const Court = lazy(() => import("./pages/Court"));
 const Social = lazy(() => import("./pages/Social"));
 const BroadcastCenter = lazy(() => import("./pages/BroadcastCenter"));
@@ -46,14 +52,21 @@ const queryClient = new QueryClient();
 const RouteFallback = () => (
   <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
     <Loader2 className="h-8 w-8 animate-spin text-sky-500" />
-    <span className="text-xs font-black uppercase tracking-widest text-muted-foreground">
+    <span className="text-xs font-medium text-muted-foreground">
       Loading SmashLive...
     </span>
   </div>
 );
 
-const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
+const ProtectedRoute = ({
+  children,
+  bootstrapping,
+}: {
+  children: React.ReactNode;
+  bootstrapping: boolean;
+}) => {
   const location = useLocation();
+  if (bootstrapping) return <RouteFallback />;
   const isLoggedIn = AuthService.isLoggedIn() && Boolean(AuthService.getToken());
   if (!isLoggedIn) {
     const from = `${location.pathname}${location.search}`;
@@ -67,14 +80,22 @@ const AppInner = () => {
   useTheme();
   const location = useLocation();
   const navigate = useNavigate();
+  // Bootstrap silent HttpOnly refresh cookie session before gating protected routes
+  const [bootstrapping, setBootstrapping] = useState<boolean>(() => AuthService.isLoggedIn());
 
   // Dynamic page title based on route
   useEffect(() => {
     const path = location.pathname;
     const titles: Record<string, string> = {
       '/':                   'SmashLive — Every Match. Every Player. Every Smash.',
-      '/login':              'Login | SmashLive',
+      '/login':              'Sign In | SmashLive',
+      '/register':           'Create Account | SmashLive',
+      '/verify-email':       'Verify Email | SmashLive',
+      '/forgot-password':    'Forgot Password | SmashLive',
+      '/reset-password':     'Reset Password | SmashLive',
+      '/migrate-account':    'Upgrade Account | SmashLive',
       '/onboarding':         'Onboarding | SmashLive',
+      '/settings/security':  'Security Settings | SmashLive',
       '/dashboard':          'Dashboard | SmashLive',
       '/live-match/active':  'Matches | SmashLive',
       '/live-match/create':  'New Match | SmashLive',
@@ -114,47 +135,54 @@ const AppInner = () => {
     );
     try {
       localStorage.setItem('cache_matches_live', JSON.stringify(fresh));
+      // Purge any legacy long-lived token from localStorage
+      localStorage.removeItem('authToken');
     } catch {
       // ignore storage errors
     }
   }, []);
 
-  // Validate session on app load — only log out on confirmed 401 from server.
+  // Restore session silently via Secure HttpOnly refresh cookie on browser reload / restart
   useEffect(() => {
-    const validate = async () => {
-      if (!AuthService.isLoggedIn()) return;
-      const token = AuthService.getToken();
-      if (!token) {
-        AuthService.logout();
-        return;
-      }
+    let active = true;
+    const bootstrap = async () => {
       try {
-        const profile = await AuthService.getProfile();
-        if (profile === null) {
+        const profile = await AuthService.getMe();
+        if (!active) return;
+        if (profile) {
+          AuthService.setLocalSession(profile);
+        } else if (AuthService.isLoggedIn()) {
           AuthService.logout();
-          const publicPaths = ['/', '/login', '/tournaments', '/players', '/rankings', '/news', '/live-match/active', '/privacy', '/terms', '/support'];
+          const publicPaths = [
+            '/', '/login', '/register', '/verify-email', '/forgot-password',
+            '/reset-password', '/migrate-account', '/tournaments', '/players',
+            '/rankings', '/news', '/live-match/active', '/privacy', '/terms', '/support',
+          ];
+          const p = window.location.pathname;
           const isPublic =
-            publicPaths.includes(window.location.pathname) ||
-            window.location.pathname.startsWith('/tournament/') ||
-            window.location.pathname.startsWith('/broadcast/') ||
-            window.location.pathname.startsWith('/match/') ||
-            window.location.pathname.startsWith('/register/') ||
-            (window.location.pathname.startsWith('/player/') && window.location.pathname !== '/player/me' && window.location.pathname !== '/player/edit');
-          if (!isPublic) {
-            navigate('/login', { replace: true });
-          }
-        } else {
-          const currentToken = AuthService.getToken();
-          if (currentToken) {
-            AuthService.setLocalSession({ ...profile, token: currentToken });
-          }
+            publicPaths.includes(p) ||
+            p.startsWith('/tournament/') ||
+            p.startsWith('/broadcast/') ||
+            p.startsWith('/match/') ||
+            p.startsWith('/register/') ||
+            (p.startsWith('/player/') && p !== '/player/me' && p !== '/player/edit');
+          if (!isPublic) navigate('/login', { replace: true });
         }
       } catch {
-        // Network error / timeout / backend down — keep user signed in
+        // Network error / backend starting up — preserve state gracefully
+      } finally {
+        if (active) setBootstrapping(false);
       }
     };
-    validate();
+    bootstrap();
+    return () => {
+      active = false;
+    };
   }, [navigate]);
+
+  const protect = (el: React.ReactNode) => (
+    <ProtectedRoute bootstrapping={bootstrapping}>{el}</ProtectedRoute>
+  );
 
   return (
     <AppShell>
@@ -162,27 +190,33 @@ const AppInner = () => {
         <Routes>
           <Route path="/"                    element={<Index />} />
           <Route path="/login"               element={<Login />} />
-          <Route path="/onboarding"          element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />
-          <Route path="/dashboard"           element={<ProtectedRoute><Court /></ProtectedRoute>} />
+          <Route path="/register"            element={<Register />} />
+          <Route path="/verify-email"        element={<VerifyEmail />} />
+          <Route path="/forgot-password"     element={<ForgotPassword />} />
+          <Route path="/reset-password"      element={<ResetPassword />} />
+          <Route path="/migrate-account"     element={<MigrateAccount />} />
+          <Route path="/onboarding"          element={protect(<Onboarding />)} />
+          <Route path="/settings/security"   element={protect(<AccountSecurity />)} />
+          <Route path="/dashboard"           element={protect(<Court />)} />
           <Route path="/court"               element={<Navigate to="/dashboard" replace />} />
-          <Route path="/my-circuits"         element={<ProtectedRoute><MyCircuits /></ProtectedRoute>} />
-          <Route path="/smashed"             element={<ProtectedRoute><Smashed /></ProtectedRoute>} />
-          <Route path="/social"              element={<ProtectedRoute><Social /></ProtectedRoute>} />
+          <Route path="/my-circuits"         element={protect(<MyCircuits />)} />
+          <Route path="/smashed"             element={protect(<Smashed />)} />
+          <Route path="/social"              element={protect(<Social />)} />
           <Route path="/live-match/active"   element={<LiveMatch />} />
-          <Route path="/live-match/create"   element={<ProtectedRoute><CreateIndividualMatch /></ProtectedRoute>} />
-          <Route path="/scoring/:matchId"    element={<ProtectedRoute><ScoringPage /></ProtectedRoute>} />
+          <Route path="/live-match/create"   element={protect(<CreateIndividualMatch />)} />
+          <Route path="/scoring/:matchId"    element={protect(<ScoringPage />)} />
           <Route path="/match/:id"           element={<MatchScorecard />} />
           <Route path="/tournaments"         element={<Tournaments />} />
-          <Route path="/tournaments/create"  element={<ProtectedRoute><CreateTournament /></ProtectedRoute>} />
+          <Route path="/tournaments/create"  element={protect(<CreateTournament />)} />
           <Route path="/tournament/:id"      element={<TournamentDetail />} />
           <Route path="/players"             element={<Players />} />
-          <Route path="/player/me"           element={<ProtectedRoute><PlayerProfile /></ProtectedRoute>} />
+          <Route path="/player/me"           element={protect(<PlayerProfile />)} />
           <Route path="/player/:id"          element={<PlayerProfile />} />
-          <Route path="/player/edit"         element={<ProtectedRoute><EditProfile /></ProtectedRoute>} />
+          <Route path="/player/edit"         element={protect(<EditProfile />)} />
           <Route path="/rankings"            element={<Rankings />} />
           <Route path="/news"                element={<News />} />
-          <Route path="/broadcast/create"    element={<ProtectedRoute><CreateBroadcast /></ProtectedRoute>} />
-          <Route path="/broadcast/center"    element={<ProtectedRoute><BroadcastCenter /></ProtectedRoute>} />
+          <Route path="/broadcast/create"    element={protect(<CreateBroadcast />)} />
+          <Route path="/broadcast/center"    element={protect(<BroadcastCenter />)} />
           <Route path="/broadcast/:id"       element={<LiveBroadcast />} />
           <Route path="/register/:slug"      element={<RegisterParticipant />} />
           <Route path="/privacy"             element={<Privacy />} />

@@ -76,6 +76,20 @@ export const authAttemptLimiter = createRateLimiter({
   message: 'Too many authentication attempts. Please try again later.',
 });
 
+export const registerLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  keyPrefix: 'auth-register',
+  message: 'Too many registration attempts. Please try again later.',
+});
+
+export const passwordResetLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  keyPrefix: 'auth-pw-reset',
+  message: 'Too many password reset requests. Please try again in a few minutes.',
+});
+
 export const searchLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   max: 60,

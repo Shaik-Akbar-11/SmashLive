@@ -1,18 +1,45 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+/**
+ * SmashLive Authentication Client
+ *
+ * Security model:
+ * - Short-lived access tokens (~15 min) are kept strictly in memory (never localStorage).
+ * - Long-lived sessions (up to 30 days) use Secure HttpOnly rotating refresh cookies
+ *   proxied same-origin via `/api/*` (Vercel rewrite in prod, Vite proxy in dev).
+ * - Double-submit CSRF header (`X-CSRF-Token`) is sent on refresh requests.
+ * - Single-flight refresh promise prevents concurrent rotation race conditions.
+ */
 
-/** Trim + lowercase — mirrors backend normalizeEmail */
+const API_URL = import.meta.env.VITE_API_URL || '/api';
+
 const normalizeEmail = (email: string): string =>
   String(email).trim().toLowerCase();
 
-// Auth calls get 35s — Render free tier cold-starts take up to ~30s.
 const AUTH_TIMEOUT = 35_000;
 
-/** fetch with an explicit timeout that surfaces a friendly error. */
+let inMemoryAccessToken: string | null = null;
+let inMemoryCsrfToken: string | null = null;
+let refreshInFlight: Promise<string | null> | null = null;
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${escaped}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function getCsrfToken(): string | null {
+  return readCookie('sl_csrf') || inMemoryCsrfToken;
+}
+
 async function authFetch(url: string, options: RequestInit = {}): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), AUTH_TIMEOUT);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await fetch(url, {
+      ...options,
+      credentials: 'include',
+      signal: controller.signal,
+    });
   } catch (err: unknown) {
     if (err instanceof Error && err.name === 'AbortError') {
       throw new Error('The server is taking too long to respond. It may be starting up — please try again in a moment.');
@@ -26,180 +53,458 @@ async function authFetch(url: string, options: RequestInit = {}): Promise<Respon
   }
 }
 
+export class AuthRequestError extends Error {
+  status: number;
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function parseJson(res: Response): Promise<any> {
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {};
+  }
+}
+
 export interface UserProfile {
   _id: string;
   name: string;
+  username?: string;
   email: string;
+  emailVerified?: boolean;
+  emailVerifiedAt?: string | null;
   gender?: string;
+  country?: string;
   state?: string;
   district?: string;
   role: string;
   smashId?: string;
   onboardingComplete: boolean;
-  token: string;
+  playingLevel?: string;
+  preferredCategory?: string;
+  dominantHand?: 'right' | 'left';
+  interests?: string[];
+  avatar?: string;
+  club?: string;
+  university?: string;
+  isPublic?: boolean;
+  authProviders?: string[];
+  hasPassword?: boolean;
+  hasGoogle?: boolean;
+  googleEmail?: string | null;
+  lastLoginAt?: string | null;
+  token?: string;
+  csrfToken?: string;
+  isNewUser?: boolean;
+}
+
+export interface ActiveSession {
+  _id: string;
+  userAgent: string;
+  ip: string;
+  lastUsedAt: string;
+  createdAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
 }
 
 export const AuthService = {
   normalizeEmail,
+  apiUrl: API_URL,
 
-  /** GET /api/auth/check-email — returns true/false, or throws on network/server failure */
-  async checkEmail(email: string): Promise<boolean> {
-    const res = await authFetch(
-      `${API_URL}/auth/check-email?email=${encodeURIComponent(normalizeEmail(email))}`,
-    );
-    if (!res.ok) {
-      throw new Error('Unable to verify account right now. Please try again.');
-    }
-    const data = await res.json();
-    return !!data.exists;
+  getToken(): string | null {
+    return inMemoryAccessToken;
   },
 
-  /** POST /api/auth/send-otp */
+  setAccessToken(token: string | null, csrfToken?: string | null) {
+    inMemoryAccessToken = token;
+    if (csrfToken !== undefined) inMemoryCsrfToken = csrfToken;
+  },
+
+  isLoggedIn(): boolean {
+    return localStorage.getItem('isLoggedIn') === 'true';
+  },
+
+  /** Single-flight silent session refresh via HttpOnly refresh cookie. */
+  async refreshAccessToken(): Promise<string | null> {
+    if (refreshInFlight) return refreshInFlight;
+
+    refreshInFlight = (async () => {
+      try {
+        const csrf = getCsrfToken();
+        const res = await authFetch(`${API_URL}/auth/refresh`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+          },
+        });
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            inMemoryAccessToken = null;
+            inMemoryCsrfToken = null;
+          }
+          return null;
+        }
+        const data = await parseJson(res);
+        if (data.token) {
+          inMemoryAccessToken = data.token;
+          if (data.csrfToken) inMemoryCsrfToken = data.csrfToken;
+          if (data.user) {
+            this.setLocalSession({ ...data.user, token: data.token, csrfToken: data.csrfToken });
+          }
+          return data.token as string;
+        }
+        return null;
+      } catch {
+        return null;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+
+    return refreshInFlight;
+  },
+
+  // ── Email + Password ───────────────────────────────────────────────────────
+
+  async registerWithPassword(payload: {
+    name: string;
+    email: string;
+    password: string;
+    acceptedTerms: true;
+  }): Promise<{ message: string; emailSent: boolean }> {
+    const res = await authFetch(`${API_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: payload.name.trim(),
+        email: normalizeEmail(payload.email),
+        password: payload.password,
+        acceptedTerms: payload.acceptedTerms,
+      }),
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Registration failed.', res.status, data.code);
+    return data;
+  },
+
+  async loginWithPassword(email: string, password: string): Promise<UserProfile> {
+    const res = await authFetch(`${API_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: normalizeEmail(email), password }),
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Invalid email or password.', res.status, data.code);
+    this.setLocalSession(data);
+    return data as UserProfile;
+  },
+
+  async verifyEmail(token: string): Promise<{ message: string; email?: string }> {
+    const res = await authFetch(`${API_URL}/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Invalid or expired verification link.', res.status, data.code);
+    return data;
+  },
+
+  async resendVerification(email: string): Promise<{ message: string }> {
+    const res = await authFetch(`${API_URL}/auth/resend-verification`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: normalizeEmail(email) }),
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Unable to resend verification email.', res.status, data.code);
+    return data;
+  },
+
+  // ── Google Sign-In & Linking ───────────────────────────────────────────────
+
+  async loginWithGoogle(credential: string): Promise<UserProfile> {
+    const res = await authFetch(`${API_URL}/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential }),
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Google sign-in failed.', res.status, data.code);
+    this.setLocalSession(data);
+    return data as UserProfile;
+  },
+
+  async linkGoogle(credential: string): Promise<UserProfile> {
+    const token = await this.ensureAccessToken();
+    const res = await authFetch(`${API_URL}/auth/link-google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ credential }),
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Could not link Google account.', res.status, data.code);
+    if (data.user) this.setLocalSession({ ...data.user, token });
+    return data.user as UserProfile;
+  },
+
+  async unlinkGoogle(): Promise<UserProfile> {
+    const token = await this.ensureAccessToken();
+    const res = await authFetch(`${API_URL}/auth/unlink-google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Could not unlink Google account.', res.status, data.code);
+    if (data.user) this.setLocalSession({ ...data.user, token });
+    return data.user as UserProfile;
+  },
+
+  // ── Password Recovery & Management ─────────────────────────────────────────
+
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    const res = await authFetch(`${API_URL}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: normalizeEmail(email) }),
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Unable to process request.', res.status, data.code);
+    return data;
+  },
+
+  async resetPassword(token: string, password: string): Promise<{ message: string }> {
+    const res = await authFetch(`${API_URL}/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, password }),
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Unable to reset password.', res.status, data.code);
+    return data;
+  },
+
+  async changePassword(currentPassword: string | undefined, newPassword: string): Promise<UserProfile> {
+    const token = await this.ensureAccessToken();
+    const res = await authFetch(`${API_URL}/auth/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Could not update password.', res.status, data.code);
+    if (data.user) {
+      this.setLocalSession({ ...data.user, token: data.token, csrfToken: data.csrfToken });
+    }
+    return data.user as UserProfile;
+  },
+
+  // ── Legacy OTP Migration ───────────────────────────────────────────────────
+
   async sendOtp(email: string): Promise<void> {
     const res = await authFetch(`${API_URL}/auth/send-otp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: normalizeEmail(email) }),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Unable to send OTP. Please try again.');
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Unable to send OTP. Please try again.', res.status, data.code);
   },
 
-  /** POST /api/auth/register — verifies OTP then creates account */
-  async registerAthlete(profileData: {
-    name: string;
-    gender: string;
-    state: string;
-    district: string;
-    email: string;
-    otp: string;
-  }): Promise<UserProfile> {
-    const res = await authFetch(`${API_URL}/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...profileData,
-        email: normalizeEmail(profileData.email),
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Registration failed');
-    return data as UserProfile;
-  },
-
-  /** POST /api/auth/verify-otp — unified passwordless sign-in or sign-up */
-  async verifyOtpUnified(email: string, otp: string): Promise<UserProfile & { isNewUser?: boolean }> {
+  async verifyOtpUnified(email: string, otp: string): Promise<UserProfile> {
     const res = await authFetch(`${API_URL}/auth/verify-otp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: normalizeEmail(email), otp }),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Invalid or expired OTP.');
-    return data as UserProfile & { isNewUser?: boolean };
-  },
-
-  /** POST /api/auth/login — verifies OTP then returns profile + JWT */
-  async loginWithOtp(email: string, otp: string): Promise<UserProfile> {
-    const res = await authFetch(`${API_URL}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: normalizeEmail(email), otp }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Login failed');
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Invalid or expired OTP.', res.status, data.code);
+    this.setLocalSession(data);
     return data as UserProfile;
   },
 
-  async getProfile(): Promise<UserProfile | null> {
-    const token = this.getToken();
-    if (!token) return null;
-    const res = await authFetch(`${API_URL}/auth/profile`, {
+  async migrateLegacyAccount(payload: {
+    email: string;
+    otp: string;
+    password?: string;
+    googleCredential?: string;
+  }): Promise<UserProfile> {
+    const res = await authFetch(`${API_URL}/auth/migrate-account`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...payload,
+        email: normalizeEmail(payload.email),
+      }),
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Account migration failed.', res.status, data.code);
+    this.setLocalSession(data);
+    return data as UserProfile;
+  },
+
+  // ── Account, Sessions & Onboarding ─────────────────────────────────────────
+
+  async ensureAccessToken(): Promise<string> {
+    if (inMemoryAccessToken) return inMemoryAccessToken;
+    const refreshed = await this.refreshAccessToken();
+    if (!refreshed) throw new AuthRequestError('Session expired. Please sign in again.', 401);
+    return refreshed;
+  },
+
+  async getMe(): Promise<UserProfile | null> {
+    let token = inMemoryAccessToken;
+    if (!token) {
+      token = await this.refreshAccessToken();
+      if (!token) return null;
+    }
+    const res = await authFetch(`${API_URL}/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    // Only confirmed 401 means the token itself is invalid/expired/revoked.
-    // Throw on 403/5xx/transient errors so AppInner keeps the session alive.
-    if (res.status === 401) return null;
-    if (!res.ok) throw new Error(`Profile request failed (${res.status})`);
-    return await res.json();
+    if (res.status === 401) {
+      const renewed = await this.refreshAccessToken();
+      if (!renewed) return null;
+      const retry = await authFetch(`${API_URL}/auth/me`, {
+        headers: { Authorization: `Bearer ${renewed}` },
+      });
+      if (retry.status === 401) return null;
+      if (!retry.ok) throw new Error(`Account request failed (${retry.status})`);
+      return (await parseJson(retry)) as UserProfile;
+    }
+    if (!res.ok) throw new Error(`Account request failed (${res.status})`);
+    return (await parseJson(res)) as UserProfile;
+  },
+
+  async getProfile(): Promise<UserProfile | null> {
+    return this.getMe();
+  },
+
+  async completeOnboarding(payload: object): Promise<UserProfile> {
+    const token = await this.ensureAccessToken();
+    const res = await authFetch(`${API_URL}/auth/complete-onboarding`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Could not save onboarding profile.', res.status, data.code);
+    this.setLocalSession({ ...data, token });
+    return data as UserProfile;
   },
 
   async updateProfile(data: object): Promise<UserProfile | null> {
-    const token = this.getToken();
-    if (!token) return null;
+    const token = await this.ensureAccessToken();
     const res = await authFetch(`${API_URL}/auth/profile`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(data),
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Update failed');
+    const json = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(json.message || 'Update failed', res.status, json.code);
     return json;
   },
 
+  async listSessions(): Promise<ActiveSession[]> {
+    const token = await this.ensureAccessToken();
+    const res = await authFetch(`${API_URL}/auth/sessions`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Unable to load active sessions.', res.status, data.code);
+    return Array.isArray(data.sessions) ? data.sessions : [];
+  },
+
+  async revokeSession(sessionId: string): Promise<void> {
+    const token = await this.ensureAccessToken();
+    const res = await authFetch(`${API_URL}/auth/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(data.message || 'Unable to revoke session.', res.status, data.code);
+  },
+
   async exportAccountData(): Promise<any> {
-    const token = this.getToken();
-    if (!token) throw new Error('Not logged in');
+    const token = await this.ensureAccessToken();
     const res = await authFetch(`${API_URL}/auth/export`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) throw new Error('Failed to export account data');
-    return await res.json();
+    return await parseJson(res);
   },
 
   async deleteAccount(): Promise<void> {
-    const token = this.getToken();
-    if (!token) throw new Error('Not logged in');
+    const token = await this.ensureAccessToken();
     const res = await authFetch(`${API_URL}/auth/me`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(json.message || 'Failed to delete account');
+    const json = await parseJson(res);
+    if (!res.ok) throw new AuthRequestError(json.message || 'Failed to delete account', res.status, json.code);
     this.logout();
   },
 
   setLocalSession(profile: UserProfile) {
     if (!profile) return;
-    const { token, ...profileWithoutToken } = profile;
+    const { token, csrfToken, ...profileWithoutSecrets } = profile;
+    if (token) inMemoryAccessToken = token;
+    if (csrfToken) inMemoryCsrfToken = csrfToken;
+
     try {
+      // Never persist long-lived tokens in localStorage; remove any legacy token on upgrade.
+      localStorage.removeItem('authToken');
       localStorage.setItem('isLoggedIn', 'true');
-      if (token) localStorage.setItem('authToken', token);
+      localStorage.setItem('userProfile', JSON.stringify(profileWithoutSecrets));
     } catch {
       // ignore storage errors
-    }
-    try {
-      // Write profile separately so a large base64 avatar never blocks saving authToken
-      localStorage.setItem('userProfile', JSON.stringify(profileWithoutToken));
-    } catch {
-      // Avoid uncaught QuotaExceededError on devices with tight storage limits
     }
     window.dispatchEvent(new Event('storage'));
   },
 
-  /** POST /api/auth/logout — revokes the active session on the backend, then clears local state */
   async logoutAsync(): Promise<void> {
-    const token = this.getToken();
-    if (token) {
-      try {
-        await authFetch(`${API_URL}/auth/logout`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      } catch {
-        // Always complete local logout even if network is temporarily down
-      }
+    try {
+      await authFetch(`${API_URL}/auth/logout`, {
+        method: 'POST',
+        headers: {
+          ...(inMemoryAccessToken ? { Authorization: `Bearer ${inMemoryAccessToken}` } : {}),
+        },
+      });
+    } catch {
+      // Always finish local cleanup even offline
+    }
+    this.logout();
+  },
+
+  async logoutAllAsync(): Promise<void> {
+    const token = await this.ensureAccessToken();
+    const res = await authFetch(`${API_URL}/auth/logout-all`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      const data = await parseJson(res);
+      throw new AuthRequestError(data.message || 'Unable to sign out from all devices.', res.status, data.code);
     }
     this.logout();
   },
 
   logout() {
+    inMemoryAccessToken = null;
+    inMemoryCsrfToken = null;
     try {
       localStorage.removeItem('isLoggedIn');
       localStorage.removeItem('authToken');
       localStorage.removeItem('userProfile');
       localStorage.removeItem('smashlive_notifications');
-      // Clear any user-scoped notifications & cached live matches on shared devices
       Object.keys(localStorage).forEach((k) => {
         if (k.startsWith('smashlive_notifications:') || k.startsWith('cache_matches')) {
           localStorage.removeItem(k);
@@ -209,30 +514,5 @@ export const AuthService = {
       // ignore storage errors
     }
     window.dispatchEvent(new Event('storage'));
-  },
-
-  getToken(): string | null {
-    try {
-      const token = localStorage.getItem('authToken');
-      if (token) return token;
-      // Seamless migration for older sessions that stored token only inside userProfile
-      const raw = localStorage.getItem('userProfile');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed?.token && typeof parsed.token === 'string') {
-          localStorage.setItem('authToken', parsed.token);
-          const { token: _legacy, ...rest } = parsed;
-          localStorage.setItem('userProfile', JSON.stringify(rest));
-          return parsed.token;
-        }
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return null;
-  },
-
-  isLoggedIn(): boolean {
-    return localStorage.getItem('isLoggedIn') === 'true';
   },
 };

@@ -2,7 +2,12 @@
  * Pings the backend every 10 minutes to prevent Render free tier from sleeping.
  * Render sleeps after 15 minutes — 10 min interval keeps it always awake.
  */
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5001/api').replace(/\/api\/?$/, '');
+const RAW_API_URL = import.meta.env.VITE_API_URL || '';
+const API_URL = RAW_API_URL.startsWith('http')
+  ? RAW_API_URL.replace(/\/api\/?$/, '')
+  : import.meta.env.PROD
+    ? 'https://smashlive.onrender.com'
+    : '';
 
 let started = false;
 

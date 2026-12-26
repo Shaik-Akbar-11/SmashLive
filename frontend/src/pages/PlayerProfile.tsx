@@ -124,7 +124,7 @@ const PlayerProfile = () => {
   });
 
   const handleFollow = async () => {
-    const isLoggedIn = !!localStorage.getItem('authToken');
+    const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
     if (!isLoggedIn) { showError('Login to follow athletes'); return; }
     if (!profileData?._id) return;
     setFollowLoading(true);

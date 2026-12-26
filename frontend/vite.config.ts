@@ -19,6 +19,13 @@ export default defineConfig(() => ({
   server: {
     host: "::",
     port: 8080,
+    // Same-origin dev proxy so HttpOnly SameSite=Lax auth cookies behave identically to Vercel prod
+    proxy: {
+      '/api': {
+        target: 'http://localhost:5001',
+        changeOrigin: true,
+      },
+    },
   },
   plugins: [react()],
   resolve: {

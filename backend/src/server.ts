@@ -5,6 +5,7 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import cors from 'cors';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import connectDB from './database/connection';
 import authRoutes from './routes/auth.routes';
 import playerRoutes from './routes/player.routes';
@@ -76,6 +77,7 @@ const io = new Server(httpServer, {
 app.set('trust proxy', 1);
 app.use(helmet());
 app.use(cors({ origin: allowedOrigins, credentials: true }));
+app.use(cookieParser());
 app.use(express.json({ limit: '100kb' }));
 
 connectDB();

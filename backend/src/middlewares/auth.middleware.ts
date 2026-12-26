@@ -5,7 +5,7 @@ import { User } from '../models/User';
 
 export const protect = async (req: any, res: Response, next: NextFunction) => {
   let token;
-  if (req.headers.authorization?.startsWith('Bearer')) {
+  if (req.headers.authorization?.startsWith('Bearer ')) {
     token = req.headers.authorization.split(' ')[1];
   }
 
@@ -13,10 +13,12 @@ export const protect = async (req: any, res: Response, next: NextFunction) => {
 
   try {
     const decoded: any = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
-    const user = await User.findById(decoded.id).select('-password');
-    if (!user) return res.status(401).json({ message: 'Not authorized — user not found' });
+    const user = await User.findById(decoded.id).select('-passwordHash -googleSub');
+    if (!user || user.accountStatus === 'deleted' || user.accountStatus === 'suspended') {
+      return res.status(401).json({ message: 'Not authorized — user not found' });
+    }
 
-    // Revocable session check: reject tokens invalidated by manual logout
+    // Revocable session check: reject tokens invalidated by logout-all / password reset
     const tokenTv = decoded.tv ?? 0;
     const currentTv = (user as any).tokenVersion ?? 0;
     if (tokenTv !== currentTv) {
@@ -24,6 +26,7 @@ export const protect = async (req: any, res: Response, next: NextFunction) => {
     }
 
     req.user = user;
+    req.sessionId = decoded.sid || undefined;
     next();
   } catch {
     res.status(401).json({ message: 'Token failed' });
@@ -37,9 +40,15 @@ export const optionalProtect = async (req: any, _res: Response, next: NextFuncti
     if (auth?.startsWith('Bearer ')) {
       const token = auth.split(' ')[1];
       const decoded: any = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
-      const user = await User.findById(decoded.id).select('-password');
-      if (user && (decoded.tv ?? 0) === ((user as any).tokenVersion ?? 0)) {
+      const user = await User.findById(decoded.id).select('-passwordHash -googleSub');
+      if (
+        user &&
+        user.accountStatus !== 'deleted' &&
+        user.accountStatus !== 'suspended' &&
+        (decoded.tv ?? 0) === ((user as any).tokenVersion ?? 0)
+      ) {
         req.user = user;
+        req.sessionId = decoded.sid || undefined;
       }
     }
   } catch {

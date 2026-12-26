@@ -1,6 +1,83 @@
 export interface EmailProvider {
   sendOtpEmail(email: string, otp: string): Promise<void>;
-  sendEmail(to: string, subject: string, html: string): Promise<void>;
+  sendEmail(to: string, subject: string, html: string, text?: string): Promise<void>;
+}
+
+export function buildVerificationEmail(verifyUrl: string, name: string): { subject: string; html: string; text: string } {
+  const safeName = escapeHtml(name || 'Athlete');
+  const safeUrl = escapeHtml(verifyUrl);
+  return {
+    subject: 'Verify your SmashLive email address',
+    html: `<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"></head>
+<body style="font-family:Arial,sans-serif;background:#f4f4f5;padding:32px;margin:0">
+  <div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;padding:32px;border-top:4px solid #0EA5E9">
+    <div style="margin-bottom:20px">
+      <span style="font-size:20px;font-weight:800;color:#0B1F3A">Smash<span style="color:#0EA5E9">Live</span></span>
+    </div>
+    <h2 style="color:#0B1F3A;margin:0 0 10px 0;font-size:20px">Verify your email</h2>
+    <p style="color:#475569;margin:0 0 24px 0;font-size:14px;line-height:1.5">
+      Hi ${safeName}, confirm your email address to activate your free SmashLive player account. This link expires in 24 hours.
+    </p>
+    <p style="margin:0 0 24px 0;text-align:center">
+      <a href="${safeUrl}" style="display:inline-block;background:#0B1F3A;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 24px;border-radius:8px">
+        Verify Email Address
+      </a>
+    </p>
+    <p style="color:#64748b;font-size:12px;margin:0 0 8px 0;word-break:break-all">
+      If the button doesn’t work, copy and paste this link:<br>${safeUrl}
+    </p>
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0">
+    <p style="color:#94a3b8;font-size:11px;margin:0">If you did not create a SmashLive account, you can safely ignore this email.</p>
+  </div>
+</body>
+</html>`,
+    text: `Hi ${name || 'Athlete'},\n\nVerify your SmashLive email address by visiting:\n${verifyUrl}\n\nThis link expires in 24 hours.\n\nIf you did not create a SmashLive account, ignore this email.`,
+  };
+}
+
+export function buildPasswordResetEmail(resetUrl: string, name: string): { subject: string; html: string; text: string } {
+  const safeName = escapeHtml(name || 'Athlete');
+  const safeUrl = escapeHtml(resetUrl);
+  return {
+    subject: 'Reset your SmashLive password',
+    html: `<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"></head>
+<body style="font-family:Arial,sans-serif;background:#f4f4f5;padding:32px;margin:0">
+  <div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;padding:32px;border-top:4px solid #0EA5E9">
+    <div style="margin-bottom:20px">
+      <span style="font-size:20px;font-weight:800;color:#0B1F3A">Smash<span style="color:#0EA5E9">Live</span></span>
+    </div>
+    <h2 style="color:#0B1F3A;margin:0 0 10px 0;font-size:20px">Reset your password</h2>
+    <p style="color:#475569;margin:0 0 24px 0;font-size:14px;line-height:1.5">
+      Hi ${safeName}, we received a request to reset your SmashLive password. This link is single-use and expires in 30 minutes.
+    </p>
+    <p style="margin:0 0 24px 0;text-align:center">
+      <a href="${safeUrl}" style="display:inline-block;background:#0B1F3A;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 24px;border-radius:8px">
+        Reset Password
+      </a>
+    </p>
+    <p style="color:#64748b;font-size:12px;margin:0 0 8px 0;word-break:break-all">
+      If the button doesn’t work, copy and paste this link:<br>${safeUrl}
+    </p>
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0">
+    <p style="color:#94a3b8;font-size:11px;margin:0">If you did not request a password reset, you can safely ignore this email. Your password will remain unchanged.</p>
+  </div>
+</body>
+</html>`,
+    text: `Hi ${name || 'Athlete'},\n\nReset your SmashLive password using this single-use link (expires in 30 minutes):\n${resetUrl}\n\nIf you did not request this, ignore this email.`,
+  };
+}
+
+function escapeHtml(str: string): string {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /**
@@ -23,7 +100,7 @@ export class BrevoEmailProvider implements EmailProvider {
 
   async sendOtpEmail(email: string, otp: string): Promise<void> {
     await this.sendEmail(email, 'Your SmashLive Verification Code', this.buildHtml(otp), this.buildText(otp));
-    console.log(`[Email] OTP sent to ${email} via Brevo`);
+    console.log(`[Email] OTP sent via Brevo`);
   }
 
   async sendEmail(email: string, subject: string, html: string, text?: string): Promise<void> {
@@ -34,7 +111,7 @@ export class BrevoEmailProvider implements EmailProvider {
         headers: {
           'api-key': this.apiKey,
           'Content-Type': 'application/json',
-          'Accept': 'application/json',
+          Accept: 'application/json',
         },
         body: JSON.stringify({
           sender: { name: this.fromName, email: this.from },
