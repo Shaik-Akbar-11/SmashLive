@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import Navbar from '@/components/layout/Navbar';
+import { OrganizerTabs } from '@/components/organizer/OrganizerTabs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -36,10 +37,13 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'cancelled', label: 'Cancelled' },
 ];
 
-const MyMatches = () => {
+const MyMatches: React.FC<{ mode?: 'participating' | 'organized' }> = ({
+  mode = 'participating',
+}) => {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const isOrganizedMode = params.get('scope') === 'organized';
+  const isOrganizedMode = mode === 'organized';
+  const shouldRedirectToOrganizer = !isOrganizedMode && params.get('scope') === 'organized';
   const initialTab = (params.get('tab') as Tab) || 'all';
   const [tab, setTab] = useState<Tab>(TABS.some((t) => t.id === initialTab) ? initialTab : 'all');
 
@@ -86,7 +90,6 @@ const MyMatches = () => {
   const setActiveTab = (t: Tab) => {
     setTab(t);
     const next: Record<string, string> = {};
-    if (isOrganizedMode) next.scope = 'organized';
     if (t !== 'all') next.tab = t;
     setParams(next, { replace: true });
   };
@@ -127,6 +130,11 @@ const MyMatches = () => {
     return `${p1} vs ${p2}`;
   };
 
+  if (shouldRedirectToOrganizer) {
+    const t = params.get('tab');
+    return <Navigate to={t ? `/organizer/matches?tab=${encodeURIComponent(t)}` : '/organizer/matches'} replace />;
+  }
+
   return (
     <div className="min-h-screen bg-background text-foreground pb-24 md:pb-12">
       <Navbar />
@@ -165,6 +173,8 @@ const MyMatches = () => {
             )}
           </div>
         </div>
+
+        {isOrganizedMode && <OrganizerTabs />}
 
         {/* Scrollable filter tabs */}
         <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">

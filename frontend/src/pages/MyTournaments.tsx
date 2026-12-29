@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import Navbar from '@/components/layout/Navbar';
+import { OrganizerTabs } from '@/components/organizer/OrganizerTabs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { OrganizerAPI } from '@/services/api';
@@ -20,13 +21,18 @@ const STATUS_FILTERS = [
   { id: 'cancelled', label: 'Cancelled' },
 ];
 
-const MyTournaments = () => {
+const MyTournaments: React.FC<{ mode?: 'participating' | 'organized' }> = ({
+  mode = 'participating',
+}) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const isOrganizedMode = searchParams.get('scope') === 'organized';
+  const isOrganizedMode = mode === 'organized';
   const [status, setStatus] = useState('all');
   const [loading, setLoading] = useState(true);
   const [tournaments, setTournaments] = useState<any[]>([]);
+
+  // Redirect legacy ?scope=organized query URLs into Organizer Hub so /my-tournaments strictly shows career played events
+  const shouldRedirectToOrganizer = !isOrganizedMode && searchParams.get('scope') === 'organized';
 
   useEffect(() => {
     if (!isOrganizedMode && status === 'draft') {
@@ -46,6 +52,10 @@ const MyTournaments = () => {
   const visibleFilters = isOrganizedMode
     ? STATUS_FILTERS
     : STATUS_FILTERS.filter((f) => f.id !== 'draft');
+
+  if (shouldRedirectToOrganizer) {
+    return <Navigate to="/organizer/tournaments" replace />;
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground pb-24 md:pb-12">
@@ -85,6 +95,8 @@ const MyTournaments = () => {
             )}
           </div>
         </div>
+
+        {isOrganizedMode && <OrganizerTabs />}
 
         <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
           {visibleFilters.map((f) => (

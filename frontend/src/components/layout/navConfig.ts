@@ -80,9 +80,11 @@ export const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
   '/broadcast/center': { title: 'Broadcast Studio', subtitle: 'Match center & organizer controls' },
   '/broadcast/create': { title: 'Create Broadcast', subtitle: 'Start a live stream' },
   '/my-circuits': { title: 'My Circuits', subtitle: 'Your participating tournaments, matches & invites' },
-  '/my-matches': { title: 'My Matches', subtitle: 'Matches played across your career & invitations' },
-  '/my-tournaments': { title: 'My Tournaments', subtitle: 'Tournaments played & registered in your career' },
-  '/organizer': { title: 'Organizer Hub', subtitle: 'Tournaments & matches you conduct' },
+  '/my-matches': { title: 'My Matches', subtitle: 'Matches you played in your career' },
+  '/my-tournaments': { title: 'My Tournaments', subtitle: 'Tournaments you played in your career' },
+  '/organizer': { title: 'Organizer Hub', subtitle: 'Tournaments & matches you organized' },
+  '/organizer/tournaments': { title: 'Organizer Hub', subtitle: 'Tournaments you organized & conduct' },
+  '/organizer/matches': { title: 'Organizer Hub', subtitle: 'Matches you organized & conduct' },
   '/players': { title: 'Players', subtitle: 'Discover & follow SmashLive athletes' },
   '/smashed': { title: 'Match History', subtitle: 'Completed matches & tournament archive' },
   '/news': { title: 'SmashPulse', subtitle: 'Platform updates & announcements' },
@@ -134,7 +136,7 @@ export function isNavItemActive(pathname: string, itemPath: string): boolean {
     return pathname === '/broadcast/center' || pathname === '/broadcast/create';
   }
   if (itemPath === '/organizer') {
-    return pathname === '/organizer' || pathname === '/broadcast/center';
+    return pathname === '/organizer' || pathname.startsWith('/organizer/') || pathname === '/broadcast/center';
   }
   if (itemPath === '/my-tournaments') {
     return pathname === '/my-tournaments';

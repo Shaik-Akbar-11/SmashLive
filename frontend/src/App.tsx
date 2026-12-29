@@ -129,9 +129,11 @@ const AppInner = () => {
       '/migrate-account':    'Upgrade Account | SmashLive',
       '/onboarding':         'Onboarding | SmashLive',
       '/settings/security':  'Security Settings | SmashLive',
-      '/organizer':          'Organizer Workspace | SmashLive',
-      '/my-matches':         'My Matches | SmashLive',
-      '/my-tournaments':     'My Tournaments | SmashLive',
+      '/organizer':              'Organizer Hub | SmashLive',
+      '/organizer/tournaments':  'Organized Tournaments | SmashLive',
+      '/organizer/matches':      'Organized Matches | SmashLive',
+      '/my-matches':             'My Matches | SmashLive',
+      '/my-tournaments':         'My Tournaments | SmashLive',
       '/dashboard':          'Dashboard | SmashLive',
       '/live-match/active':  'Matches | SmashLive',
       '/live-match/create':  'New Match | SmashLive',
@@ -194,9 +196,11 @@ const AppInner = () => {
           <Route path="/migrate-account"     element={<MigrateAccount />} />
           <Route path="/onboarding"          element={protect(<Onboarding />)} />
           <Route path="/settings/security"   element={protect(<AccountSecurity />)} />
-          <Route path="/organizer"           element={protect(<OrganizerWorkspace />)} />
-          <Route path="/my-matches"          element={protect(<MyMatches />)} />
-          <Route path="/my-tournaments"      element={protect(<MyTournaments />)} />
+          <Route path="/organizer"             element={protect(<OrganizerWorkspace />)} />
+          <Route path="/organizer/tournaments" element={protect(<MyTournaments mode="organized" />)} />
+          <Route path="/organizer/matches"     element={protect(<MyMatches mode="organized" />)} />
+          <Route path="/my-matches"            element={protect(<MyMatches mode="participating" />)} />
+          <Route path="/my-tournaments"        element={protect(<MyTournaments mode="participating" />)} />
           <Route path="/match/:matchId/confirmation" element={protect(<MatchConfirmation />)} />
           <Route path="/invitations/:token"  element={<InvitationPage />} />
           <Route path="/dashboard"           element={protect(<Court />)} />

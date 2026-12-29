@@ -365,9 +365,9 @@ export const OrganizerAPI = {
       recentTournaments: any[];
       recentMatches: any[];
     }>('/organizer/overview'),
-  getMyTournaments: (status = 'all', scope: 'organized' | 'participating' | 'all' = 'organized') =>
+  getMyTournaments: (status = 'all', scope: 'organized' | 'participating' | 'all' = 'participating') =>
     request<{ tournaments: any[] }>(`/tournaments/mine?status=${encodeURIComponent(status)}&scope=${encodeURIComponent(scope)}`),
-  getMyMatches: (scope = 'all', status = 'all') =>
+  getMyMatches: (scope = 'participating', status = 'all') =>
     request<{ matches: any[] }>(`/matches/mine?scope=${encodeURIComponent(scope)}&status=${encodeURIComponent(status)}`),
 };
 
