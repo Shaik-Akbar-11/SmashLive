@@ -447,7 +447,7 @@ const LiveMatch = () => {
                   isDeleting={deleting === m.id}
                   isStarting={starting === m.id}
                   isEligible={isEligible(m)}
-                  onPrimaryAction={() => navigate(`/scoring/${m.id}`)}
+                  onPrimaryAction={() => navigate(`/match/${m.id}`)}
                   onSecondaryAction={() => handleStartMatch(m.id)}
                   onDelete={(e) => handleDeleteMatch(m.id, e)}
                 />

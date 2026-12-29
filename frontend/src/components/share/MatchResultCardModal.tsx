@@ -234,12 +234,45 @@ export const MatchResultCardModal: React.FC<MatchResultCardModalProps> = ({
     }
   };
 
-  const handleWhatsApp = () => {
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(shareText)}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
+  const handleWhatsApp = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const canvas = await ensureLatestCanvas();
+      if (canvas) {
+        const blob = await canvasToBlob(canvas);
+        const file = new File([blob], fileName, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: cardData.name || 'SmashLive Match Card',
+            text: shareText,
+            files: [file],
+          });
+          showSuccess('Result card image shared');
+          return;
+        }
+        // Desktop fallback: download full PNG so user can attach it directly in WhatsApp Web
+        await triggerDownload(canvas);
+        showSuccess('Full card PNG downloaded — attach it in WhatsApp');
+      }
+      window.open(
+        `https://wa.me/?text=${encodeURIComponent(shareText)}`,
+        '_blank',
+        'noopener,noreferrer'
+      );
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        window.open(
+          `https://wa.me/?text=${encodeURIComponent(shareText)}`,
+          '_blank',
+          'noopener,noreferrer'
+        );
+      }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
 
   const handleCopy = async () => {
@@ -274,10 +307,11 @@ export const MatchResultCardModal: React.FC<MatchResultCardModalProps> = ({
             'fixed z-[201] flex flex-col bg-card text-foreground shadow-2xl outline-none overflow-hidden',
             // Mobile: full-screen responsive sheet honoring safe areas
             'inset-0 h-[100dvh] w-screen rounded-none border-0',
-            // Desktop: centered bounded modal above all chrome
+            // Desktop: centered modal fitted closely to the selected card format
             'sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2',
-            'sm:h-auto sm:max-h-[90dvh] sm:w-[calc(100vw-2rem)] sm:max-w-[740px]',
-            'sm:rounded-3xl sm:border sm:border-border',
+            'sm:h-auto sm:max-h-[92dvh] sm:w-[calc(100vw-2rem)]',
+            format === 'square' ? 'sm:max-w-[540px]' : 'sm:max-w-[460px]',
+            'sm:rounded-2xl sm:border sm:border-border',
             'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95'
           )}
         >
@@ -308,14 +342,14 @@ export const MatchResultCardModal: React.FC<MatchResultCardModalProps> = ({
             </DialogPrimitive.Close>
           </header>
 
-          {/* 2. Independently Scrollable Preview Area */}
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 py-4 space-y-4">
+          {/* 2. Compact Controls + Full-Fit Card Preview */}
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col">
             {/* Format & Theme Segmented Controls */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-2.5 border-b border-border bg-card">
               <div
                 role="radiogroup"
                 aria-label="Card aspect ratio"
-                className="inline-flex rounded-xl border border-border bg-muted/60 p-1 gap-1"
+                className="inline-flex rounded-xl border border-border bg-muted/60 p-0.5 gap-0.5"
               >
                 <button
                   type="button"
@@ -323,7 +357,7 @@ export const MatchResultCardModal: React.FC<MatchResultCardModalProps> = ({
                   aria-checked={format === 'square'}
                   onClick={() => setFormat('square')}
                   className={cn(
-                    'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500',
+                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500',
                     format === 'square'
                       ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white shadow-sm'
                       : 'text-muted-foreground hover:text-foreground'
@@ -337,7 +371,7 @@ export const MatchResultCardModal: React.FC<MatchResultCardModalProps> = ({
                   aria-checked={format === 'story'}
                   onClick={() => setFormat('story')}
                   className={cn(
-                    'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500',
+                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500',
                     format === 'story'
                       ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white shadow-sm'
                       : 'text-muted-foreground hover:text-foreground'
@@ -350,7 +384,7 @@ export const MatchResultCardModal: React.FC<MatchResultCardModalProps> = ({
               <div
                 role="radiogroup"
                 aria-label="Card theme"
-                className="inline-flex rounded-xl border border-border bg-muted/60 p-1 gap-1"
+                className="inline-flex rounded-xl border border-border bg-muted/60 p-0.5 gap-0.5"
               >
                 <button
                   type="button"
@@ -358,7 +392,7 @@ export const MatchResultCardModal: React.FC<MatchResultCardModalProps> = ({
                   aria-checked={theme === 'dark'}
                   onClick={() => setTheme('dark')}
                   className={cn(
-                    'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500',
+                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500',
                     theme === 'dark'
                       ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white shadow-sm'
                       : 'text-muted-foreground hover:text-foreground'
@@ -372,7 +406,7 @@ export const MatchResultCardModal: React.FC<MatchResultCardModalProps> = ({
                   aria-checked={theme === 'light'}
                   onClick={() => setTheme('light')}
                   className={cn(
-                    'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500',
+                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500',
                     theme === 'light'
                       ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white shadow-sm'
                       : 'text-muted-foreground hover:text-foreground'
@@ -383,16 +417,16 @@ export const MatchResultCardModal: React.FC<MatchResultCardModalProps> = ({
               </div>
             </div>
 
-            {/* Responsive Preview Stage */}
-            <div className="relative flex flex-col items-center justify-center rounded-2xl border border-border bg-muted/40 p-3 sm:p-5">
+            {/* Full-fit Card Preview — zero wasted box padding */}
+            <div className="relative flex-1 flex flex-col items-center justify-center bg-muted/30">
               <canvas
                 ref={canvasRef}
                 className={cn(
-                  'block rounded-2xl shadow-xl transition-opacity duration-150',
+                  'block transition-opacity duration-150',
                   rendering ? 'opacity-60' : 'opacity-100',
                   format === 'square'
-                    ? 'w-full max-w-[min(420px,46dvh)] aspect-square'
-                    : 'w-auto h-[min(50dvh,460px)] max-w-full aspect-[9/16]'
+                    ? 'w-full max-w-[min(540px,64dvh)] aspect-square'
+                    : 'w-auto h-[min(64dvh,580px)] max-w-full aspect-[9/16]'
                 )}
               />
 
@@ -404,19 +438,18 @@ export const MatchResultCardModal: React.FC<MatchResultCardModalProps> = ({
                   </div>
                 </div>
               )}
-
-              <p className="mt-3 text-[11px] font-medium text-muted-foreground tabular-nums">
-                Export resolution: {resolutionLabel}
-              </p>
             </div>
           </div>
 
           {/* 3. Fixed Footer */}
           <footer
-            className="shrink-0 border-t border-border bg-card px-5 sm:px-6 pt-3.5"
-            style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+            className="shrink-0 border-t border-border bg-card px-4 sm:px-5 pt-3 space-y-2"
+            style={{ paddingBottom: 'max(0.875rem, env(safe-area-inset-bottom))' }}
           >
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <p className="text-center text-[10px] font-medium text-muted-foreground tabular-nums">
+              {resolutionLabel}
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <Button
                 type="button"
                 onClick={handleDownload}
@@ -442,7 +475,8 @@ export const MatchResultCardModal: React.FC<MatchResultCardModalProps> = ({
               <Button
                 type="button"
                 onClick={handleWhatsApp}
-                className="h-11 rounded-xl bg-green-600 hover:bg-green-700 text-white font-semibold text-xs gap-2 border-none"
+                disabled={busy || rendering}
+                className="h-10 rounded-xl bg-green-600 hover:bg-green-700 text-white font-semibold text-xs gap-2 border-none"
               >
                 <MessageCircle className="h-4 w-4" /> WhatsApp
               </Button>

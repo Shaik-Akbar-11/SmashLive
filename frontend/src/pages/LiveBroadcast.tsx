@@ -7,7 +7,8 @@ import ScoreProgressionChart from '@/components/broadcast/ScoreProgressionChart'
 import { Button } from '@/components/ui/button';
 import { Trophy, Activity, Zap, Bell, Check, Loader2, ChevronLeft, MessageCircle, Sparkles, WifiOff } from 'lucide-react';
 import { MatchResultCardModal } from '@/components/share/MatchResultCardModal';
-import { cn, safeJsonParse } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 import { useParams, useNavigate } from 'react-router-dom';
 import { MatchAPI } from '@/services/api';
 import { getSocket } from '@/hooks/use-socket';
@@ -27,10 +28,18 @@ const LiveBroadcast = () => {
   const [showCardModal, setShowCardModal] = useState(false);
   const socketRef = useRef<ReturnType<typeof getSocket> | null>(null);
 
+  const { user: authUser, status: authStatus } = useAuth();
+  const authUserId = authUser?._id || null;
+  const mergeWithCapabilities = (next: any, prev: any) =>
+    next && !next.capabilities && prev?.capabilities
+      ? { ...next, capabilities: prev.capabilities }
+      : next;
+
   useEffect(() => {
     if (!id) return;
+    if (authStatus === 'initializing') return;
 
-    // ── 1. Initial fetch ──────────────────────────────────────────────────
+    // ── 1. Initial fetch (re-runs when auth settles so capabilities reflect the signed-in user) ──
     MatchAPI.getById(id)
       .then(data => setMatchData(data))
       .catch(() => {})
@@ -43,11 +52,13 @@ const LiveBroadcast = () => {
     const handleConnect = () => {
       setConnected(true);
       socket.emit('match:join', id);
-      MatchAPI.getById(id).then(setMatchData).catch(() => {});
+      MatchAPI.getById(id)
+        .then(data => setMatchData((prev: any) => mergeWithCapabilities(data, prev)))
+        .catch(() => {});
     };
     const handleDisconnect = () => setConnected(false);
     const handleState = (data: any) => {
-      setMatchData(data);
+      setMatchData((prev: any) => mergeWithCapabilities(data, prev));
       setLoading(false);
     };
     const handleScoreUpdate = (payload: any) => {
@@ -76,8 +87,12 @@ const LiveBroadcast = () => {
         return { ...prev, ...update };
       });
     };
-    const handleStarted = (data: any) => { if (String(data?._id) === id) setMatchData(data); };
-    const handleCompleted = (data: any) => { if (String(data?._id) === id) setMatchData(data); };
+    const handleStarted = (data: any) => {
+      if (String(data?._id) === id) setMatchData((prev: any) => mergeWithCapabilities(data, prev));
+    };
+    const handleCompleted = (data: any) => {
+      if (String(data?._id) === id) setMatchData((prev: any) => mergeWithCapabilities(data, prev));
+    };
 
     socket.emit('match:join', id);
     setConnected(socket.connected);
@@ -98,7 +113,7 @@ const LiveBroadcast = () => {
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
     };
-  }, [id]);
+  }, [id, authStatus, authUserId]);
 
   // ── Derived values ─────────────────────────────────────────────────────
   const p1Name = formatMatchSideName(matchData?.players, 1);
@@ -114,9 +129,8 @@ const LiveBroadcast = () => {
   const gameScores: any[] = matchData?.game_scores || [];
   const isDone  = matchData?.status === 'completed';
 
-  // Check if current user is the creator
-  const myId = safeJsonParse<any>(localStorage.getItem('userProfile'), {})?._id || '';
-  const isCreator = !!myId && !!matchData?.createdBy && String(matchData.createdBy) === String(myId);
+  // Strictly trust server-computed scoring capability (fails closed for spectators/unrelated users)
+  const canScore = Boolean(matchData?.capabilities?.canScore) && !isDone;
 
   // For completed matches show last game score, not the reset 0-0
   const rawScore = (matchData?.current_score as [number, number]) || [0, 0];
@@ -170,7 +184,7 @@ const LiveBroadcast = () => {
         </div>
 
         <div className="flex flex-wrap gap-2.5">
-          {isCreator && !isDone && (
+          {canScore && (
             <Button
               onClick={() => navigate(`/scoring/${id}`)}
               className="flex-1 min-w-[130px] h-10 rounded-lg bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs gap-2 hover:bg-[#132d52] dark:hover:bg-sky-600 transition-colors"
@@ -191,10 +205,10 @@ const LiveBroadcast = () => {
           </Button>
           <Button
             onClick={() => setShowCardModal(true)}
-            variant={isCreator && !isDone ? 'outline' : 'default'}
+            variant={canScore ? 'outline' : 'default'}
             className={cn(
               'flex-1 min-w-[130px] h-10 rounded-lg font-semibold text-xs gap-2',
-              isCreator && !isDone
+              canScore
                 ? 'border-border'
                 : 'bg-[#0B1F3A] dark:bg-sky-500 hover:bg-[#132d52] dark:hover:bg-sky-600 text-white'
             )}

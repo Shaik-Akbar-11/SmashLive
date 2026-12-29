@@ -234,8 +234,8 @@ const TournamentDetail = () => {
     try {
       await MatchAPI.start(linkedMatchId);
       navigate(`/scoring/${linkedMatchId}`);
-    } catch {
-      navigate(`/scoring/${linkedMatchId}`);
+    } catch (e: unknown) {
+      showError(getErrorMessage(e) || 'Only the tournament organizer can start or score this match.');
     }
   };
 

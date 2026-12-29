@@ -50,9 +50,7 @@ function normalise(raw: {
       badge: m.status === 'live' ? 'Live' : m.status === 'completed' ? 'Done' : 'Scheduled',
       route: m.status === 'live'
         ? `/broadcast/${m._id}`
-        : m.status === 'completed'
-        ? `/match/${m._id}`
-        : `/scoring/${m._id}`,
+        : `/match/${m._id}`,
     });
   }
 

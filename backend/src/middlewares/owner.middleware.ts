@@ -71,8 +71,8 @@ export const matchOwner = async (req: any, res: Response, next: NextFunction) =>
 };
 
 /**
- * Stricter check — only creator, organizer, admin, or referee may perform administrative actions
- * (scorer transfer, reschedule, cancel, walkover, disqualification, settings changes).
+ * Stricter check — only creator, organizer, or admin (or referee on legacy ownerless matches)
+ * may perform administrative actions (scorer transfer, reschedule, cancel, walkover, disqualification, settings changes).
  */
 export const matchAdmin = async (req: any, res: Response, next: NextFunction) => {
   try {
@@ -83,11 +83,15 @@ export const matchAdmin = async (req: any, res: Response, next: NextFunction) =>
     const role = req.user.role;
     const m: any = match;
 
-    if (role === 'admin' || role === 'referee') {
+    if (role === 'admin') {
       req.matchDoc = match;
       return next();
     }
     if (!m.createdBy && !m.organizerId) {
+      if (role === 'referee') {
+        req.matchDoc = match;
+        return next();
+      }
       return res.status(403).json({ message: 'Only a referee or admin can manage legacy matches without an owner' });
     }
     if (m.createdBy && String(m.createdBy) === userId) {
@@ -99,7 +103,7 @@ export const matchAdmin = async (req: any, res: Response, next: NextFunction) =>
       return next();
     }
 
-    return res.status(403).json({ message: 'Only the match creator, referee, or admin can perform this action' });
+    return res.status(403).json({ message: 'Only the match creator, organizer, or admin can perform this action' });
   } catch (err: any) {
     res.status(400).json({ message: err.message });
   }

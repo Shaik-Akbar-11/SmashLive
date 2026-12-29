@@ -15,6 +15,7 @@ export interface NotificationItem {
     opponents?: Array<{ userId?: string; name: string; smashId?: string }>;
     tournamentId?: string;
     matchId?: string;
+    invitationId?: string;
     followerId?: string;
     followerSmashId?: string;
   };
@@ -131,9 +132,14 @@ export const NotificationBell: React.FC = () => {
         NotificationAPI.markRead(n._id).catch(() => {});
       }
     }
-    if (n.link) {
+    // Always resolve match invitations via stable invitationId so already-sent notifications survive token resends
+    const targetLink =
+      n.type === 'match_invitation' && n.metadata?.invitationId
+        ? `/invitations/${n.metadata.invitationId}`
+        : n.link;
+    if (targetLink) {
       setShowNotifs(false);
-      navigate(n.link);
+      navigate(targetLink);
     }
   };
 

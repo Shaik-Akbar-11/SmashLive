@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import { MatchInvitation } from '../models/MatchInvitation';
 import { Match } from '../models/Match';
 import { User } from '../models/User';
-import { protect } from '../middlewares/auth.middleware';
+import { protect, optionalProtect } from '../middlewares/auth.middleware';
 import { createRateLimiter } from '../middlewares/rateLimit.middleware';
 import { sendUserNotification, notifyManyUsers } from '../services/notification.service';
 import { MATCH_SUMMARY_PROJECTION, toPublicPlayerSummary, toMatchSummary } from '../utils/publicDto';
@@ -219,7 +219,7 @@ router.post('/', protect, inviteLimiter, async (req: any, res) => {
       type: 'match_invitation',
       title: 'New Match Invitation',
       message: `You have been invited to a ${match.category || 'friendly'} ${match.match_type || 'singles'} match by ${req.user.name || 'a player'} — "${match.name || 'Match'}" (${formatText}${whenText}${venueText}).`,
-      link: `/invitations/${rawToken}`,
+      link: `/invitations/${invitation._id}`,
       metadata: { matchId: String(match._id), invitationId: String(invitation._id) },
     });
 
@@ -236,14 +236,39 @@ router.post('/', protect, inviteLimiter, async (req: any, res) => {
   }
 });
 
-// GET /api/invitations/token/:token — public safe summary (NO private contact/email!)
-router.get('/token/:token', async (req, res) => {
+// GET /api/invitations/token/:token — public safe summary for raw token, OR authenticated lookup by invitation _id
+router.get('/token/:token', optionalProtect, async (req: any, res) => {
   try {
-    const raw = String(req.params.token || '');
+    const raw = String(req.params.token || '').trim();
     if (raw.length < 16) return res.status(400).json({ message: 'Invalid invitation link.' });
 
-    const inv = await MatchInvitation.findOne({ tokenHash: hashInviteToken(raw) }).lean();
-    if (!inv) return res.status(404).json({ message: 'Invitation not found.' });
+    let inv: any = null;
+    if (mongoose.isValidObjectId(raw)) {
+      inv = await MatchInvitation.findById(raw).lean();
+      if (!inv) {
+        return res.status(404).json({
+          message: 'Invitation not found. Check My Matches → Received Invites for your latest invitations.',
+        });
+      }
+      if (!req.user) {
+        return res.status(401).json({ message: 'Please sign in with the invited SmashLive account to view this invitation.' });
+      }
+      const uid = String(req.user._id);
+      const allowed =
+        req.user.role === 'admin' ||
+        String(inv.invitedUserId) === uid ||
+        String(inv.inviterUserId) === uid;
+      if (!allowed) {
+        return res.status(403).json({ message: 'This invitation was sent to a different SmashLive account.' });
+      }
+    } else {
+      inv = await MatchInvitation.findOne({ tokenHash: hashInviteToken(raw) }).lean();
+      if (!inv) {
+        return res.status(404).json({
+          message: 'This invitation link is invalid or was replaced by a newer invitation. Check your latest notification or My Matches → Received Invites.',
+        });
+      }
+    }
 
     const [match, inviter] = await Promise.all([
       Match.findById(inv.matchId).lean(),
@@ -447,7 +472,7 @@ router.post('/:id/resend', protect, inviteLimiter, async (req: any, res) => {
       type: 'match_invitation',
       title: 'Match Invitation Reminder',
       message: `${req.user.name || 'The organizer'} resent your invitation for "${match?.name || 'a match'}".`,
-      link: `/invitations/${rawToken}`,
+      link: `/invitations/${inv._id}`,
       metadata: { matchId: String(inv.matchId), invitationId: String(inv._id) },
     });
 
