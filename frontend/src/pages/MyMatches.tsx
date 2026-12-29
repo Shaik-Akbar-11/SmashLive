@@ -7,7 +7,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { OrganizerAPI, InvitationAPI, MatchLifecycleAPI } from '@/services/api';
 import { showError, showSuccess } from '@/utils/toast';
 import { getBroadcastUrl } from '@/utils/publicUrl';
-import { cn, safeJsonParse } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   Swords,
   Plus,
@@ -19,14 +20,13 @@ import {
   X,
   AlertTriangle,
   Share2,
+  ArrowLeft,
 } from 'lucide-react';
 
-type Tab = 'all' | 'created' | 'participating' | 'received' | 'sent' | 'upcoming' | 'live' | 'completed' | 'disputed' | 'cancelled';
+type Tab = 'all' | 'received' | 'sent' | 'upcoming' | 'live' | 'completed' | 'disputed' | 'cancelled';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'all', label: 'All' },
-  { id: 'created', label: 'Created' },
-  { id: 'participating', label: 'Playing' },
   { id: 'received', label: 'Received Invites' },
   { id: 'sent', label: 'Sent Invites' },
   { id: 'upcoming', label: 'Upcoming' },
@@ -49,16 +49,24 @@ const MyMatches = () => {
   const [sentInvites, setSentInvites] = useState<any[]>([]);
   const [cancelTarget, setCancelTarget] = useState<string | null>(null);
 
-  const me = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
-  const myId = String(me?._id || me?.id || '');
+  const { user: authUser } = useAuth();
+  const myId = String(authUser?._id || '');
+
+  useEffect(() => {
+    if (isOrganizedMode && tab === 'received') {
+      setTab('all');
+    } else if (!isOrganizedMode && tab === 'sent') {
+      setTab('all');
+    }
+  }, [isOrganizedMode, tab]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      // Strictly separate player participation (default /my-matches) from organizer management (?scope=organized)
+      // Strictly separate career matches played (default /my-matches) from matches conducted (?scope=organized)
       const [mRes, rRes, sRes] = await Promise.all([
         OrganizerAPI.getMyMatches(isOrganizedMode ? 'created' : 'participating', 'all'),
-        InvitationAPI.getReceived('all').catch(() => ({ invitations: [] })),
+        !isOrganizedMode ? InvitationAPI.getReceived('all').catch(() => ({ invitations: [] })) : Promise.resolve({ invitations: [] }),
         isOrganizedMode ? InvitationAPI.getSent().catch(() => ({ invitations: [] })) : Promise.resolve({ invitations: [] }),
       ]);
       setMatches(mRes.matches || []);
@@ -84,15 +92,13 @@ const MyMatches = () => {
   };
 
   const filteredMatches = useMemo(() => {
-    if (tab === 'created') return matches.filter((m) => String(m.createdBy) === myId || String(m.organizerId) === myId);
-    if (tab === 'participating') return matches.filter((m) => (m.playerIds || []).includes(myId));
     if (tab === 'upcoming') return matches.filter((m) => ['scheduled', 'confirmed', 'invitation_pending'].includes(m.status));
     if (tab === 'live') return matches.filter((m) => m.status === 'live');
     if (tab === 'completed') return matches.filter((m) => ['completed', 'verified', 'walkover', 'retired'].includes(m.status));
     if (tab === 'disputed') return matches.filter((m) => m.status === 'disputed' || m.verificationStatus === 'disputed');
     if (tab === 'cancelled') return matches.filter((m) => ['cancelled', 'abandoned'].includes(m.status));
     return matches;
-  }, [matches, tab, myId]);
+  }, [matches, tab]);
 
   const respondInvite = async (id: string, action: 'accept' | 'decline') => {
     try {
@@ -130,24 +136,40 @@ const MyMatches = () => {
             <div className="flex items-center gap-2">
               <Swords className="h-4 w-4 text-sky-500" />
               <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">
-                {isOrganizedMode ? 'Studio Management' : 'Player Participation'}
+                {isOrganizedMode ? 'Organizer Hub' : 'Career Participation'}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
               {isOrganizedMode ? 'My Organized Matches' : 'My Matches'}
             </h1>
+            <p className="text-sm text-muted-foreground">
+              {isOrganizedMode
+                ? 'Matches you created or conduct.'
+                : 'Matches you have played, are playing, or are invited to across your career.'}
+            </p>
           </div>
-          <Button onClick={() => navigate('/live-match/create')} className="h-10 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs gap-1.5">
-            <Plus className="h-4 w-4" /> Create Match
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {isOrganizedMode ? (
+              <>
+                <Button variant="outline" onClick={() => navigate('/organizer')} className="h-10 rounded-xl font-semibold text-xs gap-1.5 border-border">
+                  <ArrowLeft className="h-3.5 w-3.5" /> Organizer Hub
+                </Button>
+                <Button onClick={() => navigate('/live-match/create')} className="h-10 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs gap-1.5">
+                  <Plus className="h-4 w-4" /> Create Match
+                </Button>
+              </>
+            ) : (
+              <Button variant="outline" onClick={() => navigate('/live-match/active')} className="h-10 rounded-xl font-semibold text-xs gap-1.5 border-border">
+                <Swords className="h-3.5 w-3.5 text-sky-500" /> Live Matches
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Scrollable filter tabs */}
         <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
           {TABS.filter((t) =>
-            isOrganizedMode
-              ? t.id !== 'participating' && t.id !== 'received'
-              : t.id !== 'created' && t.id !== 'sent'
+            isOrganizedMode ? t.id !== 'received' : t.id !== 'sent'
           ).map((t) => (
             <button
               key={t.id}
@@ -241,8 +263,12 @@ const MyMatches = () => {
         ) : filteredMatches.length ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch">
             {filteredMatches.map((m) => {
-              const isOwner = String(m.createdBy) === myId || String(m.organizerId) === myId;
+              const isOwner = Boolean(myId && (String(m.createdBy) === myId || String(m.organizerId) === myId));
+              const isParticipant = !isOrganizedMode || Boolean(myId && (m.playerIds || []).map(String).includes(myId));
+              const canScore = Boolean(m?.capabilities?.canScore);
               const isDone = ['completed', 'verified', 'walkover', 'retired', 'cancelled', 'abandoned'].includes(m.status);
+              const hasScore = Array.isArray(m.sets_won) && (m.sets_won[0] > 0 || m.sets_won[1] > 0) ||
+                Array.isArray(m.current_score) && (m.current_score[0] > 0 || m.current_score[1] > 0);
               return (
                 <div key={m._id} className="bg-card border border-border rounded-2xl p-5 flex flex-col justify-between gap-4">
                   <div className="space-y-2">
@@ -257,12 +283,23 @@ const MyMatches = () => {
                         {m.status?.replace(/_/g, ' ')}
                       </Badge>
                       <div className="flex items-center gap-1.5">
-                        {isOwner && <Badge variant="outline" className="text-xs font-medium">Your Match</Badge>}
+                        {isOwner && isParticipant && (
+                          <Badge variant="outline" className="text-xs font-medium text-sky-600 dark:text-sky-400">
+                            Organizer &amp; Player
+                          </Badge>
+                        )}
                         <Badge variant="outline" className="text-xs capitalize">{m.category}</Badge>
                       </div>
                     </div>
                     <h2 className="text-base font-bold text-foreground truncate">{m.name || 'Badminton Match'}</h2>
-                    <p className="text-sm font-medium text-foreground truncate">{getNames(m)}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-medium text-foreground truncate">{getNames(m)}</p>
+                      {hasScore && (
+                        <Badge variant="secondary" className="text-xs font-mono tabular-nums shrink-0">
+                          {isDone && Array.isArray(m.sets_won) ? m.sets_won.join('–') : (m.current_score || [0, 0]).join('–')}
+                        </Badge>
+                      )}
+                    </div>
                     <div className="text-xs text-muted-foreground space-y-1">
                       {m.scheduledAt && (
                         <p className="flex items-center gap-1.5">
@@ -285,12 +322,12 @@ const MyMatches = () => {
                   </div>
 
                   <div className="pt-3 border-t border-border flex flex-wrap gap-2">
-                    {isOwner && !isDone && m.status !== 'invitation_pending' && (
+                    {canScore && !isDone && m.status !== 'invitation_pending' && (
                       <Button size="sm" onClick={() => navigate(`/scoring/${m._id}`)} className="h-9 rounded-lg bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-semibold">
-                        Start Scoring
+                        {m.status === 'live' ? 'Score' : 'Start Scoring'}
                       </Button>
                     )}
-                    {isOwner && m.status === 'invitation_pending' && (
+                    {isOrganizedMode && isOwner && m.status === 'invitation_pending' && (
                       <Button size="sm" onClick={() => navigate(`/match/${m._id}/confirmation`)} className="h-9 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">
                         Confirmation Status
                       </Button>
@@ -301,7 +338,7 @@ const MyMatches = () => {
                     <Button size="icon" variant="ghost" aria-label="Share match" onClick={() => handleShare(m)} className="h-9 w-9 rounded-lg ml-auto">
                       <Share2 className="h-4 w-4" />
                     </Button>
-                    {isOwner && ['scheduled', 'confirmed', 'invitation_pending', 'draft'].includes(m.status) && (
+                    {isOrganizedMode && isOwner && ['scheduled', 'confirmed', 'invitation_pending', 'draft'].includes(m.status) && (
                       <Button size="sm" variant="ghost" onClick={() => setCancelTarget(m._id)} className="h-9 rounded-lg text-xs text-red-600 hover:bg-red-500/10">
                         Cancel
                       </Button>
@@ -314,9 +351,15 @@ const MyMatches = () => {
         ) : (
           <div className="py-16 text-center bg-card border border-dashed border-border rounded-2xl space-y-2">
             <Mail className="h-7 w-7 text-muted-foreground/40 mx-auto" />
-            <p className="text-sm text-muted-foreground">No matches found in this view.</p>
+            <p className="text-sm text-muted-foreground">
+              {isOrganizedMode
+                ? 'You have not conducted any matches in this view.'
+                : 'No career matches found in this view.'}
+            </p>
             <Button asChild size="sm" variant="outline" className="mt-2 h-9 rounded-lg text-xs font-semibold">
-              <Link to="/live-match/create">Create your first match</Link>
+              <Link to={isOrganizedMode ? '/live-match/create' : '/live-match/active'}>
+                {isOrganizedMode ? 'Create a match' : 'Browse live matches'}
+              </Link>
             </Button>
           </div>
         )}

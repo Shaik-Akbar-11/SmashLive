@@ -19,14 +19,42 @@ router.get('/mine', protect, async (req: any, res) => {
   try {
     const uid = req.user._id;
     const scope = String(req.query.scope || 'all');
+    const uidStr = String(uid);
+    const idVals = [uid, uidStr];
+    const mySmashId = typeof req.user.smashId === 'string' ? req.user.smashId.trim() : '';
+
+    const participatingClauses: any[] = [
+      { playerIds: uid },
+      { 'players.p1._id': { $in: idVals } },
+      { 'players.p1.id': { $in: idVals } },
+      { 'players.p1.userId': { $in: idVals } },
+      { 'players.p2._id': { $in: idVals } },
+      { 'players.p2.id': { $in: idVals } },
+      { 'players.p2.userId': { $in: idVals } },
+      { 'players.sideA': { $elemMatch: { _id: { $in: idVals } } } },
+      { 'players.sideA': { $elemMatch: { id: { $in: idVals } } } },
+      { 'players.sideA': { $elemMatch: { userId: { $in: idVals } } } },
+      { 'players.sideB': { $elemMatch: { _id: { $in: idVals } } } },
+      { 'players.sideB': { $elemMatch: { id: { $in: idVals } } } },
+      { 'players.sideB': { $elemMatch: { userId: { $in: idVals } } } },
+    ];
+    if (mySmashId) {
+      participatingClauses.push(
+        { 'players.p1.smashId': mySmashId },
+        { 'players.p2.smashId': mySmashId },
+        { 'players.sideA': { $elemMatch: { smashId: mySmashId } } },
+        { 'players.sideB': { $elemMatch: { smashId: mySmashId } } }
+      );
+    }
+
     const filter: any =
       scope === 'created'
         ? { $or: [{ createdBy: uid }, { organizerId: uid }] }
         : scope === 'scoring'
           ? { scorerId: uid }
           : scope === 'participating'
-            ? { playerIds: uid }
-            : { $or: [{ createdBy: uid }, { organizerId: uid }, { scorerId: uid }, { playerIds: uid }] };
+            ? { $or: participatingClauses }
+            : { $or: [{ createdBy: uid }, { organizerId: uid }, { scorerId: uid }, ...participatingClauses] };
 
     if (typeof req.query.status === 'string' && req.query.status !== 'all') {
       if (req.query.status === 'upcoming') {
@@ -40,10 +68,10 @@ router.get('/mine', protect, async (req: any, res) => {
 
     const matches = await Match.find(filter)
       .select(MATCH_SUMMARY_PROJECTION)
-      .sort({ scheduledAt: -1, updatedAt: -1 })
-      .limit(100)
+      .sort({ completedAt: -1, scheduledAt: -1, updatedAt: -1 })
+      .limit(500)
       .lean();
-    res.json({ matches: matches.map((m) => toMatchSummary(m, String(uid))) });
+    res.json({ matches: matches.map((m) => toMatchSummary(m, uidStr, req.user.role)) });
   } catch (err: any) {
     res.status(400).json({ message: err.message });
   }

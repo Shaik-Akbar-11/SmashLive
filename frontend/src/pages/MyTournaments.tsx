@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { OrganizerAPI } from '@/services/api';
 import { cn } from '@/lib/utils';
-import { Trophy, Plus, Loader2, Calendar, MapPin, Users, Share2 } from 'lucide-react';
+import { Trophy, Plus, Loader2, Calendar, MapPin, Users, Share2, ArrowLeft } from 'lucide-react';
 import { showSuccess } from '@/utils/toast';
 import { getTournamentUrl } from '@/utils/publicUrl';
 
@@ -29,13 +29,23 @@ const MyTournaments = () => {
   const [tournaments, setTournaments] = useState<any[]>([]);
 
   useEffect(() => {
+    if (!isOrganizedMode && status === 'draft') {
+      setStatus('all');
+    }
+  }, [isOrganizedMode, status]);
+
+  useEffect(() => {
     setLoading(true);
-    // Strictly separate personal registrations (default /my-tournaments) from organizer management (?scope=organized)
+    // Strictly separate career participation (default /my-tournaments) from conducted tournaments (?scope=organized)
     OrganizerAPI.getMyTournaments(status, isOrganizedMode ? 'organized' : 'participating')
       .then((res) => setTournaments(res.tournaments || []))
       .catch(() => setTournaments([]))
       .finally(() => setLoading(false));
   }, [status, isOrganizedMode]);
+
+  const visibleFilters = isOrganizedMode
+    ? STATUS_FILTERS
+    : STATUS_FILTERS.filter((f) => f.id !== 'draft');
 
   return (
     <div className="min-h-screen bg-background text-foreground pb-24 md:pb-12">
@@ -46,20 +56,38 @@ const MyTournaments = () => {
             <div className="flex items-center gap-2">
               <Trophy className="h-4 w-4 text-amber-500" />
               <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">
-                {isOrganizedMode ? 'Studio Management' : 'Player Participation'}
+                {isOrganizedMode ? 'Organizer Hub' : 'Career Participation'}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
               {isOrganizedMode ? 'My Organized Tournaments' : 'My Tournaments'}
             </h1>
+            <p className="text-sm text-muted-foreground">
+              {isOrganizedMode
+                ? 'Tournaments you created or conduct.'
+                : 'Tournaments you have registered for or played in across your career.'}
+            </p>
           </div>
-          <Button onClick={() => navigate('/tournaments/create')} className="h-10 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs gap-1.5">
-            <Plus className="h-4 w-4" /> Create Tournament
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {isOrganizedMode ? (
+              <>
+                <Button variant="outline" onClick={() => navigate('/organizer')} className="h-10 rounded-xl font-semibold text-xs gap-1.5 border-border">
+                  <ArrowLeft className="h-3.5 w-3.5" /> Organizer Hub
+                </Button>
+                <Button onClick={() => navigate('/tournaments/create')} className="h-10 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white font-semibold text-xs gap-1.5">
+                  <Plus className="h-4 w-4" /> Create Tournament
+                </Button>
+              </>
+            ) : (
+              <Button variant="outline" onClick={() => navigate('/tournaments')} className="h-10 rounded-xl font-semibold text-xs gap-1.5 border-border">
+                <Trophy className="h-3.5 w-3.5 text-amber-500" /> Browse Tournaments
+              </Button>
+            )}
+          </div>
         </div>
 
         <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-          {STATUS_FILTERS.map((f) => (
+          {visibleFilters.map((f) => (
             <button
               key={f.id}
               onClick={() => setStatus(f.id)}
@@ -165,9 +193,21 @@ const MyTournaments = () => {
             })}
           </div>
         ) : (
-          <div className="py-16 text-center bg-card border border-dashed border-border rounded-2xl space-y-2">
+          <div className="py-16 text-center bg-card border border-dashed border-border rounded-2xl space-y-3">
             <Trophy className="h-7 w-7 text-muted-foreground/40 mx-auto" />
-            <p className="text-sm text-muted-foreground">No tournaments found.</p>
+            <p className="text-sm text-muted-foreground">
+              {isOrganizedMode
+                ? 'You have not conducted any tournaments yet.'
+                : 'You have not played in any tournaments yet.'}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => navigate(isOrganizedMode ? '/tournaments/create' : '/tournaments')}
+              className="h-9 rounded-lg text-xs font-semibold"
+            >
+              {isOrganizedMode ? 'Create Tournament' : 'Browse Tournaments'}
+            </Button>
           </div>
         )}
       </main>

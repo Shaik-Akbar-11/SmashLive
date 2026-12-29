@@ -477,8 +477,8 @@ const CreateTournament = () => {
               </div>
 
               <div className="flex flex-col gap-3">
-                <Button onClick={() => navigate('/my-tournaments')} className="h-12 bg-[#0B1F3A] dark:bg-sky-500 text-white rounded-xl font-semibold text-sm">
-                  Go to My Tournaments
+                <Button onClick={() => navigate('/my-tournaments?scope=organized')} className="h-12 bg-[#0B1F3A] dark:bg-sky-500 text-white rounded-xl font-semibold text-sm">
+                  Go to Organized Tournaments
                 </Button>
                 <div className="flex items-center justify-center gap-4 text-xs">
                   <button onClick={() => navigate('/tournaments')} className="text-muted-foreground hover:text-foreground underline">

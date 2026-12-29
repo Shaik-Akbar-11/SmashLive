@@ -440,7 +440,7 @@ const CreateIndividualMatch = () => {
         navigate(`/match/${matchId}/confirmation`, { replace: true });
       } else {
         showSuccess('Match scheduled!');
-        navigate('/my-matches', { replace: true });
+        navigate('/my-matches?scope=organized', { replace: true });
       }
     } catch (err: unknown) {
       showError(err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' ? err.message || 'Could not schedule match' : 'Could not schedule match');
@@ -593,7 +593,7 @@ const CreateIndividualMatch = () => {
                 ))}
               </div>
               <div className="flex flex-wrap gap-3 pt-2">
-                <Button onClick={() => navigate('/my-matches', { replace: true })} className="h-11 px-6 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-semibold">
+                <Button onClick={() => navigate('/my-matches?scope=organized', { replace: true })} className="h-11 px-6 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 text-white text-xs font-semibold">
                   View My Matches
                 </Button>
                 <Button variant="outline" onClick={() => navigate('/live-match/active', { replace: true })} className="h-11 px-6 rounded-xl text-xs font-semibold">

@@ -16,8 +16,9 @@ router.get('/overview', protect, async (req: any, res) => {
     const tourneyFilter = {
       $or: [{ creatorId: uid }, { createdBy: uid }, { delegatedOrganizers: uid }],
     };
+    // Strictly matches conducted/organized by this user (never matches merely scored or played in)
     const matchFilter = {
-      $or: [{ createdBy: uid }, { organizerId: uid }, { scorerId: uid }],
+      $or: [{ createdBy: uid }, { organizerId: uid }],
     };
 
     const [tournaments, matches, sentInvitesPending, receivedInvitesPending] = await Promise.all([
@@ -38,6 +39,11 @@ router.get('/overview', protect, async (req: any, res) => {
     const tIds = tournaments.map((t) => t._id);
     const mIds = matches.map((m) => m._id);
 
+    const mySmashId = typeof req.user.smashId === 'string' ? req.user.smashId.trim() : '';
+    const partOr: any[] = [{ user_id: uid }, { partner_user_id: uid }];
+    if (mySmashId) {
+      partOr.push({ smash_id: mySmashId }, { partner_smash_id: mySmashId });
+    }
     const [pAgg, openDisputes, myPartDocs] = await Promise.all([
       tIds.length
         ? Participant.aggregate([
@@ -57,7 +63,7 @@ router.get('/overview', protect, async (req: any, res) => {
       tIds.length
         ? Participant.find({
             tournament_id: { $in: tIds },
-            $or: [{ user_id: uid }, { partner_user_id: uid }],
+            $or: partOr,
           })
             .select('tournament_id status')
             .lean()
@@ -111,7 +117,7 @@ router.get('/overview', protect, async (req: any, res) => {
         };
       }),
       recentMatches: matches.slice(0, 8).map((m: any) => ({
-        ...toMatchSummary(m, uidStr),
+        ...toMatchSummary(m, uidStr, req.user.role),
         isParticipant: (m.playerIds || []).map(String).includes(uidStr),
       })),
     });

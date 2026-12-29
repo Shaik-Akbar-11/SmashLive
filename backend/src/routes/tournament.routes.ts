@@ -49,9 +49,14 @@ router.get('/mine', protect, async (req: any, res) => {
       ? req.query.status
       : undefined;
 
-    // Always fetch user's own participant docs so organized tournaments also know if organizer is self-registered
+    // Always fetch user's own participant docs (by user_id/partner_user_id and smashId for legacy/doubles entries)
+    const mySmashId = typeof req.user.smashId === 'string' ? req.user.smashId.trim() : '';
+    const partOr: any[] = [{ user_id: uid }, { partner_user_id: uid }];
+    if (mySmashId) {
+      partOr.push({ smash_id: mySmashId }, { partner_smash_id: mySmashId });
+    }
     const myPartDocs = await Participant.find({
-      $or: [{ user_id: uid }, { partner_user_id: uid }],
+      $or: partOr,
     })
       .select('tournament_id status seed partner_name waitlistPosition rejectionReason infoRequestNote createdAt')
       .lean();

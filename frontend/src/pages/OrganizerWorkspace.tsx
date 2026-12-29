@@ -53,11 +53,11 @@ const OrganizerWorkspace = () => {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <Briefcase className="h-4 w-4 text-sky-500" />
-              <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">Organizer Workspace</span>
+              <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">Organizer Hub</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Manage Your Events</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Events You Conduct</h1>
             <p className="text-sm text-muted-foreground">
-              Scoped overview of tournaments, matches, registrations, invitations, and schedules you manage.
+              Only tournaments and matches you created or conduct appear here. Matches and tournaments you played in are under My Matches and My Tournaments.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -148,7 +148,7 @@ const OrganizerWorkspace = () => {
                   </div>
                 ) : (
                   <div className="py-10 text-center text-sm text-muted-foreground">
-                    No tournaments yet.
+                    No tournaments conducted yet.
                   </div>
                 )}
               </div>
@@ -197,7 +197,7 @@ const OrganizerWorkspace = () => {
                   </div>
                 ) : (
                   <div className="py-10 text-center text-sm text-muted-foreground">
-                    No matches created yet.
+                    No matches conducted yet.
                   </div>
                 )}
               </div>

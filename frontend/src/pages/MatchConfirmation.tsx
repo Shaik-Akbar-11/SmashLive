@@ -301,8 +301,8 @@ const MatchConfirmation = () => {
         {/* Actions Footer */}
         <section className="flex flex-wrap items-center justify-between gap-3 pt-2">
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => navigate('/my-matches')} className="h-10 rounded-xl text-xs font-semibold">
-              My Matches
+            <Button variant="outline" onClick={() => navigate(isCreator ? '/my-matches?scope=organized' : '/my-matches')} className="h-10 rounded-xl text-xs font-semibold">
+              {isCreator ? 'Organized Matches' : 'My Matches'}
             </Button>
             {isCreator && ['invitation_pending', 'confirmed', 'scheduled', 'draft'].includes(match.status) && (
               <Button
@@ -353,7 +353,7 @@ const MatchConfirmation = () => {
           try {
             await MatchLifecycleAPI.cancel(matchId, 'Cancelled by creator');
             showSuccess('Match cancelled.');
-            navigate('/my-matches', { replace: true });
+            navigate('/my-matches?scope=organized', { replace: true });
           } catch (err: any) {
             showError(err?.message || 'Unable to cancel match.');
           }
