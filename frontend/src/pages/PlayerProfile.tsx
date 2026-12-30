@@ -179,19 +179,28 @@ const PlayerProfile = () => {
   const streak = stats?.currentStreak ?? profileData?.currentStreak ?? 0;
 
   return (
-    <div className="flex-1 bg-background text-foreground pb-24 md:pb-6">
+    <div className="flex-1 bg-background text-foreground pb-20 md:pb-0">
       <Navbar />
-      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 py-4 md:py-5 space-y-4">
+      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-3 sm:px-5 lg:px-6 py-3 md:py-4 space-y-3">
         {!isOwnProfile && (
           <div className="md:hidden">
             <BackButton fallback="/players" />
           </div>
         )}
 
-        <div className="md:grid md:grid-cols-12 md:gap-5 md:items-start space-y-4 md:space-y-0">
+        <div
+          className={cn(
+            'md:grid md:grid-cols-12 md:gap-4 space-y-3 md:space-y-0',
+            activeTab === 'performance' ? 'md:items-stretch' : 'md:items-start'
+          )}
+        >
           {/* Left column: Hero + quick actions + stats */}
-          <div className="md:col-span-4 space-y-3">
-            <ProfileHero profile={{ ...profileData, winRate, rank: playerRank ? `#${playerRank}` : '—' }} isOwnProfile={isOwnProfile} />
+          <div className="md:col-span-4 flex flex-col gap-3">
+            <ProfileHero
+              className={activeTab === 'performance' ? 'md:flex-1' : undefined}
+              profile={{ ...profileData, winRate, rank: playerRank ? `#${playerRank}` : '—' }}
+              isOwnProfile={isOwnProfile}
+            />
 
             {/* Quick action */}
             <div className="flex gap-2">
@@ -281,9 +290,9 @@ const PlayerProfile = () => {
           </div>
 
           {/* Right column: Tabs & content */}
-          <div className="md:col-span-8 space-y-3.5">
+          <div className="md:col-span-8 flex flex-col gap-3">
             {/* Tabs */}
-            <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
+            <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide shrink-0">
               {tabs.map(tab => (
                 <button
                   key={tab.id}
@@ -309,6 +318,7 @@ const PlayerProfile = () => {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.15 }}
+                className={activeTab === 'performance' ? 'flex-1 flex flex-col' : undefined}
               >
                 {activeTab === 'performance' && <PerformanceStats stats={stats || profileData} />}
                 {activeTab === 'history' && (

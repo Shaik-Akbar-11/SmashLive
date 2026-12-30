@@ -80,7 +80,7 @@ const PerformanceStats: React.FC<PerformanceStatsProps> = ({ stats }) => {
     : [];
 
   return (
-    <div className="space-y-3.5">
+    <div className="flex-1 flex flex-col gap-3">
       {/* Core KPI grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {kpis.map((stat, i) => (
@@ -138,7 +138,7 @@ const PerformanceStats: React.FC<PerformanceStatsProps> = ({ stats }) => {
 
       {/* Clutch & Consistency Milestones */}
       {career && (
-        <div className="app-card p-4 space-y-3">
+        <div className="app-card p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
               <Shield className="h-3.5 w-3.5 text-indigo-500" /> Clutch &amp; Form

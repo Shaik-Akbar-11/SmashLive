@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { AuthService } from '@/services/auth.service';
 
 interface ProfileHeroProps {
+  className?: string;
   profile: {
     _id?: string;
     name: string;
@@ -28,7 +29,7 @@ interface ProfileHeroProps {
   isOwnProfile?: boolean;
 }
 
-const ProfileHero: React.FC<ProfileHeroProps> = ({ profile, isOwnProfile }) => {
+const ProfileHero: React.FC<ProfileHeroProps> = ({ profile, isOwnProfile, className }) => {
   const navigate = useNavigate();
 
   const handleSignOut = async () => {
@@ -46,7 +47,7 @@ const ProfileHero: React.FC<ProfileHeroProps> = ({ profile, isOwnProfile }) => {
     profile?.winRate ?? (played > 0 ? `${Math.round((won / played) * 100)}%` : '0%');
 
   return (
-    <div className="bg-card rounded-2xl border border-border p-4 space-y-3.5">
+    <div className={cn('bg-card rounded-2xl border border-border p-4 flex flex-col justify-between gap-3.5', className)}>
       <div className="flex items-center gap-3.5">
         <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-full bg-[#0B1F3A] dark:bg-sky-500/20 border-2 border-border overflow-hidden flex items-center justify-center shrink-0">
           {profile?.image || profile?.avatar ? (
