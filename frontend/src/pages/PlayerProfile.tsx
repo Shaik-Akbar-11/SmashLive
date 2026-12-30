@@ -179,55 +179,55 @@ const PlayerProfile = () => {
   const streak = stats?.currentStreak ?? profileData?.currentStreak ?? 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-[#0B1F3A] pb-32 md:pb-12">
+    <div className="flex-1 bg-background text-foreground pb-24 md:pb-6">
       <Navbar />
-      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
+      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 py-4 md:py-5 space-y-4">
         {!isOwnProfile && (
           <div className="md:hidden">
             <BackButton fallback="/players" />
           </div>
         )}
 
-        <div className="md:grid md:grid-cols-12 md:gap-6 md:items-start space-y-6 md:space-y-0">
+        <div className="md:grid md:grid-cols-12 md:gap-5 md:items-start space-y-4 md:space-y-0">
           {/* Left column: Hero + quick actions + stats */}
-          <div className="md:col-span-4 space-y-4">
+          <div className="md:col-span-4 space-y-3">
             <ProfileHero profile={{ ...profileData, winRate, rank: playerRank ? `#${playerRank}` : '—' }} isOwnProfile={isOwnProfile} />
 
             {/* Quick action */}
             <div className="flex gap-2">
               <Button
                 onClick={() => navigate(`/smashed?player=${encodeURIComponent(profileData?.name || '')}`)}
-                className="flex-1 h-14 bg-[#0B1F3A] text-white rounded-2xl font-black text-[11px] uppercase tracking-widest gap-2 shadow-xl border-none"
+                className="flex-1 h-10 bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-bold text-xs uppercase tracking-wider gap-2 shadow-sm border-none"
               >
-                <History className="h-4 w-4" /> Match History
+                <History className="h-3.5 w-3.5" /> Match History
               </Button>
               {!isOwnProfile && (
                 <>
                   <Button
                     onClick={() => setActiveTab('h2h')}
                     variant="outline"
-                    className="h-14 px-4 rounded-2xl bg-white border-slate-200 text-[#0B1F3A] dark:text-foreground font-black text-[10px] uppercase tracking-wider gap-1.5"
+                    className="h-10 px-3.5 rounded-xl bg-card border-border text-foreground font-bold text-xs uppercase tracking-wider gap-1.5"
                     title="Head-to-Head"
                   >
-                    <Swords className="h-4 w-4 text-sky-500" /> H2H
+                    <Swords className="h-3.5 w-3.5 text-sky-500" /> H2H
                   </Button>
                   <Button
                     onClick={handleFollow}
                     disabled={followLoading}
                     variant={isFollowing ? 'default' : 'outline'}
                     className={cn(
-                      'h-14 w-14 p-0 rounded-2xl transition-all',
+                      'h-10 w-10 p-0 rounded-xl transition-all shrink-0',
                       isFollowing
                         ? 'bg-sky-500 text-white border-sky-500 hover:bg-sky-600'
-                        : 'bg-white border-slate-200 text-sky-500 hover:bg-sky-50'
+                        : 'bg-card border-border text-sky-500 hover:bg-sky-500/10'
                     )}
                   >
                     {followLoading ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : isFollowing ? (
-                      <UserCheck className="h-5 w-5" />
+                      <UserCheck className="h-4 w-4" />
                     ) : (
-                      <UserPlus className="h-5 w-5" />
+                      <UserPlus className="h-4 w-4" />
                     )}
                   </Button>
                 </>
@@ -236,40 +236,40 @@ const PlayerProfile = () => {
 
             {/* Quick stats bar */}
             <div className="app-card flex divide-x divide-border">
-              <div className="flex-1 p-3 text-center">
-                <p className="text-xs font-medium text-muted-foreground">Matches</p>
-                <p className="text-base font-bold text-foreground tabular-nums mt-0.5">{stats?.matchesPlayed ?? profileData?.matchesPlayed ?? 0}</p>
+              <div className="flex-1 py-2.5 px-2 text-center">
+                <p className="text-[11px] font-medium text-muted-foreground">Matches</p>
+                <p className="text-sm font-bold text-foreground tabular-nums mt-0.5">{stats?.matchesPlayed ?? profileData?.matchesPlayed ?? 0}</p>
               </div>
-              <div className="flex-1 p-3 text-center">
-                <p className="text-xs font-medium text-muted-foreground">Streak</p>
-                <p className={cn('text-base font-bold tabular-nums flex items-center justify-center gap-1 mt-0.5', streak > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
-                  <Flame className="h-3.5 w-3.5" />
+              <div className="flex-1 py-2.5 px-2 text-center">
+                <p className="text-[11px] font-medium text-muted-foreground">Streak</p>
+                <p className={cn('text-sm font-bold tabular-nums flex items-center justify-center gap-0.5 mt-0.5', streak > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
+                  <Flame className="h-3 w-3" />
                   {streak >= 0 ? `${streak}W` : `${Math.abs(streak)}L`}
                 </p>
               </div>
-              <div className="flex-1 p-3 text-center">
-                <p className="text-xs font-medium text-muted-foreground">Win Rate</p>
-                <p className="text-base font-bold text-sky-600 dark:text-sky-400 tabular-nums mt-0.5">{winRate}</p>
+              <div className="flex-1 py-2.5 px-2 text-center">
+                <p className="text-[11px] font-medium text-muted-foreground">Win Rate</p>
+                <p className="text-sm font-bold text-sky-600 dark:text-sky-400 tabular-nums mt-0.5">{winRate}</p>
               </div>
-              <div className="flex-1 p-3 text-center">
-                <p className="text-xs font-medium text-muted-foreground">Followers</p>
-                <p className="text-base font-bold text-foreground tabular-nums mt-0.5">{followersCount}</p>
+              <div className="flex-1 py-2.5 px-2 text-center">
+                <p className="text-[11px] font-medium text-muted-foreground">Followers</p>
+                <p className="text-sm font-bold text-foreground tabular-nums mt-0.5">{followersCount}</p>
               </div>
             </div>
 
             {/* Earned tags */}
             {badges.length > 0 && (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {badges.slice(0, 6).map(b => (
                   <button
                     key={b.id}
                     onClick={() => setActiveTab('badges')}
                     className={cn(
-                      'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider border transition-colors hover:opacity-90',
-                      b.tier === 'gold'   ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                      b.tier === 'silver' ? 'bg-slate-100 text-slate-700 border-slate-300' :
-                      b.tier === 'bronze' ? 'bg-orange-50 text-orange-700 border-orange-200' :
-                      'bg-sky-50 text-sky-600 border-sky-200'
+                      'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border transition-colors hover:opacity-90',
+                      b.tier === 'gold'   ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30' :
+                      b.tier === 'silver' ? 'bg-slate-100 dark:bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-500/30' :
+                      b.tier === 'bronze' ? 'bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-500/30' :
+                      'bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
                     )}
                   >
                     <span>{b.emoji || '🎖️'}</span>
@@ -281,22 +281,22 @@ const PlayerProfile = () => {
           </div>
 
           {/* Right column: Tabs & content */}
-          <div className="md:col-span-8 space-y-5">
+          <div className="md:col-span-8 space-y-3.5">
             {/* Tabs */}
-            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+            <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
               {tabs.map(tab => (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
-                    'flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all whitespace-nowrap',
+                    'flex items-center gap-1.5 px-4 py-2 rounded-xl transition-all whitespace-nowrap',
                     activeTab === tab.id
-                      ? 'bg-[#0B1F3A] text-white shadow-lg'
-                      : 'bg-white text-slate-400 border border-slate-100'
+                      ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white shadow-sm'
+                      : 'bg-card text-muted-foreground border border-border hover:text-foreground'
                   )}
                 >
                   <tab.icon className="h-3.5 w-3.5" />
-                  <span className="text-[10px] font-black uppercase tracking-widest">{tab.label}</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider">{tab.label}</span>
                 </button>
               ))}
             </div>
@@ -305,10 +305,10 @@ const PlayerProfile = () => {
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeTab}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                className="min-h-[400px]"
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.15 }}
               >
                 {activeTab === 'performance' && <PerformanceStats stats={stats || profileData} />}
                 {activeTab === 'history' && (

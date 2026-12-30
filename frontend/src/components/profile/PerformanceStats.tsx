@@ -80,20 +80,20 @@ const PerformanceStats: React.FC<PerformanceStatsProps> = ({ stats }) => {
     : [];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       {/* Core KPI grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {kpis.map((stat, i) => (
-          <div key={i} className="app-card p-4 space-y-2 hover:border-sky-500/30 transition-all">
+          <div key={i} className="app-card p-3 space-y-1.5 hover:border-sky-500/30 transition-all">
             <div className="flex items-center gap-2">
-              <div className={cn('p-1.5 rounded-lg bg-muted', stat.color)}>
+              <div className={cn('p-1 rounded-lg bg-muted', stat.color)}>
                 <stat.icon className="h-3.5 w-3.5" />
               </div>
-              <span className="text-[11px] font-black text-muted-foreground uppercase tracking-wider">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
                 {stat.label}
               </span>
             </div>
-            <p className="text-2xl font-black text-foreground italic leading-none">
+            <p className="text-xl font-black text-foreground tabular-nums leading-none">
               {String(stat.value)}
             </p>
           </div>
@@ -102,20 +102,20 @@ const PerformanceStats: React.FC<PerformanceStatsProps> = ({ stats }) => {
 
       {/* Format splits */}
       {splits.length > 0 && (
-        <div className="app-card p-5 space-y-4">
+        <div className="app-card p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-              <Trophy className="h-4 w-4 text-sky-500" /> Format Breakdown
+            <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+              <Trophy className="h-3.5 w-3.5 text-sky-500" /> Format Breakdown
             </h3>
           </div>
-          <div className="space-y-3.5">
+          <div className="space-y-2.5">
             {splits.map(({ label, bucket }) => {
               if (!bucket) return null;
               return (
-                <div key={label} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs font-black">
+                <div key={label} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs font-bold">
                     <span className="uppercase tracking-wider text-foreground">{label}</span>
-                    <span className="text-muted-foreground">
+                    <span className="text-muted-foreground tabular-nums">
                       <span className="text-emerald-600 dark:text-emerald-400">{bucket.won}W</span>
                       {' · '}
                       <span className="text-red-500">{bucket.lost}L</span>
@@ -123,7 +123,7 @@ const PerformanceStats: React.FC<PerformanceStatsProps> = ({ stats }) => {
                       <span className="text-sky-600 dark:text-sky-400">{bucket.winRate}%</span>
                     </span>
                   </div>
-                  <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+                  <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
                     <div
                       className="h-full rounded-full bg-sky-500 transition-all"
                       style={{ width: `${bucket.winRate}%` }}
@@ -138,18 +138,18 @@ const PerformanceStats: React.FC<PerformanceStatsProps> = ({ stats }) => {
 
       {/* Clutch & Consistency Milestones */}
       {career && (
-        <div className="app-card p-5 space-y-4">
+        <div className="app-card p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-              <Shield className="h-4 w-4 text-indigo-500" /> Clutch &amp; Form
+            <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+              <Shield className="h-3.5 w-3.5 text-indigo-500" /> Clutch &amp; Form
             </h3>
             {typeof errorRate === 'number' && (
-              <span className="text-xs font-black text-muted-foreground">
-                Error Rate: <span className="text-foreground">{errorRate}%</span>
+              <span className="text-xs font-bold text-muted-foreground">
+                Error Rate: <span className="text-foreground tabular-nums">{errorRate}%</span>
               </span>
             )}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {[
               { label: '2–0 Straight Wins', val: career.straightSetWins ?? 0 },
               { label: 'Comeback Wins', val: career.comebackWins ?? 0 },
@@ -158,11 +158,11 @@ const PerformanceStats: React.FC<PerformanceStatsProps> = ({ stats }) => {
               { label: 'Accumulator Games', val: career.accumulatorMatches ?? 0 },
               { label: 'Iron Wall Matches', val: career.ironWallMatches ?? 0 },
             ].map((item) => (
-              <div key={item.label} className="rounded-xl bg-muted/60 border border-border p-3 space-y-1">
-                <p className="text-[11px] font-bold text-muted-foreground leading-tight">
+              <div key={item.label} className="rounded-xl bg-muted/60 border border-border p-2.5 space-y-0.5">
+                <p className="text-[11px] font-medium text-muted-foreground leading-tight truncate">
                   {item.label}
                 </p>
-                <p className="text-lg font-black text-foreground">{item.val}</p>
+                <p className="text-base font-bold text-foreground tabular-nums">{item.val}</p>
               </div>
             ))}
           </div>
