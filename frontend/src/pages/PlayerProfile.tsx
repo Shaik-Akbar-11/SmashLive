@@ -179,9 +179,9 @@ const PlayerProfile = () => {
   const streak = stats?.currentStreak ?? profileData?.currentStreak ?? 0;
 
   return (
-    <div className="flex-1 bg-background text-foreground pb-20 md:pb-0">
+    <div className="w-full flex-1 md:min-h-[calc(100dvh-76px)] flex flex-col bg-background text-foreground pb-24 md:pb-8">
       <Navbar />
-      <main className="w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-3 sm:px-5 lg:px-6 py-3 md:py-4 space-y-3">
+      <main className="flex-1 w-full max-w-lg md:max-w-none mx-auto md:mx-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-5 md:py-6 flex flex-col gap-4">
         {!isOwnProfile && (
           <div className="md:hidden">
             <BackButton fallback="/players" />
@@ -190,12 +190,12 @@ const PlayerProfile = () => {
 
         <div
           className={cn(
-            'md:grid md:grid-cols-12 md:gap-4 space-y-3 md:space-y-0',
+            'md:grid md:grid-cols-12 md:gap-5 space-y-4 md:space-y-0',
             activeTab === 'performance' ? 'md:items-stretch' : 'md:items-start'
           )}
         >
           {/* Left column: Hero + quick actions + stats */}
-          <div className="md:col-span-4 flex flex-col gap-3">
+          <div className="md:col-span-4 flex flex-col gap-3.5">
             <ProfileHero
               className={activeTab === 'performance' ? 'md:flex-1' : undefined}
               profile={{ ...profileData, winRate, rank: playerRank ? `#${playerRank}` : '—' }}
@@ -206,26 +206,26 @@ const PlayerProfile = () => {
             <div className="flex gap-2">
               <Button
                 onClick={() => navigate(`/smashed?player=${encodeURIComponent(profileData?.name || '')}`)}
-                className="flex-1 h-10 bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-bold text-xs uppercase tracking-wider gap-2 shadow-sm border-none"
+                className="flex-1 h-11 bg-[#0B1F3A] dark:bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-bold text-xs uppercase tracking-wider gap-2 shadow-sm border-none"
               >
-                <History className="h-3.5 w-3.5" /> Match History
+                <History className="h-4 w-4" /> Match History
               </Button>
               {!isOwnProfile && (
                 <>
                   <Button
                     onClick={() => setActiveTab('h2h')}
                     variant="outline"
-                    className="h-10 px-3.5 rounded-xl bg-card border-border text-foreground font-bold text-xs uppercase tracking-wider gap-1.5"
+                    className="h-11 px-4 rounded-xl bg-card border-border text-foreground font-bold text-xs uppercase tracking-wider gap-1.5"
                     title="Head-to-Head"
                   >
-                    <Swords className="h-3.5 w-3.5 text-sky-500" /> H2H
+                    <Swords className="h-4 w-4 text-sky-500" /> H2H
                   </Button>
                   <Button
                     onClick={handleFollow}
                     disabled={followLoading}
                     variant={isFollowing ? 'default' : 'outline'}
                     className={cn(
-                      'h-10 w-10 p-0 rounded-xl transition-all shrink-0',
+                      'h-11 w-11 p-0 rounded-xl transition-all shrink-0',
                       isFollowing
                         ? 'bg-sky-500 text-white border-sky-500 hover:bg-sky-600'
                         : 'bg-card border-border text-sky-500 hover:bg-sky-500/10'
@@ -245,24 +245,24 @@ const PlayerProfile = () => {
 
             {/* Quick stats bar */}
             <div className="app-card flex divide-x divide-border">
-              <div className="flex-1 py-2.5 px-2 text-center">
+              <div className="flex-1 py-3 px-2 text-center">
                 <p className="text-[11px] font-medium text-muted-foreground">Matches</p>
-                <p className="text-sm font-bold text-foreground tabular-nums mt-0.5">{stats?.matchesPlayed ?? profileData?.matchesPlayed ?? 0}</p>
+                <p className="text-base font-bold text-foreground tabular-nums mt-0.5">{stats?.matchesPlayed ?? profileData?.matchesPlayed ?? 0}</p>
               </div>
-              <div className="flex-1 py-2.5 px-2 text-center">
+              <div className="flex-1 py-3 px-2 text-center">
                 <p className="text-[11px] font-medium text-muted-foreground">Streak</p>
-                <p className={cn('text-sm font-bold tabular-nums flex items-center justify-center gap-0.5 mt-0.5', streak > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
-                  <Flame className="h-3 w-3" />
+                <p className={cn('text-base font-bold tabular-nums flex items-center justify-center gap-0.5 mt-0.5', streak > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
+                  <Flame className="h-3.5 w-3.5" />
                   {streak >= 0 ? `${streak}W` : `${Math.abs(streak)}L`}
                 </p>
               </div>
-              <div className="flex-1 py-2.5 px-2 text-center">
+              <div className="flex-1 py-3 px-2 text-center">
                 <p className="text-[11px] font-medium text-muted-foreground">Win Rate</p>
-                <p className="text-sm font-bold text-sky-600 dark:text-sky-400 tabular-nums mt-0.5">{winRate}</p>
+                <p className="text-base font-bold text-sky-600 dark:text-sky-400 tabular-nums mt-0.5">{winRate}</p>
               </div>
-              <div className="flex-1 py-2.5 px-2 text-center">
+              <div className="flex-1 py-3 px-2 text-center">
                 <p className="text-[11px] font-medium text-muted-foreground">Followers</p>
-                <p className="text-sm font-bold text-foreground tabular-nums mt-0.5">{followersCount}</p>
+                <p className="text-base font-bold text-foreground tabular-nums mt-0.5">{followersCount}</p>
               </div>
             </div>
 
@@ -290,7 +290,7 @@ const PlayerProfile = () => {
           </div>
 
           {/* Right column: Tabs & content */}
-          <div className="md:col-span-8 flex flex-col gap-3">
+          <div className="md:col-span-8 flex flex-col gap-4">
             {/* Tabs */}
             <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide shrink-0">
               {tabs.map(tab => (

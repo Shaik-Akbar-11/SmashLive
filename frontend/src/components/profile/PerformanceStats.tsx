@@ -80,20 +80,20 @@ const PerformanceStats: React.FC<PerformanceStatsProps> = ({ stats }) => {
     : [];
 
   return (
-    <div className="flex-1 flex flex-col gap-3">
+    <div className="flex-1 flex flex-col gap-4">
       {/* Core KPI grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {kpis.map((stat, i) => (
-          <div key={i} className="app-card p-3 space-y-1.5 hover:border-sky-500/30 transition-all">
+          <div key={i} className="app-card p-4 space-y-2 hover:border-sky-500/30 transition-all">
             <div className="flex items-center gap-2">
-              <div className={cn('p-1 rounded-lg bg-muted', stat.color)}>
+              <div className={cn('p-1.5 rounded-lg bg-muted', stat.color)}>
                 <stat.icon className="h-3.5 w-3.5" />
               </div>
               <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
                 {stat.label}
               </span>
             </div>
-            <p className="text-xl font-black text-foreground tabular-nums leading-none">
+            <p className="text-2xl font-black text-foreground tabular-nums leading-none">
               {String(stat.value)}
             </p>
           </div>
@@ -138,7 +138,7 @@ const PerformanceStats: React.FC<PerformanceStatsProps> = ({ stats }) => {
 
       {/* Clutch & Consistency Milestones */}
       {career && (
-        <div className="app-card p-3.5 space-y-2.5">
+        <div className="app-card p-5 space-y-3.5">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
               <Shield className="h-3.5 w-3.5 text-indigo-500" /> Clutch &amp; Form
@@ -149,7 +149,7 @@ const PerformanceStats: React.FC<PerformanceStatsProps> = ({ stats }) => {
               </span>
             )}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {[
               { label: '2–0 Straight Wins', val: career.straightSetWins ?? 0 },
               { label: 'Comeback Wins', val: career.comebackWins ?? 0 },
@@ -158,11 +158,11 @@ const PerformanceStats: React.FC<PerformanceStatsProps> = ({ stats }) => {
               { label: 'Accumulator Games', val: career.accumulatorMatches ?? 0 },
               { label: 'Iron Wall Matches', val: career.ironWallMatches ?? 0 },
             ].map((item) => (
-              <div key={item.label} className="rounded-xl bg-muted/60 border border-border p-2.5 space-y-0.5">
+              <div key={item.label} className="rounded-xl bg-muted/60 border border-border p-3.5 space-y-1">
                 <p className="text-[11px] font-medium text-muted-foreground leading-tight truncate">
                   {item.label}
                 </p>
-                <p className="text-base font-bold text-foreground tabular-nums">{item.val}</p>
+                <p className="text-lg font-bold text-foreground tabular-nums">{item.val}</p>
               </div>
             ))}
           </div>
