@@ -27,17 +27,17 @@ const REG_BADGE: Record<string, string> = {
 };
 
 const CardSkeleton = () => (
-  <div className="space-y-3">
+  <div className="bg-card border border-border rounded-2xl divide-y divide-border overflow-hidden">
     {[1, 2, 3].map((i) => (
-      <div key={i} className="h-20 rounded-2xl bg-card border border-border animate-pulse" />
+      <div key={i} className="h-[72px] animate-pulse bg-muted/30" />
     ))}
   </div>
 );
 
 /**
  * My Circuits — strictly represents the authenticated player's PARTICIPATION:
- * participating tournaments (with registration status), participating matches,
- * upcoming/live/completed matches, and received match invitations.
+ * participating tournaments (with registration status), live/upcoming matches,
+ * full-width completed match cards, and received match invitations.
  */
 const MyCircuits = () => {
   const navigate = useNavigate();
@@ -90,22 +90,26 @@ const MyCircuits = () => {
   const getScore = (m: any) => (m.current_score ? `${m.current_score[0]}–${m.current_score[1]}` : '0–0');
 
   return (
-    <div className="min-h-screen bg-background text-foreground pb-32 md:pb-12">
+    <div className="w-full flex-1 md:min-h-[calc(100dvh-76px)] flex flex-col bg-background text-foreground pb-24 md:pb-8">
       <Navbar />
-      <main className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-6 md:py-8 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="space-y-1">
+      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-5 md:py-6 space-y-6">
+        {/* Compact page header / action bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-sky-500" />
-              <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">Player Participation</span>
+              <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">
+                Player Participation{profile.smashId ? ` · ${profile.smashId}` : ''}
+              </span>
             </div>
-            <h1 className="text-3xl font-bold text-foreground tracking-tight leading-none">My Circuits</h1>
-            <p className="text-xs text-muted-foreground">
+            <h1 className="md:hidden text-2xl font-bold text-foreground tracking-tight leading-none pt-0.5">
+              My Circuits
+            </h1>
+            <p className="text-xs sm:text-sm text-muted-foreground">
               Tournaments and matches you are registered for or competing in.
-              {profile.smashId ? ` · ${profile.smashId}` : ''}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 shrink-0">
             <Button variant="outline" size="sm" onClick={() => navigate('/my-matches')} className="h-9 rounded-xl text-xs font-semibold">
               All My Matches
             </Button>
@@ -131,7 +135,7 @@ const MyCircuits = () => {
               <h2 className="text-xs font-bold text-sky-700 dark:text-sky-300 flex items-center gap-2">
                 <MailOpen className="h-4 w-4" /> Pending Match Invitations ({invites.length})
               </h2>
-              <button onClick={() => navigate('/my-matches')} className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+              <button onClick={() => navigate('/my-matches?tab=received')} className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline">
                 View all →
               </button>
             </div>
@@ -139,14 +143,14 @@ const MyCircuits = () => {
               {invites.slice(0, 3).map((inv) => (
                 <div
                   key={inv._id}
-                  onClick={() => navigate('/my-matches')}
-                  className="bg-card border border-border rounded-xl p-3 flex items-center justify-between gap-2 cursor-pointer hover:border-sky-500/50"
+                  onClick={() => navigate(`/invitations/${inv._id}`)}
+                  className="bg-card border border-border rounded-xl p-3 flex items-center justify-between gap-2 cursor-pointer hover:border-sky-500/50 transition-colors"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-foreground truncate">{inv.match?.name || 'Match Invitation'}</p>
                     <p className="text-[11px] text-muted-foreground truncate">From {inv.inviter?.name || 'Player'}</p>
                   </div>
-                  <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-none text-[10px]">Respond</Badge>
+                  <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-none text-[10px] shrink-0">Respond</Badge>
                 </div>
               ))}
             </div>
@@ -154,158 +158,184 @@ const MyCircuits = () => {
         )}
 
         {loading ? (
-          <div className="grid md:grid-cols-2 gap-6">
-            <CardSkeleton />
-            <CardSkeleton />
+          <div className="space-y-6">
+            <div className="grid lg:grid-cols-2 gap-6">
+              <CardSkeleton />
+              <CardSkeleton />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-56 rounded-2xl bg-card border border-border animate-pulse" />
+              ))}
+            </div>
           </div>
         ) : (
-          <div className="grid md:grid-cols-2 gap-6 items-start">
-            {/* Participating Tournaments */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-2">
-                  <Trophy className="h-4 w-4" /> My Participating Tournaments ({tournaments.length})
+          <div className="space-y-6">
+            {/* Balanced Top Row: Tournaments (left) | Live & Upcoming Matches (right) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              {/* Participating Tournaments */}
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <h2 className="text-xs font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-2">
+                    <Trophy className="h-4 w-4" /> My Participating Tournaments ({tournaments.length})
+                  </h2>
+                  <button onClick={() => navigate('/tournaments')} className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline">
+                    Browse →
+                  </button>
+                </div>
+                {tournaments.length > 0 ? (
+                  <div className="bg-card border border-border rounded-2xl divide-y divide-border overflow-hidden">
+                    {tournaments.map((t: any) => {
+                      const regStatus = t.myRegistration?.status || 'registered';
+                      return (
+                        <div
+                          key={t._id}
+                          onClick={() => navigate(`/tournament/${t._id}`)}
+                          className="p-4 flex items-center gap-3.5 cursor-pointer hover:bg-muted/40 transition-colors"
+                        >
+                          <div className="h-10 w-10 rounded-xl bg-[#0B1F3A] flex items-center justify-center text-sky-400 shrink-0">
+                            <Trophy className="h-5 w-5" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="font-semibold text-foreground text-sm truncate">{t.name}</p>
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground mt-0.5">
+                              {t.city && (
+                                <span className="inline-flex items-center gap-1">
+                                  <MapPin className="h-3 w-3 text-sky-500" /> {t.city}
+                                </span>
+                              )}
+                              {t.start_date && <span>{t.start_date}</span>}
+                              {t.myRegistration?.partner_name && <span>+ {t.myRegistration.partner_name}</span>}
+                            </div>
+                            {t.myRegistration?.infoRequestNote && (
+                              <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 truncate">
+                                Action needed: {t.myRegistration.infoRequestNote}
+                              </p>
+                            )}
+                          </div>
+                          <Badge className={cn('border-none text-[11px] font-semibold capitalize shrink-0', REG_BADGE[regStatus] || 'bg-muted text-foreground')}>
+                            {regStatus}
+                          </Badge>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="py-10 text-center border border-dashed border-border rounded-2xl bg-card space-y-2">
+                    <AlertCircle className="h-6 w-6 text-muted-foreground/40 mx-auto" />
+                    <p className="text-sm text-muted-foreground">No tournament registrations yet</p>
+                    <Button onClick={() => navigate('/tournaments')} variant="ghost" className="text-sky-600 dark:text-sky-400 font-semibold text-xs">
+                      Explore Tournaments
+                    </Button>
+                  </div>
+                )}
+              </section>
+
+              {/* Live Now & Upcoming Matches */}
+              <div className="space-y-5">
+                {liveMatches.length > 0 && (
+                  <section className="space-y-2.5">
+                    <h2 className="text-xs font-semibold text-red-500 flex items-center gap-2 px-0.5">
+                      <Activity className="h-4 w-4 animate-pulse" /> Live Now ({liveMatches.length})
+                    </h2>
+                    <div className="bg-card border border-red-500/30 rounded-2xl divide-y divide-border overflow-hidden">
+                      {liveMatches.map((m) => (
+                        <div
+                          key={m._id}
+                          onClick={() => navigate(`/broadcast/${m._id}`)}
+                          className="p-4 flex items-center gap-3.5 cursor-pointer hover:bg-muted/40 transition-colors"
+                        >
+                          <span className="h-2.5 w-2.5 rounded-full bg-red-500 animate-pulse shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <p className="font-semibold text-foreground text-sm truncate">{m.name || 'Live Match'}</p>
+                            <p className="text-xs text-muted-foreground truncate">{getP1(m)} vs {getP2(m)}</p>
+                          </div>
+                          <span className="font-bold text-base font-mono text-sky-600 dark:text-sky-400 tabular-nums shrink-0">{getScore(m)}</span>
+                          <ChevronRight className="h-4 w-4 text-muted-foreground/50 shrink-0" />
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                <section className="space-y-2.5">
+                  <div className="flex items-center justify-between px-0.5">
+                    <h2 className="text-xs font-semibold text-sky-600 dark:text-sky-400 flex items-center gap-2">
+                      <Clock className="h-4 w-4" /> Upcoming Matches ({upcomingMatches.length})
+                    </h2>
+                    <button onClick={() => navigate('/my-matches')} className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline">
+                      My matches →
+                    </button>
+                  </div>
+                  {upcomingMatches.length > 0 ? (
+                    <div className="bg-card border border-border rounded-2xl divide-y divide-border overflow-hidden">
+                      {upcomingMatches.slice(0, 6).map((m) => (
+                        <div
+                          key={m._id}
+                          onClick={() => navigate(`/match/${m._id}`)}
+                          className="p-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-muted/40 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-foreground text-sm truncate">{m.name || 'Match'}</p>
+                            <p className="text-xs text-muted-foreground truncate">{getP1(m)} vs {getP2(m)}</p>
+                            {m.scheduledAt && (
+                              <p className="text-[11px] text-sky-600 dark:text-sky-400 mt-0.5">
+                                {new Date(m.scheduledAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                                {m.court ? ` · Court ${m.court}` : ''}
+                              </p>
+                            )}
+                          </div>
+                          <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 border-none text-[11px] capitalize shrink-0">
+                            {m.status.replace(/_/g, ' ')}
+                          </Badge>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="py-7 text-center border border-dashed border-border rounded-2xl bg-card">
+                      <p className="text-xs text-muted-foreground">No upcoming matches scheduled</p>
+                    </div>
+                  )}
+                </section>
+              </div>
+            </div>
+
+            {/* Full-Width Completed Matches Grid — prevents squished MatchHistoryCard layout */}
+            <section className="space-y-3 pt-1">
+              <div className="flex items-center justify-between px-0.5">
+                <h2 className="text-xs font-semibold text-muted-foreground flex items-center gap-2">
+                  <History className="h-4 w-4" /> Completed Matches ({completedMatches.length})
                 </h2>
-                <button onClick={() => navigate('/tournaments')} className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline">
-                  Browse →
+                <button onClick={() => navigate('/smashed')} className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline">
+                  Full history →
                 </button>
               </div>
-              {tournaments.length > 0 ? tournaments.map((t: any) => {
-                const regStatus = t.myRegistration?.status || 'registered';
-                return (
-                  <div
-                    key={t._id}
-                    onClick={() => navigate(`/tournament/${t._id}`)}
-                    className="bg-card border border-border rounded-2xl p-4 flex items-center gap-3.5 cursor-pointer hover:border-amber-500/40 transition-colors"
-                  >
-                    <div className="h-10 w-10 rounded-xl bg-[#0B1F3A] flex items-center justify-center text-sky-400 shrink-0">
-                      <Trophy className="h-5 w-5" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-foreground text-sm truncate">{t.name}</p>
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground mt-0.5">
-                        {t.city && (
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="h-3 w-3 text-sky-500" /> {t.city}
-                          </span>
-                        )}
-                        {t.start_date && <span>{t.start_date}</span>}
-                        {t.myRegistration?.partner_name && <span>+ {t.myRegistration.partner_name}</span>}
-                      </div>
-                      {t.myRegistration?.infoRequestNote && (
-                        <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 truncate">
-                          Action needed: {t.myRegistration.infoRequestNote}
-                        </p>
-                      )}
-                    </div>
-                    <Badge className={cn('border-none text-[11px] font-semibold capitalize shrink-0', REG_BADGE[regStatus] || 'bg-muted text-foreground')}>
-                      {regStatus}
-                    </Badge>
-                  </div>
-                );
-              }) : (
-                <div className="py-10 text-center border border-dashed border-border rounded-2xl bg-card space-y-2">
-                  <AlertCircle className="h-6 w-6 text-muted-foreground/40 mx-auto" />
-                  <p className="text-sm text-muted-foreground">No tournament registrations yet</p>
-                  <Button onClick={() => navigate('/tournaments')} variant="ghost" className="text-sky-600 dark:text-sky-400 font-semibold text-xs">
-                    Explore Tournaments
-                  </Button>
+              {completedMatches.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
+                  {completedMatches.slice(0, 6).map((m) => (
+                    <MatchHistoryCard
+                      key={m._id}
+                      match={m}
+                      viewerUserId={profile?._id}
+                      onView={() => navigate(`/match/${m._id}`)}
+                      onShare={() => {
+                        const url = getMatchUrl(m._id);
+                        if (navigator.share) {
+                          navigator.share({ title: m.name || 'SmashLive Match', url }).catch(() => {});
+                        } else {
+                          navigator.clipboard?.writeText(url);
+                          showSuccess('Match link copied!');
+                        }
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="py-10 text-center border border-dashed border-border rounded-2xl bg-card">
+                  <p className="text-xs text-muted-foreground">No completed matches yet</p>
                 </div>
               )}
             </section>
-
-            {/* Participating Matches (Live, Upcoming, Recent Completed) */}
-            <div className="space-y-6">
-              {liveMatches.length > 0 && (
-                <section className="space-y-3">
-                  <h2 className="text-xs font-semibold text-red-500 flex items-center gap-2">
-                    <Activity className="h-4 w-4 animate-pulse" /> Live Now ({liveMatches.length})
-                  </h2>
-                  {liveMatches.map((m) => (
-                    <div
-                      key={m._id}
-                      onClick={() => navigate(`/broadcast/${m._id}`)}
-                      className="bg-card border border-red-500/30 rounded-2xl p-4 flex items-center gap-3.5 cursor-pointer hover:border-red-500/60"
-                    >
-                      <span className="h-2.5 w-2.5 rounded-full bg-red-500 animate-pulse shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-foreground text-sm truncate">{m.name || 'Live Match'}</p>
-                        <p className="text-xs text-muted-foreground truncate">{getP1(m)} vs {getP2(m)}</p>
-                      </div>
-                      <span className="font-bold text-base font-mono text-sky-600 dark:text-sky-400 tabular-nums shrink-0">{getScore(m)}</span>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground/50 shrink-0" />
-                    </div>
-                  ))}
-                </section>
-              )}
-
-              <section className="space-y-3">
-                <h2 className="text-xs font-semibold text-sky-600 dark:text-sky-400 flex items-center gap-2">
-                  <Clock className="h-4 w-4" /> Upcoming Matches ({upcomingMatches.length})
-                </h2>
-                {upcomingMatches.length > 0 ? upcomingMatches.slice(0, 6).map((m) => (
-                  <div
-                    key={m._id}
-                    onClick={() => navigate(`/match/${m._id}`)}
-                    className="bg-card border border-border rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer hover:border-sky-500/40"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-foreground text-sm truncate">{m.name || 'Match'}</p>
-                      <p className="text-xs text-muted-foreground truncate">{getP1(m)} vs {getP2(m)}</p>
-                      {m.scheduledAt && (
-                        <p className="text-[11px] text-sky-600 dark:text-sky-400 mt-0.5">
-                          {new Date(m.scheduledAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
-                          {m.court ? ` · Court ${m.court}` : ''}
-                        </p>
-                      )}
-                    </div>
-                    <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 border-none text-[11px] capitalize shrink-0">
-                      {m.status.replace(/_/g, ' ')}
-                    </Badge>
-                  </div>
-                )) : (
-                  <div className="py-8 text-center border border-dashed border-border rounded-2xl bg-card">
-                    <p className="text-xs text-muted-foreground">No upcoming matches scheduled</p>
-                  </div>
-                )}
-              </section>
-
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-semibold text-muted-foreground flex items-center gap-2">
-                    <History className="h-4 w-4" /> Completed Matches ({completedMatches.length})
-                  </h2>
-                  <button onClick={() => navigate('/smashed')} className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline">
-                    Full history →
-                  </button>
-                </div>
-                {completedMatches.length > 0 ? (
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                    {completedMatches.slice(0, 6).map((m) => (
-                      <MatchHistoryCard
-                        key={m._id}
-                        match={m}
-                        viewerUserId={profile?._id}
-                        onView={() => navigate(`/match/${m._id}`)}
-                        onShare={() => {
-                          const url = getMatchUrl(m._id);
-                          if (navigator.share) {
-                            navigator.share({ title: m.name || 'SmashLive Match', url }).catch(() => {});
-                          } else {
-                            navigator.clipboard?.writeText(url);
-                            showSuccess('Match link copied!');
-                          }
-                        }}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="py-8 text-center border border-dashed border-border rounded-2xl bg-card">
-                    <p className="text-xs text-muted-foreground">No completed matches yet</p>
-                  </div>
-                )}
-              </section>
-            </div>
           </div>
         )}
       </main>
