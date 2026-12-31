@@ -4,6 +4,7 @@ import CourtMobileView from '@/components/dashboard/CourtMobileView';
 import CourtDesktopView from '@/components/dashboard/CourtDesktopView';
 import { MatchAPI, TournamentAPI, AnalyticsAPI, UserAPI } from '@/services/api';
 import { AuthService } from '@/services/auth.service';
+import { safeJsonParse } from '@/lib/utils';
 import { useSocketEvent } from '@/hooks/use-socket';
 import { computeLevelProgress, type SiteStats } from '@/features/dashboard/court.types';
 
@@ -26,9 +27,9 @@ const Court = () => {
   const fetchData = useCallback(async () => {
     setLoading(true);
 
-    // 1. Seed UI immediately from localStorage
+    // 1. Seed UI immediately from localStorage (safely parsed)
     const saved = localStorage.getItem('userProfile');
-    let prof = saved ? JSON.parse(saved) : null;
+    let prof = safeJsonParse<any>(saved, null);
     if (prof) setProfile(prof);
 
     // 2. Fetch fresh profile from backend and sync localStorage
@@ -54,7 +55,7 @@ const Court = () => {
 
       // Merge with local matches — only truly live ones created in last 24h
       const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
-      const localMatches = JSON.parse(localStorage.getItem('cache_matches_live') || '[]').filter(
+      const localMatches = safeJsonParse<any[]>(localStorage.getItem('cache_matches_live'), []).filter(
         (m: any) =>
           m.status === 'live' &&
           !m.winner &&
@@ -136,7 +137,7 @@ const Court = () => {
 
   useSocketEvent('feed:match_completed', (match: any) => {
     const id = match._id || match.id;
-    const cached = JSON.parse(localStorage.getItem('cache_matches_live') || '[]');
+    const cached = safeJsonParse<any[]>(localStorage.getItem('cache_matches_live'), []);
     localStorage.setItem(
       'cache_matches_live',
       JSON.stringify(cached.filter((m: any) => m.id !== id && m._id !== id))

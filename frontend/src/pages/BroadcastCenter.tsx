@@ -8,10 +8,11 @@ import {
   Copy, Check, Loader2, Shuffle, Lock
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { TournamentAPI } from '@/services/api';
+import { OrganizerAPI, TournamentAPI } from '@/services/api';
 import { showSuccess, showError } from '@/utils/toast';
 import { getTournamentRegUrl } from '@/utils/publicUrl';
-import { cn, safeJsonParse } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 
@@ -38,27 +39,34 @@ const BroadcastCenter = () => {
   const [loading,     setLoading]       = useState(true);
   const [copied,      setCopied]        = useState<string | null>(null);
 
-  const profile = safeJsonParse<any>(localStorage.getItem('userProfile'), {});
+  const { user: authUser, status: authStatus } = useAuth();
+  const profile = authUser || {};
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    TournamentAPI.getAll()
-      .then(data => {
-        // Show tournaments created by this user (match by creatorId or legacy organizer name)
-        const mine = data.filter(t =>
-          (t.creatorId && t.creatorId === profile._id) ||
-          t.organizer === profile.name ||
-          t.organizer === profile.mobile
-        );
-        setMyTourneys(mine);
-      })
-      .catch(() => setMyTourneys([]))
-      .finally(() => setLoading(false));
+  const loadMyTournaments = React.useCallback(async () => {
+    try {
+      const res = await OrganizerAPI.getMyTournaments('all', 'organized');
+      setMyTourneys(Array.isArray(res?.tournaments) ? res.tournaments : []);
+    } catch {
+      setMyTourneys([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    if (authStatus === 'initializing') return;
+    if (!authUser?._id) {
+      setMyTourneys([]);
+      setLoading(false);
+      return;
+    }
+    loadMyTournaments();
+  }, [authStatus, authUser?._id, loadMyTournaments]);
 
   const copyLink = (slug: string, id: string) => {
     const key = slug || id;
@@ -72,11 +80,7 @@ const BroadcastCenter = () => {
     try {
       await TournamentAPI.generateDraw(id);
       showSuccess('Draw generated!');
-      const data = await TournamentAPI.getAll();
-      setMyTourneys(data.filter(t =>
-        (t.creatorId && t.creatorId === profile._id) ||
-        t.organizer === profile.name || t.organizer === profile.mobile
-      ));
+      await loadMyTournaments();
     } catch (e: unknown) { showError(e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' ? e.message : 'Action failed'); }
   };
 
@@ -84,11 +88,7 @@ const BroadcastCenter = () => {
     try {
       await TournamentAPI.closeRegistration(id);
       showSuccess('Registration closed');
-      const data = await TournamentAPI.getAll();
-      setMyTourneys(data.filter(t =>
-        (t.creatorId && t.creatorId === profile._id) ||
-        t.organizer === profile.name || t.organizer === profile.mobile
-      ));
+      await loadMyTournaments();
     } catch (e: unknown) { showError(e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' ? e.message : 'Action failed'); }
   };
 

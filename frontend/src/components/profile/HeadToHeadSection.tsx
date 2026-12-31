@@ -31,13 +31,13 @@ export const HeadToHeadSection: React.FC<HeadToHeadSectionProps> = ({
           (u: any) => String(u._id) !== String(basePlayerId)
         );
         setPlayers(others);
-        if (!opponentId) {
+        setOpponentId((prev) => {
+          if (prev) return prev;
           if (defaultOpponentId && String(defaultOpponentId) !== String(basePlayerId)) {
-            setOpponentId(defaultOpponentId);
-          } else if (others[0]?._id) {
-            setOpponentId(others[0]._id);
+            return defaultOpponentId;
           }
-        }
+          return others[0]?._id || '';
+        });
       })
       .catch(() => setPlayers([]))
       .finally(() => setLoadingPlayers(false));

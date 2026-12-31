@@ -221,19 +221,22 @@ const LiveMatch = () => {
     return new Date(match.scheduledAt) <= now;
   };
 
-  const matchesQuery = (m: any) => {
-    if (!query.trim()) return true;
-    const q = query.trim().toLowerCase();
-    return (
-      m.name?.toLowerCase().includes(q) ||
-      (m.players?.p1?.name || '').toLowerCase().includes(q) ||
-      (m.players?.p2?.name || '').toLowerCase().includes(q) ||
-      (m.players?.sideA || []).some((p: any) => p?.name?.toLowerCase().includes(q)) ||
-      (m.players?.sideB || []).some((p: any) => p?.name?.toLowerCase().includes(q))
-    );
-  };
+  const matchesQuery = useCallback(
+    (m: any) => {
+      if (!query.trim()) return true;
+      const q = query.trim().toLowerCase();
+      return (
+        m.name?.toLowerCase().includes(q) ||
+        (m.players?.p1?.name || '').toLowerCase().includes(q) ||
+        (m.players?.p2?.name || '').toLowerCase().includes(q) ||
+        (m.players?.sideA || []).some((p: any) => p?.name?.toLowerCase().includes(q)) ||
+        (m.players?.sideB || []).some((p: any) => p?.name?.toLowerCase().includes(q))
+      );
+    },
+    [query]
+  );
 
-  const filteredLive = useMemo(() => liveMatches.filter(matchesQuery), [liveMatches, query]);
+  const filteredLive = useMemo(() => liveMatches.filter(matchesQuery), [liveMatches, matchesQuery]);
   const filteredLiveTourneys = useMemo(
     () =>
       !query.trim()
@@ -241,8 +244,8 @@ const LiveMatch = () => {
         : liveTournaments.filter((t) => (t.name || '').toLowerCase().includes(query.trim().toLowerCase())),
     [liveTournaments, query]
   );
-  const filteredScheduled = useMemo(() => scheduledMatches.filter(matchesQuery), [scheduledMatches, query]);
-  const filteredCompleted = useMemo(() => completedMatches.filter(matchesQuery), [completedMatches, query]);
+  const filteredScheduled = useMemo(() => scheduledMatches.filter(matchesQuery), [scheduledMatches, matchesQuery]);
+  const filteredCompleted = useMemo(() => completedMatches.filter(matchesQuery), [completedMatches, matchesQuery]);
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20 md:pb-12">

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useMemo } from 'react';
+﻿import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Navbar from '@/components/layout/Navbar';
 import { History, Search, RefreshCw, SlidersHorizontal, Trophy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -52,7 +52,7 @@ const Smashed = () => {
   const currentUserId = String(me?._id || me?.id || '');
   const isPersonalMode = !playerFilter && Boolean(currentUserId);
 
-  const fetchMatches = async () => {
+  const fetchMatches = useCallback(async () => {
     setLoading(true);
     try {
       // Personal Match History strictly queries matches the user actually PARTICIPATED in.
@@ -76,11 +76,11 @@ const Smashed = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [isPersonalMode]);
 
   useEffect(() => {
     fetchMatches();
-  }, [isPersonalMode]);
+  }, [fetchMatches]);
 
   // Personal summary calculated ONLY from authoritative eligible completed matches
   const summary = useMemo(() => {

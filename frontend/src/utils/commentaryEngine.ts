@@ -109,7 +109,7 @@ export function analyzeMatch(match: any): MatchIntelligence {
   let maxDeficitB = 0;
   let setsA = 0;
   let setsB = 0;
-  let intervalCalledForGame: Record<number, boolean> = {};
+  const intervalCalledForGame: Record<number, boolean> = {};
   let lastGameSeen = 1;
   const recentSides: Array<1 | 2> = [];
 

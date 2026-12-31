@@ -12,7 +12,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useParams, useNavigate } from 'react-router-dom';
 import { BackButton } from '@/components/layout/BackButton';
 import { useSmartBack } from '@/hooks/use-smart-back';
-import { cn } from '@/lib/utils';
+import { cn, safeJsonParse } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 import { UserAPI } from '@/services/api';
 import { AuthService } from '@/services/auth.service';
 import { useSocketEvent } from '@/hooks/use-socket';
@@ -37,23 +38,33 @@ const PlayerProfile = () => {
   const [currentUserId, setCurrentUserId]   = useState<string | null>(null);
   const [playerRank, setPlayerRank]         = useState<number | null>(null);
 
-  const savedProfile = JSON.parse(localStorage.getItem('userProfile') || 'null');
+  const { user: authUser } = useAuth();
+  const savedProfile = React.useMemo(
+    () => authUser || safeJsonParse<any>(localStorage.getItem('userProfile'), null),
+    [authUser]
+  );
+  const savedProfileId = savedProfile?._id || savedProfile?.id || null;
   const isMe = !id || id === 'me';
 
   // Fetch the actual logged-in user's ID from the server to avoid stale localStorage
   useEffect(() => {
-    AuthService.getProfile().then(p => {
-      if (p?._id) setCurrentUserId(p._id);
-      else setCurrentUserId(savedProfile?._id || savedProfile?.id || null);
-    }).catch(() => {
-      setCurrentUserId(savedProfile?._id || savedProfile?.id || null);
-    });
-  }, []);
+    let active = true;
+    AuthService.getProfile()
+      .then((p) => {
+        if (!active) return;
+        setCurrentUserId(p?._id || savedProfileId);
+      })
+      .catch(() => {
+        if (!active) return;
+        setCurrentUserId(savedProfileId);
+      });
+    return () => { active = false; };
+  }, [savedProfileId]);
 
   const fetchProfile = useCallback(async () => {
     setLoading(true);
     try {
-      const profileId = isMe ? (savedProfile?._id || savedProfile?.id) : id;
+      const profileId = isMe ? savedProfileId : id;
 
       if (!profileId) {
         // Not logged in or no id — show local profile only
@@ -83,7 +94,7 @@ const PlayerProfile = () => {
     } catch {
       // Fallback to basic user fetch
       try {
-        const uid = isMe ? (savedProfile?._id || savedProfile?.id) : id;
+        const uid = isMe ? savedProfileId : id;
         if (uid) {
           const u = await UserAPI.getById(uid!);
           setProfileData(u);
@@ -96,14 +107,14 @@ const PlayerProfile = () => {
     } finally {
       setLoading(false);
     }
-  }, [id, isMe]);
+  }, [id, isMe, savedProfile, savedProfileId]);
 
   useEffect(() => { fetchProfile(); }, [fetchProfile]);
 
   // Separate follow-state check so profile stats & rankings are only fetched once on mount
   useEffect(() => {
     const profileId = profileData?._id;
-    const myId = currentUserId || savedProfile?._id || savedProfile?.id;
+    const myId = currentUserId || savedProfileId;
     if (!isMe && myId && profileId && String(profileId) !== String(myId)) {
       UserAPI.getFollowing(myId)
         .then(myFollowing => {
@@ -111,7 +122,7 @@ const PlayerProfile = () => {
         })
         .catch(() => {});
     }
-  }, [currentUserId, profileData?._id, isMe]);
+  }, [currentUserId, profileData?._id, isMe, savedProfileId]);
 
   // Re-fetch when a match involving this player completes
   useSocketEvent('feed:match_completed', (match) => {
